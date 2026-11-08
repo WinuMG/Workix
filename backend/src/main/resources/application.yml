@@ -1,0 +1,43 @@
+# Shared configuration for every environment.
+# The database connection is NOT configured here: supply SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME
+# and SPRING_DATASOURCE_PASSWORD as environment variables (or a secret manager). For local development use
+# the "local" profile (application-local.yml), which ./mvnw spring-boot:run activates automatically.
+spring:
+  application:
+    name: workix
+
+  jpa:
+    # No lazy loading during view rendering: every query happens inside a service transaction.
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate only checks that entities match it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    locations: classpath:db/migration
+    validate-migration-naming: true
+
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+
+  jackson:
+    time-zone: UTC
+
+springdoc:
+  paths-to-match: /api/**
+  default-produces-media-type: application/json
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: alpha
+    tags-sorter: alpha
+
+workix:
+  api:
+    version: v1
