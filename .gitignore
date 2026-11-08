@@ -1,0 +1,27 @@
+# Build output
+target/
+build/
+dist/
+node_modules/
+
+# Maven wrapper downloads
+.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+.classpath
+.project
+.settings/
+.factorypath
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local environment overrides (never commit secrets)
+.env
+*.local.yml
+*.log
