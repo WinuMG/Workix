@@ -1,0 +1,7 @@
+# Local development against the Docker Compose database (see compose.yaml in the repository root).
+# These credentials only exist on developer machines; never reuse them anywhere else.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:${WORKIX_DB_PORT:5432}/workix
+    username: workix
+    password: workix
