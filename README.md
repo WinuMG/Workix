@@ -4,8 +4,9 @@ Industrial maintenance and operations management platform: a modular monolith (S
 
 ```
 backend/       Spring Boot application (Maven)
-frontend/      React + TypeScript app (added in US-01.1.4)
+frontend/      React + TypeScript app (Vite, Ant Design)
 compose.yaml   Local PostgreSQL 17 + Mailpit
+docs/          Team documentation (access matrix)
 ```
 
 ## Prerequisites
@@ -13,6 +14,7 @@ compose.yaml   Local PostgreSQL 17 + Mailpit
 - JDK 21 (`JAVA_HOME` must point to it)
 - Docker Desktop (local database and Testcontainers)
 - No Maven install needed: use `./mvnw` (`mvnw.cmd` on Windows)
+- Node.js 24 or newer for the frontend
 
 ## Run locally
 
@@ -28,7 +30,34 @@ cd backend
 
 Change host ports with `WORKIX_DB_PORT`, `WORKIX_SMTP_PORT` and `WORKIX_MAIL_UI_PORT` if they clash. `docker compose down -v` deletes all local data.
 
-Other environments supply the database through `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`. No credentials are committed except the local-only ones in `application-local.yml`.
+Other environments supply the database through `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`, and the access token signing key through `WORKIX_IDENTITY_JWT_SECRET` (Base64, at least 32 bytes: `openssl rand -base64 32`). The app refuses to start without it. No credentials are committed except the local-only ones in `application-local.yml`.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                       # http://localhost:5173, forwards /api to the backend on :8080
+```
+
+If the backend runs on another port, set `WORKIX_API_URL` (for example `WORKIX_API_URL=http://localhost:8081 npm run dev`).
+
+`npm run check` runs everything CI runs: lint (oxlint), format check (Prettier), type check and tests (Vitest). `npm run format` fixes formatting.
+
+### Logging in locally
+
+On first start the `local` profile creates one demo user per role, all with the password `Workix-Demo-2026`:
+
+| Email | Role |
+| --- | --- |
+| `admin@workix.local` | System Administrator |
+| `factory.manager@workix.local` | Factory Manager |
+| `maintenance.manager@workix.local` | Maintenance Manager |
+| `technician@workix.local` | Maintenance Technician |
+| `inventory.manager@workix.local` | Inventory Manager |
+| `production.supervisor@workix.local` | Production Supervisor |
+
+What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 ## Tests
 
@@ -78,6 +107,13 @@ Each direct sub-package of `com.workix` is a module: `organization`, `identity`,
   ```json
   { "content": [ ... ], "page": 0, "size": 20, "totalElements": 250, "totalPages": 13 }
   ```
+
+### Security
+
+- Every `/api/**` endpoint needs `Authorization: Bearer <access token>` except `POST /api/v1/auth/login`, `/refresh` and `/logout`. Missing or expired tokens get 401 `AUTHENTICATION_REQUIRED`.
+- Protect endpoints with a **permission**, never a role name: `@RequiresPermission(Permission.EQUIPMENT_MANAGE)`. Users without it get 403 `ACCESS_DENIED`.
+- Get the logged-in user and their organization from `CurrentUserProvider`: `currentUserProvider.require().organizationId()`.
+- Access tokens last 15 minutes. The refresh token is an HttpOnly cookie, replaced on every refresh; reusing an old one ends the session. Five wrong passwords lock an account for 15 minutes (429 `TOO_MANY_LOGIN_ATTEMPTS`).
 
 ### Errors (RFC 9457 Problem Details)
 

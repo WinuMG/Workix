@@ -1,0 +1,110 @@
+import {
+  AlertOutlined,
+  AppstoreOutlined,
+  BarChartOutlined,
+  CalendarOutlined,
+  DashboardOutlined,
+  InboxOutlined,
+  SafetyOutlined,
+  TeamOutlined,
+  ToolOutlined,
+} from '@ant-design/icons'
+import type { ReactNode } from 'react'
+import { Permission } from '../auth/permissions'
+
+export interface NavItem {
+  path: string
+  label: string
+  icon: ReactNode
+  /** Hidden from users without this permission. No permission: visible to every logged-in user. */
+  permission?: Permission
+}
+
+export interface NavGroup {
+  label: string
+  items: NavItem[]
+}
+
+/** The side menu. Pages of later sprints are placeholders until their module is built. */
+export const NAVIGATION: NavGroup[] = [
+  {
+    label: 'Operations',
+    items: [
+      { path: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
+      {
+        path: '/work-orders',
+        label: 'Work orders',
+        icon: <ToolOutlined />,
+        permission: Permission.WORK_ORDER_READ,
+      },
+      {
+        path: '/equipment',
+        label: 'Equipment',
+        icon: <AppstoreOutlined />,
+        permission: Permission.EQUIPMENT_READ,
+      },
+      {
+        path: '/maintenance-plans',
+        label: 'Maintenance plans',
+        icon: <CalendarOutlined />,
+        permission: Permission.MAINTENANCE_PLAN_MANAGE,
+      },
+      {
+        path: '/failures',
+        label: 'Failures',
+        icon: <AlertOutlined />,
+        permission: Permission.FAILURE_READ,
+      },
+      {
+        path: '/inventory',
+        label: 'Inventory',
+        icon: <InboxOutlined />,
+        permission: Permission.INVENTORY_READ,
+      },
+      {
+        path: '/analytics',
+        label: 'Reports',
+        icon: <BarChartOutlined />,
+        permission: Permission.REPORT_VIEW,
+      },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      {
+        path: '/admin/users',
+        label: 'Users',
+        icon: <TeamOutlined />,
+        permission: Permission.USER_MANAGE,
+      },
+      {
+        path: '/admin/roles',
+        label: 'Roles',
+        icon: <SafetyOutlined />,
+        permission: Permission.ROLE_MANAGE,
+      },
+    ],
+  },
+]
+
+/** The menu as a given user sees it: items they may not open are removed, then empty groups. */
+export function visibleNavigation(
+  navigation: NavGroup[],
+  hasPermission: (permission: Permission) => boolean,
+): NavGroup[] {
+  return navigation
+    .map((group) => ({
+      ...group,
+      items: group.items.filter((item) => !item.permission || hasPermission(item.permission)),
+    }))
+    .filter((group) => group.items.length > 0)
+}
+
+/** The menu key to highlight for a URL: the longest menu path that the URL starts with. */
+export function selectedNavKey(navigation: NavGroup[], pathname: string): string | undefined {
+  return navigation
+    .flatMap((group) => group.items.map((item) => item.path))
+    .filter((path) => pathname === path || (path !== '/' && pathname.startsWith(path + '/')))
+    .sort((a, b) => b.length - a.length)[0]
+}
