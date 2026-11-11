@@ -68,6 +68,20 @@ What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 `ModularityTests` fails the build if a module uses another module's internal types or if modules form a cycle. It also writes module diagrams to `backend/target/spring-modulith-docs`.
 
+## Continuous integration
+
+Every push to `main` and every pull request runs three GitHub Actions workflows:
+
+| Workflow | Check name | What it does |
+| --- | --- | --- |
+| [Backend](.github/workflows/backend.yml) | Compile and test | `./mvnw verify`: compile, unit and module tests, integration tests against PostgreSQL 17 (Testcontainers) |
+| [Frontend](.github/workflows/frontend.yml) | Lint, test and build | `npm ci`, lint, format check, type check, tests, production build |
+| [Security](.github/workflows/security.yml) | Scan dependencies | Checks the backend's libraries (from its SBOM) and `frontend/package-lock.json` against the OSV vulnerability database; also runs every Monday |
+
+- A failing dependency scan means a library has a known vulnerability: upgrade it. Accept one only when no fix exists, in [osv-scanner.toml](osv-scanner.toml) with a reason and an end date.
+- The backend build writes the SBOM (every library the app ships) to `backend/target/classes/META-INF/sbom/application.cdx.json`; it is also inside the jar.
+- Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens weekly update pull requests for Maven, npm and the GitHub Actions, which are pinned to commit SHAs.
+
 ## Backend conventions
 
 ### Modules

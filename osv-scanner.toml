@@ -1,0 +1,10 @@
+# Accepted vulnerabilities for the dependency scan (.github/workflows/security.yml).
+#
+# The scan fails on any known vulnerability. Fix it by upgrading the library. Only when no fix exists, or
+# the vulnerable code is provably never used, accept it here with a reason and an end date; the scan fails
+# again after that date so the decision gets reviewed.
+#
+# [[IgnoredVulns]]
+# id = "GHSA-xxxx-xxxx-xxxx"
+# ignoreUntil = 2027-01-31
+# reason = "No fixed version yet; we never call the affected parser. Tracked in issue #123."

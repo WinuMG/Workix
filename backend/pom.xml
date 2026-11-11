@@ -142,6 +142,13 @@
 
     <build>
         <plugins>
+            <!-- Software bill of materials: every library the application ships, written to
+                 target/classes/META-INF/sbom/application.cdx.json (configured by the Spring Boot parent).
+                 CI scans it for known vulnerabilities. -->
+            <plugin>
+                <groupId>org.cyclonedx</groupId>
+                <artifactId>cyclonedx-maven-plugin</artifactId>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
