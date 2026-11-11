@@ -23,7 +23,9 @@
         <spring-modulith.version>2.1.2</spring-modulith.version>
         <!-- springdoc 3.2.x is built against Spring Boot 4.1. -->
         <springdoc.version>3.2.0</springdoc.version>
-        <!-- Extra test JVM arguments; JaCoCo (coverage gate) appends its agent here. -->
+        <!-- ShedLock 7.x is built against Spring Framework 7 / Spring Boot 4. -->
+        <shedlock.version>7.11.0</shedlock.version>
+        <!-- Extra test JVM arguments. -->
         <argLine/>
     </properties>
 
@@ -83,6 +85,18 @@
         <dependency>
             <groupId>org.springframework.modulith</groupId>
             <artifactId>spring-modulith-starter-core</artifactId>
+        </dependency>
+
+        <!-- Scheduled jobs run on one instance at a time (ShedLock, NFR-05) -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
         </dependency>
 
         <!-- API documentation (OpenAPI 3 + Swagger UI) -->

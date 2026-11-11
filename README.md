@@ -126,6 +126,14 @@ Specification 8.4. The organization of a request comes **only from the access to
 
 **Tenant-isolation suite.** Every new endpoint needs a `TenantIsolationCase`: a `@Component` in the module's test sources (copy `TenantFixtureIsolationCase`) that says how to create a record, read it, list it and change it. `TenantIsolationIT` logs in as users of two organizations and checks that organization B gets 404 for every read and change of A's records, sees none of them in lists, gets the same answer as for a missing id, and cannot create records in A. It also fails while any `/api/**` endpoint is not listed in some case's `coveredEndpoints()`.
 
+### Scheduled jobs
+
+Every `@Scheduled` method also needs `@SchedulerLock(name = "...", lockAtMostFor = "...", lockAtLeastFor = "...")`, so that with several instances only one runs each time (ShedLock, `shedlock` table). `SchedulingArchitectureTest` enforces this, together with unique lock names.
+
+- The scheduled method is not `@Transactional`: it calls a transactional service, so the lock covers the whole transaction.
+- Jobs on organization data list the organizations and process each one in `TenantContext.runAs`, catching and logging errors per organization.
+- Tests run with `workix.scheduling.enabled=false` and call job methods directly.
+
 ### REST API
 
 - Map controllers under `ApiPaths.V1`, for example `@RequestMapping(ApiPaths.V1 + "/equipment")`.

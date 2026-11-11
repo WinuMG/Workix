@@ -41,6 +41,9 @@ springdoc:
 workix:
   api:
     version: v1
+  # Scheduled jobs (they also need @SchedulerLock, see SchedulingConfiguration). false turns all schedules off.
+  scheduling:
+    enabled: true
   # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
   identity:
     jwt:

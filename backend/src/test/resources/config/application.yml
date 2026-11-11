@@ -1,6 +1,9 @@
 # Test-only settings, loaded in addition to src/main/resources/application.yml
 # (Spring Boot reads classpath:/config/application.yml after classpath:/application.yml).
 workix:
+  # Schedules off: tests call job methods directly, so nothing runs at a random moment in a test.
+  scheduling:
+    enabled: false
   identity:
     jwt:
       # Test-only signing key, never used outside tests.
