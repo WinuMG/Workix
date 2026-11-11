@@ -30,6 +30,17 @@ spring:
   jackson:
     time-zone: UTC
 
+  # Event Publication Registry (transactional outbox, specification 8.3). Flyway creates event_publication
+  # (V6); completed rows are kept with completion_date and deleted by EventRetryJob after
+  # workix.events.retry.retention. Re-sending at startup is done by EventRetryJob under its lock, not by Modulith.
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false
+      completion-mode: update
+      republish-outstanding-events-on-restart: false
+
 springdoc:
   paths-to-match: /api/**
   default-produces-media-type: application/json
@@ -44,6 +55,19 @@ workix:
   # Scheduled jobs (they also need @SchedulerLock, see SchedulingConfiguration). false turns all schedules off.
   scheduling:
     enabled: true
+  # Re-sending module events whose listeners did not succeed (EventRetryJob).
+  events:
+    retry:
+      interval: 1m
+      # Must be longer than the slowest listener; see EventRetryProperties.
+      min-age: 5m
+      max-attempts: 12
+      batch-size: 100
+      on-startup: true
+      retention: 7d
+      # ShedLock durations (ISO-8601): at most for a crashed instance, at least to absorb clock differences.
+      lock-at-most-for: PT10M
+      lock-at-least-for: PT30S
   # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
   identity:
     jwt:
