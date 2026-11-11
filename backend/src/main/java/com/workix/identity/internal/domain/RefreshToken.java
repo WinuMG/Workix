@@ -1,6 +1,6 @@
 package com.workix.identity.internal.domain;
 
-import com.workix.shared.domain.VersionedEntity;
+import com.workix.shared.tenant.OrganizationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -18,10 +18,7 @@ import java.util.UUID;
  */
 @Entity
 @Table(name = "refresh_token")
-public class RefreshToken extends VersionedEntity {
-
-    @Column(name = "organization_id", nullable = false, updatable = false)
-    private UUID organizationId;
+public class RefreshToken extends OrganizationOwnedEntity {
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "user_id", nullable = false, updatable = false)
@@ -46,8 +43,8 @@ public class RefreshToken extends VersionedEntity {
     }
 
     public RefreshToken(UserAccount user, UUID familyId, String tokenHash, Instant expiresAt) {
-        this.user = Objects.requireNonNull(user, "user");
-        this.organizationId = user.getOrganizationId();
+        super(Objects.requireNonNull(user, "user").getOrganizationId());
+        this.user = user;
         this.familyId = Objects.requireNonNull(familyId, "familyId");
         this.tokenHash = Objects.requireNonNull(tokenHash, "tokenHash");
         this.expiresAt = Objects.requireNonNull(expiresAt, "expiresAt");
@@ -77,10 +74,6 @@ public class RefreshToken extends VersionedEntity {
 
     public UserAccount getUser() {
         return user;
-    }
-
-    public UUID getOrganizationId() {
-        return organizationId;
     }
 
     public UUID getFamilyId() {

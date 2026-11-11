@@ -1,7 +1,7 @@
 package com.workix.identity.internal.domain;
 
 import com.workix.identity.Permission;
-import com.workix.shared.domain.VersionedEntity;
+import com.workix.shared.tenant.OrganizationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -22,17 +22,15 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 
 /**
- * A person who can log in. Belongs to exactly one organization.
+ * A person who can log in. Belongs to exactly one organization ({@code organization_id}), so it is only visible
+ * inside that organization's scope. Login looks the email up in system scope first to learn the organization.
  * <p>
  * Also tracks failed logins: after {@code maxFailedAttempts} wrong passwords in a row the account is locked
  * for {@code lockDuration}; a successful login resets the counter.
  */
 @Entity
 @Table(name = "app_user")
-public class UserAccount extends VersionedEntity {
-
-    @Column(name = "organization_id", nullable = false, updatable = false)
-    private UUID organizationId;
+public class UserAccount extends OrganizationOwnedEntity {
 
     @Column(name = "email", nullable = false, length = 254)
     private String email;
@@ -65,7 +63,7 @@ public class UserAccount extends VersionedEntity {
     }
 
     public UserAccount(UUID organizationId, String email, String passwordHash, String fullName) {
-        this.organizationId = Objects.requireNonNull(organizationId, "organizationId");
+        super(organizationId);
         this.email = normalizeEmail(email);
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash");
         this.fullName = Objects.requireNonNull(fullName, "fullName");
@@ -123,10 +121,6 @@ public class UserAccount extends VersionedEntity {
 
     public Set<String> getRoleCodes() {
         return roles.stream().map(Role::getCode).collect(Collectors.toUnmodifiableSet());
-    }
-
-    public UUID getOrganizationId() {
-        return organizationId;
     }
 
     public String getEmail() {

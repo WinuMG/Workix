@@ -3,6 +3,7 @@ package com.workix.identity;
 import com.workix.identity.internal.domain.RoleRepository;
 import com.workix.identity.internal.domain.UserAccount;
 import com.workix.identity.internal.domain.UserAccountRepository;
+import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.MutableClock;
 import jakarta.servlet.http.Cookie;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -10,6 +11,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -50,8 +52,8 @@ public final class IdentityTestSupport {
 
         @Bean
         TestUsers testUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-                TransactionTemplate tx) {
-            return new TestUsers(users, roles, passwordEncoder, tx);
+                TransactionTemplate tx, JdbcTemplate jdbc) {
+            return new TestUsers(users, roles, passwordEncoder, tx, jdbc);
         }
     }
 
@@ -78,20 +80,25 @@ public final class IdentityTestSupport {
         }
     }
 
-    /** Creates users with a known password directly in the database. */
+    /**
+     * Creates users with a known password directly in the database, each inside its organization's scope (users
+     * are organization-owned, so that is the only way to see or change them).
+     */
     public static class TestUsers {
 
         private final UserAccountRepository users;
         private final RoleRepository roles;
         private final PasswordEncoder passwordEncoder;
         private final TransactionTemplate tx;
+        private final JdbcTemplate jdbc;
 
         TestUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-                TransactionTemplate tx) {
+                TransactionTemplate tx, JdbcTemplate jdbc) {
             this.users = users;
             this.roles = roles;
             this.passwordEncoder = passwordEncoder;
             this.tx = tx;
+            this.jdbc = jdbc;
         }
 
         /** A user with a unique email in a new organization. */
@@ -101,21 +108,29 @@ public final class IdentityTestSupport {
 
         public UserAccount create(UUID organizationId, String... roleCodes) {
             String email = "user-" + UUID.randomUUID() + "@example.com";
-            return tx.execute(status -> {
-                UserAccount user = new UserAccount(organizationId, email, passwordEncoder.encode(PASSWORD), "Test User");
+            return TenantContext.callAs(organizationId, () -> tx.execute(status -> {
+                UserAccount user =
+                        new UserAccount(organizationId, email, passwordEncoder.encode(PASSWORD), "Test User");
                 for (String code : roleCodes) {
                     user.assignRole(roles.findByCode(code).orElseThrow());
                 }
                 return users.save(user);
-            });
+            }));
         }
 
         public UserAccount reload(UUID id) {
-            return tx.execute(status -> users.findById(id).orElseThrow());
+            return TenantContext.callAs(organizationOf(id),
+                    () -> tx.execute(status -> users.findById(id).orElseThrow()));
         }
 
         public void disable(UUID id) {
-            tx.executeWithoutResult(status -> users.findById(id).orElseThrow().disable());
+            TenantContext.runAs(organizationOf(id),
+                    () -> tx.executeWithoutResult(status -> users.findById(id).orElseThrow().disable()));
+        }
+
+        /** Test-only lookup (plain SQL, no organization filter) of the organization a user belongs to. */
+        private UUID organizationOf(UUID userId) {
+            return jdbc.queryForObject("select organization_id from app_user where id = ?", UUID.class, userId);
         }
     }
 

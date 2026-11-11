@@ -23,6 +23,13 @@ public interface RefreshTokenRepository extends JpaRepository<RefreshToken, UUID
 
     Optional<RefreshToken> findByTokenHash(String tokenHash);
 
+    /**
+     * The organization a refresh token belongs to. Refresh and logout run this in system scope, because the
+     * cookie is all they have; everything else then happens in that organization's scope.
+     */
+    @Query("select t.organizationId from RefreshToken t where t.tokenHash = :tokenHash")
+    Optional<UUID> findOrganizationIdByTokenHash(@Param("tokenHash") String tokenHash);
+
     /** Revokes every token of a login session that is not revoked yet. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("""

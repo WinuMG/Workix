@@ -29,7 +29,11 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.access.AccessDeniedHandler;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import javax.crypto.SecretKey;
@@ -47,6 +51,9 @@ import java.util.List;
  *       login, refresh and logout. API documentation is public.</li>
  *   <li>The token's {@code perms} claim becomes the user's authorities, one per {@code Permission}. There are
  *       no role authorities: code checks permissions only ({@code @RequiresPermission}).</li>
+ *   <li>The token's {@code org} claim is the request's organization: {@link OrganizationContextFilter} runs the
+ *       rest of the request in that organization's scope. A token without a valid {@code org} or {@code sub} is
+ *       rejected (401).</li>
  *   <li>No server session and no CSRF token: the access token is sent in a header, which a cross-site page
  *       cannot do. The refresh cookie is {@code SameSite=Strict} and limited to the auth endpoints.</li>
  *   <li>401 and 403 are returned as Problem Details like every other error.</li>
@@ -58,6 +65,12 @@ import java.util.List;
 class SecurityConfiguration {
 
     private static final String AUTH = ApiPaths.V1 + "/auth";
+
+    /** Login, refresh and logout: public, and they find the organization from the submitted credentials. */
+    private static final RequestMatcher CREDENTIAL_ENDPOINTS = new OrRequestMatcher(
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, AUTH + "/login"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, AUTH + "/refresh"),
+            PathPatternRequestMatcher.withDefaults().matcher(HttpMethod.POST, AUTH + "/logout"));
 
     @Bean
     SecurityFilterChain apiSecurity(HttpSecurity http, JwtAuthenticationConverter jwtAuthenticationConverter,
@@ -76,8 +89,7 @@ class SecurityConfiguration {
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(requests -> requests
-                        .requestMatchers(HttpMethod.POST, AUTH + "/login", AUTH + "/refresh", AUTH + "/logout")
-                        .permitAll()
+                        .requestMatchers(CREDENTIAL_ENDPOINTS).permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())
@@ -88,6 +100,8 @@ class SecurityConfiguration {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
+                .addFilterAfter(new OrganizationContextFilter(CREDENTIAL_ENDPOINTS),
+                        BearerTokenAuthenticationFilter.class)
                 .build();
     }
 
@@ -114,7 +128,10 @@ class SecurityConfiguration {
         return NimbusJwtEncoder.withSecretKey(signingKey(properties)).algorithm(MacAlgorithm.HS256).build();
     }
 
-    /** Checks the signature, the issuer and the expiry (against the application clock, no extra leeway). */
+    /**
+     * Checks the signature, the issuer, the expiry (against the application clock, no extra leeway) and that the
+     * user id and organization claims are valid.
+     */
     @Bean
     JwtDecoder jwtDecoder(IdentityProperties properties, Clock clock) {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(signingKey(properties))
@@ -124,7 +141,8 @@ class SecurityConfiguration {
         timestamps.setClock(clock);
         timestamps.setAllowEmptyExpiryClaim(false);
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
-                timestamps, new JwtIssuerValidator(properties.jwt().issuer())));
+                timestamps, new JwtIssuerValidator(properties.jwt().issuer()),
+                JwtClaims.subjectIsUserId(), JwtClaims.organizationIsValid()));
         return decoder;
     }
 

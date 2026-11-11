@@ -3,6 +3,7 @@ package com.workix.identity.internal.bootstrap;
 import com.workix.identity.internal.domain.RoleRepository;
 import com.workix.identity.internal.domain.UserAccount;
 import com.workix.identity.internal.domain.UserAccountRepository;
+import com.workix.shared.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -11,14 +12,14 @@ import org.springframework.boot.ApplicationRunner;
 import org.springframework.context.annotation.Profile;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.UUID;
 
 /**
- * Local development only ({@code local} profile): creates one demo user per standard role when the database
- * has no users yet, for example {@code admin@workix.local}. All use the password from
+ * Local development only ({@code local} profile): creates one demo user per standard role when the demo
+ * organization has no users yet, for example {@code admin@workix.local}. All use the password from
  * {@code workix.identity.demo.password} (see {@code application-local.yml}).
  */
 @Component
@@ -39,22 +40,27 @@ class LocalDemoUsers implements ApplicationRunner {
     private final UserAccountRepository users;
     private final RoleRepository roles;
     private final PasswordEncoder passwordEncoder;
+    private final TransactionTemplate tx;
     private final UUID organizationId;
     private final String password;
 
     LocalDemoUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-            @Value("${workix.identity.demo.organization-id}") UUID organizationId,
+            TransactionTemplate tx, @Value("${workix.identity.demo.organization-id}") UUID organizationId,
             @Value("${workix.identity.demo.password}") String password) {
         this.users = users;
         this.roles = roles;
         this.passwordEncoder = passwordEncoder;
+        this.tx = tx;
         this.organizationId = organizationId;
         this.password = password;
     }
 
     @Override
-    @Transactional
     public void run(ApplicationArguments args) {
+        TenantContext.runAs(organizationId, () -> tx.executeWithoutResult(status -> createDemoUsers()));
+    }
+
+    private void createDemoUsers() {
         if (users.count() > 0) {
             return;
         }

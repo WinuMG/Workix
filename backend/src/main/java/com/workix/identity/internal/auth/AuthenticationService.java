@@ -2,18 +2,12 @@ package com.workix.identity.internal.auth;
 
 import com.workix.identity.Permission;
 import com.workix.identity.internal.auth.AccessTokenService.AccessToken;
-import com.workix.identity.internal.domain.RefreshToken;
-import com.workix.identity.internal.domain.RefreshTokenRepository;
+import com.workix.identity.internal.domain.AccountReference;
 import com.workix.identity.internal.domain.UserAccount;
-import com.workix.identity.internal.domain.UserAccountRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.workix.shared.tenant.TenantContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
@@ -28,115 +22,56 @@ import java.util.UUID;
  *       means someone holds a copy, so the whole family is revoked and everyone using it must log in again.</li>
  *   <li><b>Logout</b> revokes the family.</li>
  * </ul>
- * Refused attempts throw {@link AuthenticationFailedException}. The transaction still commits in that case
- * ({@code noRollbackFor}) so failure counters and revocations are saved.
+ * These are the only requests that start without an organization: users and refresh tokens belong to one
+ * organization and are invisible outside it. So each call first looks up, in a short read-only system-scope step,
+ * which organization the email or refresh token belongs to, and does everything else (password check, counters,
+ * token rotation) in that organization's scope ({@link AuthenticationTransactions}).
  */
 @Service
 public class AuthenticationService {
 
-    private static final Logger log = LoggerFactory.getLogger(AuthenticationService.class);
-
-    private final UserAccountRepository users;
-    private final RefreshTokenRepository refreshTokens;
-    private final AccessTokenService accessTokens;
+    private final AuthenticationTransactions transactions;
     private final PasswordEncoder passwordEncoder;
-    private final IdentityProperties properties;
-    private final Clock clock;
     /** Checked when the email is unknown, so that case takes as long as a wrong password. */
     private final String dummyPasswordHash;
 
-    AuthenticationService(UserAccountRepository users, RefreshTokenRepository refreshTokens,
-            AccessTokenService accessTokens, PasswordEncoder passwordEncoder, IdentityProperties properties,
-            Clock clock) {
-        this.users = users;
-        this.refreshTokens = refreshTokens;
-        this.accessTokens = accessTokens;
+    AuthenticationService(AuthenticationTransactions transactions, PasswordEncoder passwordEncoder) {
+        this.transactions = transactions;
         this.passwordEncoder = passwordEncoder;
-        this.properties = properties;
-        this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
-    @Transactional(noRollbackFor = AuthenticationFailedException.class)
     public Session login(String email, String password) {
-        Optional<UserAccount> found = users.findByEmail(UserAccount.normalizeEmail(email));
-        if (found.isEmpty()) {
+        String normalizedEmail = UserAccount.normalizeEmail(email);
+        Optional<AccountReference> account =
+                TenantContext.callAsSystem(() -> transactions.findAccount(normalizedEmail));
+        if (account.isEmpty()) {
             passwordEncoder.matches(password, dummyPasswordHash);
             throw AuthenticationFailedException.invalidCredentials();
         }
-        UserAccount user = found.get();
-        Instant now = clock.instant();
-
-        if (user.isLocked(now)) {
-            throw AuthenticationFailedException.tooManyAttempts(Duration.between(now, user.getLockedUntil()));
-        }
-        if (!passwordEncoder.matches(password, user.getPasswordHash())) {
-            IdentityProperties.Login limits = properties.login();
-            if (user.recordFailedLogin(now, limits.maxFailedAttempts(), limits.lockDuration())) {
-                log.warn("User {} locked after {} failed logins", user.getId(), limits.maxFailedAttempts());
-                throw AuthenticationFailedException.tooManyAttempts(limits.lockDuration());
-            }
-            throw AuthenticationFailedException.invalidCredentials();
-        }
-        if (!user.isEnabled()) {
-            throw AuthenticationFailedException.accountDisabled();
-        }
-
-        user.recordSuccessfulLogin(now);
-        return startSession(user, UUID.randomUUID(), now);
+        AccountReference found = account.get();
+        return TenantContext.callAs(found.organizationId(), () -> transactions.login(found.userId(), password));
     }
 
-    @Transactional(noRollbackFor = AuthenticationFailedException.class)
     public Session refresh(String refreshTokenValue) {
         if (refreshTokenValue == null || refreshTokenValue.isBlank()) {
             throw AuthenticationFailedException.invalidRefreshToken();
         }
-        RefreshToken token = refreshTokens.findForUpdateByTokenHash(RefreshTokenValues.hash(refreshTokenValue))
+        UUID organizationId = TenantContext.callAsSystem(() -> transactions.findTokenOrganization(refreshTokenValue))
                 .orElseThrow(AuthenticationFailedException::invalidRefreshToken);
-        Instant now = clock.instant();
-
-        if (token.isRevoked()) {
-            throw AuthenticationFailedException.invalidRefreshToken();
-        }
-        if (token.isUsed()) {
-            if (now.isBefore(token.getUsedAt().plus(properties.refreshToken().reuseGrace()))) {
-                throw AuthenticationFailedException.refreshTokenRotated();
-            }
-            log.warn("Refresh token reuse detected for user {}; revoking session {}",
-                    token.getUser().getId(), token.getFamilyId());
-            refreshTokens.revokeFamily(token.getFamilyId(), now);
-            throw AuthenticationFailedException.refreshTokenReused();
-        }
-        if (token.isExpired(now)) {
-            token.revoke(now);
-            throw AuthenticationFailedException.invalidRefreshToken();
-        }
-        UserAccount user = token.getUser();
-        if (!user.isEnabled()) {
-            refreshTokens.revokeFamily(token.getFamilyId(), now);
-            throw AuthenticationFailedException.invalidRefreshToken();
-        }
-
-        token.markUsed(now);
-        return startSession(user, token.getFamilyId(), now);
+        return TenantContext.callAs(organizationId, () -> transactions.refresh(refreshTokenValue));
     }
 
     /** Ends the session the refresh token belongs to. Unknown or missing tokens are ignored. */
-    @Transactional
     public void logout(String refreshTokenValue) {
         if (refreshTokenValue == null || refreshTokenValue.isBlank()) {
             return;
         }
-        refreshTokens.findByTokenHash(RefreshTokenValues.hash(refreshTokenValue))
-                .ifPresent(token -> refreshTokens.revokeFamily(token.getFamilyId(), clock.instant()));
-    }
-
-    private Session startSession(UserAccount user, UUID familyId, Instant now) {
-        String refreshValue = RefreshTokenValues.newValue();
-        Instant refreshExpiresAt = now.plus(properties.refreshToken().ttl());
-        refreshTokens.save(new RefreshToken(user, familyId, RefreshTokenValues.hash(refreshValue), refreshExpiresAt));
-        AccessToken accessToken = accessTokens.issue(user);
-        return new Session(accessToken, refreshValue, refreshExpiresAt, SessionUser.of(user));
+        Optional<UUID> organizationId =
+                TenantContext.callAsSystem(() -> transactions.findTokenOrganization(refreshTokenValue));
+        if (organizationId.isPresent()) {
+            TenantContext.runAs(organizationId.get(), () -> transactions.logout(refreshTokenValue));
+        }
     }
 
     /**

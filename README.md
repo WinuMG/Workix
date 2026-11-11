@@ -68,13 +68,15 @@ What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 `ModularityTests` fails the build if a module uses another module's internal types or if modules form a cycle. It also writes module diagrams to `backend/target/spring-modulith-docs`.
 
+`./mvnw verify` ends with a **coverage gate**: it merges the coverage of unit and integration tests, writes a report to `backend/target/site/jacoco/index.html`, and fails when the `priority`, `inventory` or `analytics` module is below 80% line coverage (NFR-06). Each of the three is checked on its own. Do not exclude classes to pass it.
+
 ## Continuous integration
 
 Every push to `main` and every pull request runs three GitHub Actions workflows:
 
 | Workflow | Check name | What it does |
 | --- | --- | --- |
-| [Backend](.github/workflows/backend.yml) | Compile and test | `./mvnw verify`: compile, unit and module tests, integration tests against PostgreSQL 17 (Testcontainers) |
+| [Backend](.github/workflows/backend.yml) | Compile and test | `./mvnw verify`: compile, unit and module tests, integration tests against PostgreSQL 17 (Testcontainers), coverage gate; uploads the coverage report |
 | [Frontend](.github/workflows/frontend.yml) | Lint, test and build | `npm ci`, lint, format check, type check, tests, production build |
 | [Security](.github/workflows/security.yml) | Scan dependencies | Checks the backend's libraries (from its SBOM) and `frontend/package-lock.json` against the OSV vulnerability database; also runs every Monday |
 
@@ -111,6 +113,19 @@ Each direct sub-package of `com.workix` is a module: `organization`, `identity`,
 - Hibernate runs with `ddl-auto: validate`, so the app will not start if entities and schema disagree.
 - Follow section 10.2 of the specification: `organization_id NOT NULL` on tenant-owned tables, indexes starting with `organization_id`, `NUMERIC(14,2)` for money, `NUMERIC(12,3)` for quantities, enumerations as text with CHECK constraints.
 
+### Multi-tenancy (every record belongs to one organization)
+
+Specification 8.4. The organization of a request comes **only from the access token** (`org` claim); the backend never reads it from a header, query parameter, path or body. Tokens without a valid `org` or `sub` are rejected with 401.
+
+- Organization-owned entities extend `OrganizationOwnedEntity` (edited records) or `OrganizationOwnedRecord` (append-only records) from `shared.tenant`. Their table has `organization_id uuid NOT NULL`, every index starts with `organization_id`, and every unique constraint includes it. `TenantSchemaIT` fails on a table that breaks this; a table that is truly global goes into its allow-list with a reason.
+- Hibernate fills `organization_id` on insert and adds `organization_id = <current organization>` to every query and load (`@TenantId`). Another organization's record is simply not found: throw `NotFoundException`, which returns 404.
+- The current organization is held by `TenantContext`. HTTP requests get it from the token automatically. Jobs and other code without a request use `TenantContext.runAs(organizationId, () -> ...)`, started **before** the transaction. Outside a scope, repositories of organization-owned records throw, and writes are rejected.
+- **Never** accept `organizationId` in a request DTO, and never `save()` an entity built from request data: load it, check the version, change it. (Merging a client-built entity with another organization's id turns into an INSERT, and its 409 would reveal that the record exists.)
+- Plain SQL (`nativeQuery`, `JdbcTemplate`) is **not** filtered by Hibernate: add `organization_id = :organizationId` yourself.
+- `TenantContext.callAsSystem` turns the filter off. Only login, refresh and logout use it, to find a user's organization. `TenantArchitectureTest` rejects any other caller.
+
+**Tenant-isolation suite.** Every new endpoint needs a `TenantIsolationCase`: a `@Component` in the module's test sources (copy `TenantFixtureIsolationCase`) that says how to create a record, read it, list it and change it. `TenantIsolationIT` logs in as users of two organizations and checks that organization B gets 404 for every read and change of A's records, sees none of them in lists, gets the same answer as for a missing id, and cannot create records in A. It also fails while any `/api/**` endpoint is not listed in some case's `coveredEndpoints()`.
+
 ### REST API
 
 - Map controllers under `ApiPaths.V1`, for example `@RequestMapping(ApiPaths.V1 + "/equipment")`.
@@ -126,7 +141,7 @@ Each direct sub-package of `com.workix` is a module: `organization`, `identity`,
 
 - Every `/api/**` endpoint needs `Authorization: Bearer <access token>` except `POST /api/v1/auth/login`, `/refresh` and `/logout`. Missing or expired tokens get 401 `AUTHENTICATION_REQUIRED`.
 - Protect endpoints with a **permission**, never a role name: `@RequiresPermission(Permission.EQUIPMENT_MANAGE)`. Users without it get 403 `ACCESS_DENIED`.
-- Get the logged-in user and their organization from `CurrentUserProvider`: `currentUserProvider.require().organizationId()`.
+- Get the logged-in user and their organization from `CurrentUserProvider`: `currentUserProvider.require().organizationId()`. Queries are already limited to that organization (see Multi-tenancy).
 - Access tokens last 15 minutes. The refresh token is an HttpOnly cookie, replaced on every refresh; reusing an old one ends the session. Five wrong passwords lock an account for 15 minutes (429 `TOO_MANY_LOGIN_ATTEMPTS`).
 
 ### Errors (RFC 9457 Problem Details)

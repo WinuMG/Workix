@@ -5,3 +5,8 @@ workix:
     jwt:
       # Test-only signing key, never used outside tests.
       secret: dGVzdC1vbmx5LXdvcmtpeC1qd3Qtc2lnbmluZy1rZXktMzItYnl0ZXM=
+
+spring:
+  flyway:
+    # Test-only tables (fixture entities under com.workix.testsupport) next to the real migrations.
+    locations: classpath:db/migration,classpath:db/testfixtures
