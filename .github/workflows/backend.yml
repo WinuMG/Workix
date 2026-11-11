@@ -43,9 +43,19 @@ jobs:
           cache-dependency-path: backend/pom.xml
 
       # test phase: *Test / *Tests (unit, Spring Modulith structure). verify phase: *IT against PostgreSQL,
-      # which also applies every Flyway migration to a fresh database.
+      # which also applies every Flyway migration to a fresh database, then the coverage gate: the build fails
+      # when the priority, inventory or analytics module is below 80% line coverage (NFR-06).
       - name: Compile and run all tests
         run: ./mvnw -B -ntp verify
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-coverage-report
+          path: backend/target/site/jacoco/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Upload test reports
         if: failure()
