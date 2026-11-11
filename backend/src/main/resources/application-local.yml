@@ -5,3 +5,19 @@ spring:
     url: jdbc:postgresql://localhost:${WORKIX_DB_PORT:5432}/workix
     username: workix
     password: workix
+
+workix:
+  identity:
+    jwt:
+      # Local-only signing key. Every other environment must set WORKIX_IDENTITY_JWT_SECRET
+      # (generate one with: openssl rand -base64 32).
+      secret: bG9jYWwtZGV2LW9ubHktd29ya2l4LWp3dC1zZWNyZXQtMzItYnl0ZXMhIQ==
+    refresh-token:
+      # The dev server runs on plain http://localhost.
+      cookie-secure: false
+    # Demo users created on first start (one per role): admin@workix.local, factory.manager@workix.local,
+    # maintenance.manager@workix.local, technician@workix.local, inventory.manager@workix.local,
+    # production.supervisor@workix.local
+    demo:
+      organization-id: 0195f3a0-0000-7000-8000-000000000001
+      password: Workix-Demo-2026

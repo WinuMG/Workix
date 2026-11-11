@@ -12,7 +12,10 @@ import jakarta.validation.constraints.NotBlank;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.core.PropertyPath;
@@ -45,9 +48,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * Verifies the API error contract (RFC 9457 + {@code code} + {@code errors}) and the paging conventions
- * through a test-only controller.
+ * through a test-only controller. Security filters are switched off here: login and permission responses are
+ * covered by the identity module's tests, and {@link SecurityProblems} below covers their error format.
  */
 @WebMvcTest(controllers = ProblemDetailsExceptionHandlerTest.TestController.class)
+@AutoConfigureMockMvc(addFilters = false)
 @Import(ProblemDetailsExceptionHandlerTest.TestController.class)
 class ProblemDetailsExceptionHandlerTest {
 
@@ -162,6 +167,22 @@ class ProblemDetailsExceptionHandlerTest {
         }
     }
 
+    @Nested
+    class SecurityProblems {
+
+        @Test
+        void authenticationFailureReturns401() throws Exception {
+            expectProblem(mvc.perform(get("/test/unauthenticated")), 401, "AUTHENTICATION_REQUIRED")
+                    .andExpect(jsonPath("$.detail").value("Log in to continue."));
+        }
+
+        @Test
+        void accessDeniedReturns403() throws Exception {
+            expectProblem(mvc.perform(get("/test/forbidden")), 403, "ACCESS_DENIED")
+                    .andExpect(jsonPath("$.detail").value("You do not have permission to do this."));
+        }
+    }
+
     @Test
     void unexpectedErrorReturns500WithoutInternalDetails() throws Exception {
         expectProblem(mvc.perform(get("/test/unexpected")), 500, "INTERNAL_ERROR")
@@ -242,6 +263,16 @@ class ProblemDetailsExceptionHandlerTest {
         void integrity() {
             throw new DataIntegrityViolationException(
                     "duplicate key value violates unique constraint \"uk_equipment_asset_code\"");
+        }
+
+        @GetMapping("/unauthenticated")
+        void unauthenticated() {
+            throw new BadCredentialsException("token expired");
+        }
+
+        @GetMapping("/forbidden")
+        void forbidden() {
+            throw new AccessDeniedException("missing EQUIPMENT_MANAGE");
         }
 
         @GetMapping("/unexpected")

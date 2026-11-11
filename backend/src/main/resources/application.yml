@@ -41,3 +41,12 @@ springdoc:
 workix:
   api:
     version: v1
+  # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
+  identity:
+    jwt:
+      access-token-ttl: 15m
+    refresh-token:
+      ttl: 7d
+    login:
+      max-failed-attempts: 5
+      lock-duration: 15m

@@ -19,6 +19,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -48,9 +50,9 @@ import java.util.List;
  * {@link ResponseEntityExceptionHandler} base class and get their {@code code} in
  * {@link #createResponseEntity}.
  * <p>
- * Note for the security stories: the catch-all {@link #handleUnexpected} would turn Spring Security's
- * {@code AccessDeniedException} / {@code AuthenticationException} into 500. When Spring Security is added,
- * map them here to 403 / 401.
+ * Spring Security's {@code AuthenticationException} becomes 401 {@code AUTHENTICATION_REQUIRED} and
+ * {@code AccessDeniedException} 403 {@code ACCESS_DENIED}. The security filter chain forwards its own 401/403
+ * here too, so they have the same format.
  */
 @RestControllerAdvice
 @Order(Ordered.LOWEST_PRECEDENCE)
@@ -105,6 +107,22 @@ class ProblemDetailsExceptionHandler extends ResponseEntityExceptionHandler {
                 .map(v -> new ValidationError(v.getPropertyPath().toString(), v.getMessage()))
                 .toList();
         return validationProblem(ex, errors, request);
+    }
+
+    /** Missing, expired or invalid access token. The detail never says which, to avoid helping attackers. */
+    @ExceptionHandler(AuthenticationException.class)
+    ResponseEntity<Object> handleAuthentication(AuthenticationException ex, WebRequest request) {
+        log.debug("Authentication failed: {}", ex.getMessage());
+        return problem(ex, HttpStatus.UNAUTHORIZED, CommonErrorCode.AUTHENTICATION_REQUIRED,
+                "Log in to continue.", request);
+    }
+
+    /** Logged in, but without the permission the endpoint requires. */
+    @ExceptionHandler(AccessDeniedException.class)
+    ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex, WebRequest request) {
+        log.debug("Access denied for {}: {}", describe(request), ex.getMessage());
+        return problem(ex, HttpStatus.FORBIDDEN, CommonErrorCode.ACCESS_DENIED,
+                "You do not have permission to do this.", request);
     }
 
     @ExceptionHandler(Exception.class)

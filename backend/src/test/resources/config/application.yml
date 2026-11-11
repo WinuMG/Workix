@@ -1,0 +1,7 @@
+# Test-only settings, loaded in addition to src/main/resources/application.yml
+# (Spring Boot reads classpath:/config/application.yml after classpath:/application.yml).
+workix:
+  identity:
+    jwt:
+      # Test-only signing key, never used outside tests.
+      secret: dGVzdC1vbmx5LXdvcmtpeC1qd3Qtc2lnbmluZy1rZXktMzItYnl0ZXM=
