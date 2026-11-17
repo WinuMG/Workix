@@ -1,13 +1,15 @@
 package com.workix.identity.internal.domain;
 
+import com.workix.identity.Permission;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> {
+public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>, JpaSpecificationExecutor<UserAccount> {
 
     /** @param email an already normalized (lower-case) email, see {@link UserAccount#normalizeEmail} */
     Optional<UserAccount> findByEmail(String email);
@@ -21,4 +23,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID> 
     @Query("select new com.workix.identity.internal.domain.AccountReference(u.id, u.organizationId) "
             + "from UserAccount u where u.email = :email")
     Optional<AccountReference> findReferenceByEmail(@Param("email") String email);
+
+    /** Active users who hold the permission through at least one of their roles. */
+    @Query("select count(distinct u) from UserAccount u join u.roles r join r.permissions p "
+            + "where u.enabled = true and p = :permission")
+    long countActiveWithPermission(@Param("permission") Permission permission);
 }

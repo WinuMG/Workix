@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -108,8 +109,23 @@ public class UserAccount extends OrganizationOwnedEntity {
         roles.add(Objects.requireNonNull(role, "role"));
     }
 
+    public void replaceRoles(Collection<Role> newRoles) {
+        roles.clear();
+        newRoles.forEach(this::assignRole);
+    }
+
+    public void changeDetails(String email, String fullName) {
+        this.email = normalizeEmail(email);
+        this.fullName = Objects.requireNonNull(fullName, "fullName").trim();
+    }
+
+    /** Deactivated users cannot log in or refresh; they are never deleted because history refers to them. */
     public void disable() {
         enabled = false;
+    }
+
+    public void enable() {
+        enabled = true;
     }
 
     /** All permissions granted through the user's roles. */
@@ -121,6 +137,10 @@ public class UserAccount extends OrganizationOwnedEntity {
 
     public Set<String> getRoleCodes() {
         return roles.stream().map(Role::getCode).collect(Collectors.toUnmodifiableSet());
+    }
+
+    public Set<Role> getRoles() {
+        return Collections.unmodifiableSet(roles);
     }
 
     public String getEmail() {

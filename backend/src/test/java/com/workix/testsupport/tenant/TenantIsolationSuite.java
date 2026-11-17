@@ -28,7 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * <ol>
  *   <li>A can read its own record (positive control: otherwise the other checks prove nothing).</li>
  *   <li>B reading it gets 404 {@code NOT_FOUND}, and the answer contains none of A's data.</li>
- *   <li>B's list does not contain it and does not count it.</li>
+ *   <li>B's list does not contain it and does not count it (B's total is the same as before A created it).</li>
  *   <li>Every change by B gets 404 {@code NOT_FOUND}, and the record is unchanged afterwards. Any other status
  *       (403, 409, 422) would tell B that the record exists.</li>
  *   <li>B gets exactly the same answers for A's id as for an id that does not exist.</li>
@@ -58,6 +58,9 @@ public final class TenantIsolationSuite {
         String tokenB = login(users.create(orgB, isolationCase.roles().toArray(String[]::new)));
         SoftAssertions softly = new SoftAssertions();
         String name = isolationCase.name();
+        // B may already own records of this kind (its own user, its standard roles), so B's count is compared with
+        // what it was before A created anything.
+        long countOfBBefore = totalElements(perform(get(isolationCase.listPath()), tokenB));
 
         // A creates a record and can read it.
         MockHttpServletResponse created = perform(post(isolationCase.createPath())
@@ -89,8 +92,8 @@ public final class TenantIsolationSuite {
         if (listByB.getStatus() == 200) {
             List<String> ids = JsonPath.read(listByB.getContentAsString(), "$.content[*].id");
             softly.assertThat(ids).as(name + ": B's list contains A's record").doesNotContain(id);
-            softly.assertThat(((Number) JsonPath.read(listByB.getContentAsString(), "$.totalElements")).longValue())
-                    .as(name + ": B's list counts A's records (B has none)").isZero();
+            softly.assertThat(totalElements(listByB))
+                    .as(name + ": B's list counts A's record").isEqualTo(countOfBBefore);
         }
         List<String> idsOfA = JsonPath.read(perform(get(isolationCase.listPath()), tokenA).getContentAsString(),
                 "$.content[*].id");
@@ -148,6 +151,14 @@ public final class TenantIsolationSuite {
                 .filter(value -> value.length() >= 3 && !value.equals(id))
                 .filter(answer::contains)
                 .distinct().toList();
+    }
+
+    private static long totalElements(MockHttpServletResponse listResponse) throws Exception {
+        if (listResponse.getStatus() != 200) {
+            throw new AssertionError("Listing failed (status " + listResponse.getStatus() + "): "
+                    + listResponse.getContentAsString());
+        }
+        return ((Number) JsonPath.read(listResponse.getContentAsString(), "$.totalElements")).longValue();
     }
 
     private static String code(MockHttpServletResponse response) throws Exception {

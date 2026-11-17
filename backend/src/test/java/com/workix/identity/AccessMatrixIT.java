@@ -86,19 +86,34 @@ class AccessMatrixIT {
 
     @Test
     void thereAreExactlySixStandardRoles() {
-        assertThat(jdbc.queryForList("select code from role", String.class))
+        assertThat(jdbc.queryForList("select code from standard_role", String.class))
                 .containsExactlyInAnyOrderElementsOf(MATRIX.keySet());
     }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("roles")
-    void roleGrantsExactlyTheMatrixPermissions(String role) {
-        List<String> granted = jdbc.queryForList("""
-                select rp.permission_code from role_permission rp join role r on r.id = rp.role_id
-                where r.code = ?""", String.class, role);
+    void standardRoleGrantsExactlyTheMatrixPermissions(String role) {
+        List<String> granted = jdbc.queryForList(
+                "select permission_code from standard_role_permission where role_code = ?", String.class, role);
 
         assertThat(granted).as("permissions of %s", role)
                 .containsExactlyInAnyOrderElementsOf(MATRIX.get(role).stream().map(Permission::name).toList());
+    }
+
+    /** A new organization's copy of the standard roles follows the matrix too. */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("roles")
+    void organizationsCopyOfTheRoleGrantsExactlyTheMatrixPermissions(String role) {
+        UserAccount user = testUsers.create(role);
+        List<String> granted = jdbc.queryForList("""
+                select rp.permission_code from role_permission rp join role r on r.id = rp.role_id
+                where r.organization_id = ? and r.code = ? and r.standard""",
+                String.class, user.getOrganizationId(), role);
+
+        assertThat(granted).as("permissions of %s", role)
+                .containsExactlyInAnyOrderElementsOf(MATRIX.get(role).stream().map(Permission::name).toList());
+        assertThat(jdbc.queryForList("select code from role where organization_id = ?", String.class,
+                user.getOrganizationId())).containsExactlyInAnyOrderElementsOf(MATRIX.keySet());
     }
 
     /** End to end: log in as the role, then call an endpoint protected by each permission. */

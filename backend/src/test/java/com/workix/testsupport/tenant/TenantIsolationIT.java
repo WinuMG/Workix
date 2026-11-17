@@ -42,14 +42,21 @@ class TenantIsolationIT {
      * Endpoints that need no isolation case, and why. A prefix ending in {@code /} exempts everything below it.
      * Keep this list short: an exemption is a decision that the endpoint cannot reach another organization's data.
      */
-    static final Map<String, String> EXEMPT = Map.of(
-            "POST /api/v1/auth/login", "public; finds the organization from the submitted email",
-            "POST /api/v1/auth/refresh", "public; finds the organization from the refresh token",
-            "POST /api/v1/auth/logout", "public; finds the organization from the refresh token",
-            "GET /api/v1/auth/me", "returns only claims of the caller's own access token",
-            "GET /api/v1/test/permission-probe/", "test-only permission probes, no records",
-            "GET " + TenantFixtureApi.LEAKY_PATH + "/{id}",
-            "deliberately leaky test fixture; the suite's self-test proves it is caught");
+    static final Map<String, String> EXEMPT = Map.ofEntries(
+            Map.entry("POST /api/v1/auth/login", "public; finds the organization from the submitted email"),
+            Map.entry("POST /api/v1/auth/refresh", "public; finds the organization from the refresh token"),
+            Map.entry("POST /api/v1/auth/logout", "public; finds the organization from the refresh token"),
+            Map.entry("GET /api/v1/auth/me", "returns only claims of the caller's own access token"),
+            Map.entry("POST /api/v1/organizations",
+                    "public registration; the server picks the new organization's id (OrganizationRegistrationIT)"),
+            Map.entry("GET /api/v1/organization", "the caller's own organization from the token; no id to ask for"),
+            Map.entry("PUT /api/v1/organization", "the caller's own organization from the token; no id to ask for"),
+            Map.entry("GET /api/v1/settings", "the caller's own organization from the token; no id to ask for"),
+            Map.entry("PUT /api/v1/settings", "the caller's own organization from the token; no id to ask for"),
+            Map.entry("GET /api/v1/permissions", "the global permission catalogue, the same for every organization"),
+            Map.entry("GET /api/v1/test/permission-probe/", "test-only permission probes, no records"),
+            Map.entry("GET " + TenantFixtureApi.LEAKY_PATH + "/{id}",
+                    "deliberately leaky test fixture; the suite's self-test proves it is caught"));
 
     @Autowired
     MockMvc mvc;

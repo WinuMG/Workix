@@ -7,4 +7,11 @@ body,
 
 body {
   -webkit-font-smoothing: antialiased;
+  /* Same tint as the app shell, so the login and registration cards sit on a surface, not on bare white. */
+  background: #f3f6f8;
+}
+
+/* Settings sections: the last row of fields leans on the section padding, so fields sit a little closer. */
+.workix-section .ant-form-item {
+  margin-bottom: 16px;
 }

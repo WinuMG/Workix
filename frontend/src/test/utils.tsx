@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react'
+import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import type { ReactNode } from 'react'
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router'
 import { vi } from 'vitest'
@@ -39,6 +40,23 @@ export async function signIn(permissions: Permission[] = [], user: Partial<Sessi
     tokenResponse(testUser({ permissions, ...user })),
   )
   await session.login('tech@example.com', 'secret')
+}
+
+/** A failed API call as axios reports it, with a Problem Details body. */
+export function apiProblem(
+  status: number,
+  code: string,
+  detail: string,
+  errors: { field: string | null; message: string }[] = [],
+): AxiosError {
+  const config = { headers: new AxiosHeaders() }
+  const response = { status, data: { code, detail, errors }, statusText: '', headers: {}, config }
+  return new AxiosError('failed', 'ERR_BAD_RESPONSE', config, null, response as AxiosResponse)
+}
+
+/** One page holding all of `content`. */
+export function page<T>(content: T[]) {
+  return { content, page: 0, size: 20, totalElements: content.length, totalPages: 1 }
 }
 
 export function renderWithProviders(ui: ReactNode) {

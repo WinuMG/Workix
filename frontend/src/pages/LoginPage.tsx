@@ -1,7 +1,7 @@
 import { LockOutlined, MailOutlined } from '@ant-design/icons'
 import { Alert, Button, Card, Flex, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
-import { Navigate, useLocation, useNavigate } from 'react-router'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { toApiError } from '../api/errors'
 import type { LoginLocationState } from '../auth/RequireAuth'
 import { useAuth } from '../auth/useAuth'
@@ -97,6 +97,9 @@ export function LoginPage() {
             Log in
           </Button>
         </Form>
+        <Typography.Paragraph style={{ textAlign: 'center', marginTop: 16, marginBottom: 0 }}>
+          New to Workix? <Link to="/register">Register your organization</Link>
+        </Typography.Paragraph>
       </Card>
     </Flex>
   )

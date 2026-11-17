@@ -57,6 +57,8 @@ On first start the `local` profile creates one demo user per role, all with the 
 | `inventory.manager@workix.local` | Inventory Manager |
 | `production.supervisor@workix.local` | Production Supervisor |
 
+They belong to the demo organization "Demo Factory" (UTC, USD). To try a fresh organization, open http://localhost:5173/register: it creates the organization with its own six standard roles and logs you in as its first System Administrator.
+
 What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 ## Tests
@@ -124,7 +126,14 @@ Specification 8.4. The organization of a request comes **only from the access to
 - Plain SQL (`nativeQuery`, `JdbcTemplate`) is **not** filtered by Hibernate: add `organization_id = :organizationId` yourself.
 - `TenantContext.callAsSystem` turns the filter off. Only login, refresh and logout use it, to find a user's organization. `TenantArchitectureTest` rejects any other caller.
 
-**Tenant-isolation suite.** Every new endpoint needs a `TenantIsolationCase`: a `@Component` in the module's test sources (copy `TenantFixtureIsolationCase`) that says how to create a record, read it, list it and change it. `TenantIsolationIT` logs in as users of two organizations and checks that organization B gets 404 for every read and change of A's records, sees none of them in lists, gets the same answer as for a missing id, and cannot create records in A. It also fails while any `/api/**` endpoint is not listed in some case's `coveredEndpoints()`.
+**Tenant-isolation suite.** Every new endpoint needs a `TenantIsolationCase`: a `@Component` in the module's test sources (copy `TenantFixtureIsolationCase`) that says how to create a record, read it, list it and change it. `TenantIsolationIT` logs in as users of two organizations and checks that organization B gets 404 for every read and change of A's records, sees none of them in lists (B's total stays what it was before A created the record), gets the same answer as for a missing id, and cannot create records in A. It also fails while any `/api/**` endpoint is not listed in some case's `coveredEndpoints()`. Endpoints with no record id (the caller's own organization and settings, public registration) are listed in its `EXEMPT` map with the reason.
+
+### Organizations, users and roles
+
+- `POST /api/v1/organizations` is public: it registers an organization (factory details, time zone, currency), copies the six standard roles into it and creates its first System Administrator, all in one transaction. The server picks the organization id. The organization module allows it in its own security filter chain (`RegistrationSecurityConfiguration`); every other endpoint still needs a token.
+- `GET/PUT /api/v1/organization` and `/api/v1/settings` work on the caller's own organization. Other modules will read settings (priority weights, downtime cost, time zone) through the organization module; changes are announced with `OrganizationSettingsChanged`.
+- Roles are organization-owned (see [docs/access-matrix.md](docs/access-matrix.md)). Use `OrganizationAccessSetup` to give a new organization its roles and administrator; in tests, `IdentityTestSupport.TestUsers` does it for any organization id.
+- Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail.
 
 ### Events between modules
 

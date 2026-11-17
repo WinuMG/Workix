@@ -2,6 +2,16 @@
 
 Roles come from section 5.1 and access from section 5.2 of the specification (confirmed with the team). Roles are bundles of permissions. The code only checks **permissions** (`@RequiresPermission` in the backend, `<Can>` / `<PermissionButton>` in the frontend), never role names, so changing what a role may do only needs a database change.
 
+## Roles belong to each organization
+
+The matrix below is the **template**: the six standard roles in `standard_role` / `standard_role_permission`. When an organization registers, it gets its own copy in `role` / `role_permission` (US-03.4). From then on its administrators (`ROLE_MANAGE`) can:
+
+- change the name and permissions of any of its roles, including the standard ones;
+- create their own roles; the role code is derived from the name (`Shift Lead (Night)` becomes `SHIFT_LEAD_NIGHT`) and never changes;
+- delete roles they created, once no user (active or not) holds them. Standard roles cannot be deleted.
+
+No change may leave the organization without an active user who has `USER_MANAGE` and one who has `ROLE_MANAGE` (422 `LAST_ADMINISTRATOR`). Users get changed permissions at their next token refresh, because the access token carries them.
+
 ## Roles
 
 | Role (code) | Responsibilities (specification 5.1) |
@@ -19,7 +29,7 @@ Roles come from section 5.1 and access from section 5.2 of the specification (co
 
 | Capability (5.2) | Adm | FM | MM | Tech | Inv | PS | Permissions |
 | --- | :-: | :-: | :-: | :-: | :-: | :-: | --- |
-| Manage organization settings and users | ● | – | – | – | – | – | `ORGANIZATION_MANAGE`, `USER_MANAGE`, `ROLE_MANAGE` |
+| Manage organization settings and users | ● | – | – | – | – | – | `ORGANIZATION_MANAGE`, `USER_MANAGE`, `ROLE_MANAGE` (everyone has `ORGANIZATION_READ`, see below) |
 | Register and edit equipment | ● | ○ | ● | ○ | – | ○ | ● `EQUIPMENT_MANAGE` + `EQUIPMENT_READ`; ○ `EQUIPMENT_READ` |
 | Report a breakdown | – | ● | ● | ● | – | ● | `BREAKDOWN_REPORT` |
 | Record meter readings | – | – | ● | ● | – | ● | `METER_READING_RECORD` |
@@ -44,6 +54,7 @@ Adm = System Administrator, FM = Factory Manager, MM = Maintenance Manager, Tech
 | `ROLE_MANAGE` | Adm | 5.1: the administrator manages "roles and access". |
 | `MAINTENANCE_PLAN_MANAGE` | MM | 5.1: the maintenance manager manages schedules. |
 | `WORK_ORDER_READ` | MM, Tech | Needed to see the work orders they create, assign or execute. |
+| `ORGANIZATION_READ` | everyone | Departments, locations, time zone and currency are needed on equipment, work order and report screens. |
 
 ### Limits the feature modules must enforce
 
@@ -60,7 +71,7 @@ A user with several roles gets all of their permissions.
 
 Keep these in step; `AccessMatrixIT` fails if they disagree:
 
-1. A Flyway migration that changes `role_permission`. Once `V3__identity_seed_permissions_and_roles.sql` is merged, never edit it; add a new migration.
+1. A Flyway migration that changes `standard_role_permission` (the template new organizations copy). Never edit a merged migration; add a new one. The template does not touch organizations that already exist: if they should get the change too, the same migration updates their standard roles (`role.standard = true`) in `role_permission`, as `V7__identity_roles_per_organization.sql` does for `ORGANIZATION_READ`. Their administrators may have changed those roles on purpose, so decide this case by case.
 2. `backend/src/test/resources/access-matrix.csv`
 3. This page.
 4. For a **new permission**, also `com.workix.identity.Permission` and `frontend/src/auth/permissions.ts`.
