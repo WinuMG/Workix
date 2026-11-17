@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { resetSessionForTests } from '../auth/session'
 
@@ -17,6 +17,10 @@ Object.defineProperty(window, 'matchMedia', {
     dispatchEvent: vi.fn(),
   }),
 })
+
+// findBy* and waitFor give up after 1 second by default. Full pages (tables, forms, several queries) can take longer
+// when the whole suite runs in parallel, so they get 5 seconds; a test that really fails still fails.
+configure({ asyncUtilTimeout: 5000 })
 
 window.ResizeObserver ??= class {
   observe() {}

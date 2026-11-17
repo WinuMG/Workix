@@ -6,6 +6,9 @@ import { OrganizationPage } from '../admin/organization/OrganizationPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { Permission } from '../auth/permissions'
+import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
+import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
+import { EquipmentListPage } from '../equipment/EquipmentListPage'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
 import { AppLayout } from '../layout/AppLayout'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -47,7 +50,10 @@ export const routes: RouteObject[] = [
         children: [
           { index: true, element: <DashboardPage /> },
           placeholder('work-orders', 'Work orders', Permission.WORK_ORDER_READ),
-          placeholder('equipment', 'Equipment', Permission.EQUIPMENT_READ),
+          page('equipment', Permission.EQUIPMENT_READ, <EquipmentListPage />),
+          page('equipment/new', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
+          page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),
+          page('equipment/:id/edit', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
           placeholder('maintenance-plans', 'Maintenance plans', Permission.MAINTENANCE_PLAN_MANAGE),
           placeholder('failures', 'Failures', Permission.FAILURE_READ),
           placeholder('inventory', 'Inventory', Permission.INVENTORY_READ),

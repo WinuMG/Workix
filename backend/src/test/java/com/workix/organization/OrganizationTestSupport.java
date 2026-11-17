@@ -14,22 +14,22 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /** Registers organizations through the real, public API and logs their administrator in. */
-final class OrganizationTestSupport {
+public final class OrganizationTestSupport {
 
-    static final String ADMIN_PASSWORD = "Factory-Admin-2026";
+    public static final String ADMIN_PASSWORD = "Factory-Admin-2026";
 
     private OrganizationTestSupport() {
     }
 
     /** A registered organization and a logged-in access token of its first administrator. */
-    record Registered(UUID organizationId, UUID administratorId, String administratorEmail, String token) {
+    public record Registered(UUID organizationId, UUID administratorId, String administratorEmail, String token) {
     }
 
-    static ResultActions register(MockMvc mvc, String body) throws Exception {
+    public static ResultActions register(MockMvc mvc, String body) throws Exception {
         return mvc.perform(post("/api/v1/organizations").contentType(MediaType.APPLICATION_JSON).content(body));
     }
 
-    static String registrationBody(String name, String email) {
+    public static String registrationBody(String name, String email) {
         return """
                 {"organization":{"name":"%s","address":"12 Mill Road","city":"Colombo","country":"Sri Lanka",\
                 "contactEmail":"plant@example.com","contactPhone":"+94 11 000 0000"},\
@@ -38,7 +38,7 @@ final class OrganizationTestSupport {
                 .formatted(name, email, ADMIN_PASSWORD);
     }
 
-    static Registered registerAndLogIn(MockMvc mvc) throws Exception {
+    public static Registered registerAndLogIn(MockMvc mvc) throws Exception {
         String email = "admin-" + UUID.randomUUID() + "@example.com";
         String created = register(mvc, registrationBody("Factory " + UUID.randomUUID(), email))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
@@ -49,7 +49,7 @@ final class OrganizationTestSupport {
                 JsonPath.read(login, "$.accessToken"));
     }
 
-    static ResultActions as(MockMvc mvc, String token, MockHttpServletRequestBuilder request, String body)
+    public static ResultActions as(MockMvc mvc, String token, MockHttpServletRequestBuilder request, String body)
             throws Exception {
         request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token);
         if (body != null) {
@@ -58,7 +58,7 @@ final class OrganizationTestSupport {
         return mvc.perform(request);
     }
 
-    static String id(ResultActions created) throws Exception {
+    public static String id(ResultActions created) throws Exception {
         return JsonPath.read(created.andReturn().getResponse().getContentAsString(), "$.id");
     }
 }

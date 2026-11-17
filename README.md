@@ -135,6 +135,13 @@ Specification 8.4. The organization of a request comes **only from the access to
 - Roles are organization-owned (see [docs/access-matrix.md](docs/access-matrix.md)). Use `OrganizationAccessSetup` to give a new organization its roles and administrator; in tests, `IdentityTestSupport.TestUsers` does it for any organization id.
 - Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail.
 
+### Equipment
+
+- `/api/v1/equipment` is the equipment registry (US-04.1). The asset code is unique in the organization and stored in upper case. Equipment is never deleted: `POST /equipment/{id}/retire` (reason required) makes it read-only (422 `EQUIPMENT_RETIRED`) and publishes `EquipmentStatusChanged`. Edits carry the `version` they were based on (409 `STALE_VERSION`).
+- The downtime cost per hour that applies comes from the equipment, then its department, then the organization default (`effectiveDowntimeCostPerHour` with its `source`). Other modules get it through `EquipmentDowntimeCost`.
+- Departments and locations belong to the organization module; equipment reads them through `OrganizationStructure`, never their tables. A location filter also finds the equipment in the locations inside it.
+- Categories can be listed and added (`/api/v1/equipment-categories`); editing and deactivating them, components and manual status changes come with US-04.4.
+
 ### Events between modules
 
 Specification 8.3. Modules publish application events and listen with `@ApplicationModuleListener` (asynchronous, after the publishing transaction commits). The event registry saves each event in the same transaction as the business change (`event_publication`), so an event is never lost, and none is left behind when the change rolls back.
