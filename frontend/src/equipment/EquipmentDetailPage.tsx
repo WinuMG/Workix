@@ -1,0 +1,524 @@
+import {
+  AppstoreOutlined,
+  ArrowLeftOutlined,
+  CalendarOutlined,
+  DashboardOutlined,
+  DollarOutlined,
+  EditOutlined,
+  EnvironmentOutlined,
+  IdcardOutlined,
+  InboxOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Alert,
+  App,
+  Card,
+  Col,
+  Descriptions,
+  Flex,
+  Form,
+  Input,
+  Modal,
+  Result,
+  Row,
+  Skeleton,
+  Typography,
+  theme,
+} from 'antd'
+import dayjs from 'dayjs'
+import type { ReactNode } from 'react'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { toApiError } from '../api/errors'
+import { formatDateTime, formatMoney } from '../admin/format'
+import { useSettings } from '../admin/organization/useSettings'
+import { IconChip } from '../admin/ui/IconChip'
+import { StatRow, StatTile } from '../admin/ui/StatTile'
+import { TONES } from '../admin/ui/tones'
+import { Permission } from '../auth/permissions'
+import { PermissionButton } from '../auth/PermissionButton'
+import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
+import { COST_SOURCE, equipmentApi, type DowntimeCostSource, type Equipment } from './equipmentApi'
+
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
+
+function formatDate(value?: string): string {
+  return value ? dateFormat.format(dayjs(value).toDate()) : '–'
+}
+
+/** "3 years 2 months", "5 months" or "less than a month". */
+function age(from: string): string {
+  const months = dayjs().diff(dayjs(from), 'month')
+  const years = Math.floor(months / 12)
+  const rest = months % 12
+  const parts = [
+    years > 0 ? `${years} ${years === 1 ? 'year' : 'years'}` : '',
+    rest > 0 ? `${rest} ${rest === 1 ? 'month' : 'months'}` : '',
+  ].filter(Boolean)
+  return parts.length > 0 ? parts.join(' ') : 'less than a month'
+}
+
+function warranty(expiry?: string): {
+  value: string
+  hint: string
+  tone: 'good' | 'warning' | 'neutral'
+} {
+  if (!expiry) {
+    return { value: '–', hint: 'No warranty date', tone: 'neutral' }
+  }
+  const days = dayjs(expiry).startOf('day').diff(dayjs().startOf('day'), 'day')
+  if (days < 0) {
+    return { value: 'Expired', hint: `Ended ${formatDate(expiry)}`, tone: 'neutral' }
+  }
+  return {
+    value: days === 0 ? 'Ends today' : `${days} ${days === 1 ? 'day' : 'days'} left`,
+    hint: `Until ${formatDate(expiry)}`,
+    tone: days <= 90 ? 'warning' : 'good',
+  }
+}
+
+/** One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies. */
+export function EquipmentDetailPage() {
+  const { id } = useParams()
+  const equipment = useQuery({
+    queryKey: ['equipment', id],
+    queryFn: () => equipmentApi.get(id!),
+    meta: { silent: true },
+    retry: false,
+  })
+
+  if (equipment.isError) {
+    return (
+      <Result
+        status="404"
+        title="Equipment not found"
+        subTitle="It does not exist, or it belongs to another organization."
+        extra={<Link to="/equipment">Back to the equipment list</Link>}
+      />
+    )
+  }
+  if (!equipment.data) {
+    return <Skeleton active />
+  }
+  return <EquipmentDetail item={equipment.data} />
+}
+
+function EquipmentDetail({ item }: { item: Equipment }) {
+  const navigate = useNavigate()
+  const { token } = theme.useToken()
+  const settings = useSettings()
+  const currency = settings.data?.settings.currency
+  const [retiring, setRetiring] = useState(false)
+  const retired = item.status === 'RETIRED'
+  const cover = warranty(item.warrantyExpiry)
+
+  return (
+    <Flex vertical gap={16}>
+      <div>
+        <Link to="/equipment">
+          <ArrowLeftOutlined /> Equipment
+        </Link>
+      </div>
+
+      <div
+        style={{
+          background: `linear-gradient(120deg, ${token.colorPrimaryBg} 0%, ${token.colorBgContainer} 58%)`,
+          border: `1px solid ${token.colorBorderSecondary}`,
+          borderRadius: token.borderRadiusLG,
+          padding: 20,
+        }}
+      >
+        <Flex align="center" justify="space-between" gap={16} wrap>
+          <Flex align="center" gap={16} style={{ minWidth: 0 }}>
+            <IconChip icon={<AppstoreOutlined />} variant="solid" size={56} />
+            <Flex vertical gap={6} style={{ minWidth: 0 }}>
+              <Flex gap={8} align="center" wrap>
+                <AssetCode code={item.assetCode} />
+                {item.category && (
+                  <Typography.Text type="secondary">{item.category.name}</Typography.Text>
+                )}
+              </Flex>
+              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
+                {item.name}
+              </Typography.Title>
+              <Flex gap={8} wrap>
+                <EquipmentStatusBadge status={item.status} />
+                <CriticalityBadge criticality={item.criticality} />
+              </Flex>
+            </Flex>
+          </Flex>
+          {!retired && (
+            <Flex gap={8} wrap>
+              <PermissionButton
+                permission={Permission.EQUIPMENT_MANAGE}
+                whenDenied="hide"
+                type="primary"
+                icon={<EditOutlined />}
+                onClick={() => navigate(`/equipment/${item.id}/edit`)}
+              >
+                Edit
+              </PermissionButton>
+              <PermissionButton
+                permission={Permission.EQUIPMENT_MANAGE}
+                whenDenied="hide"
+                danger
+                icon={<InboxOutlined />}
+                onClick={() => setRetiring(true)}
+              >
+                Retire
+              </PermissionButton>
+            </Flex>
+          )}
+        </Flex>
+      </div>
+
+      {retired && (
+        <Alert
+          type="info"
+          showIcon
+          icon={<InboxOutlined />}
+          title={`Retired on ${formatDateTime(item.retiredAt)}`}
+          description={
+            <>
+              {item.retirementReason && <div>{item.retirementReason}</div>}
+              <div>
+                Its record and history are kept. It is read-only and gets no new work orders.
+              </div>
+            </>
+          }
+        />
+      )}
+
+      <StatRow>
+        <StatTile
+          label="Downtime cost / hour"
+          value={formatMoney(item.effectiveDowntimeCostPerHour.perHour, currency)}
+          icon={<DollarOutlined />}
+          tone="accent"
+          hint={COST_SOURCE[item.effectiveDowntimeCostPerHour.source]}
+        />
+        <StatTile
+          label="Hour meter"
+          value={
+            item.currentMeterReading !== undefined
+              ? `${item.currentMeterReading.toLocaleString()} h`
+              : '–'
+          }
+          icon={<DashboardOutlined />}
+          tone="neutral"
+          hint={item.currentMeterReading !== undefined ? 'Latest reading' : 'No hour meter'}
+        />
+        <StatTile
+          label="Warranty"
+          value={cover.value}
+          icon={<SafetyCertificateOutlined />}
+          tone={cover.tone}
+          hint={cover.hint}
+        />
+        <StatTile
+          label="In service for"
+          value={item.installationDate ? age(item.installationDate) : '–'}
+          icon={<CalendarOutlined />}
+          tone="neutral"
+          hint={
+            item.installationDate
+              ? `Installed ${formatDate(item.installationDate)}`
+              : 'No installation date'
+          }
+        />
+      </StatRow>
+
+      <Row gutter={[16, 16]}>
+        <Col xs={24} lg={14}>
+          <Flex vertical gap={16}>
+            <DetailCard icon={<IdcardOutlined />} title="Identification">
+              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
+                <Descriptions.Item label="Category">{item.category?.name ?? '–'}</Descriptions.Item>
+                <Descriptions.Item label="Manufacturer">
+                  {item.manufacturer ?? '–'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Model number">
+                  {item.modelNumber ?? '–'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Serial number">
+                  {item.serialNumber ?? '–'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Criticality">
+                  <CriticalityBadge criticality={item.criticality} />
+                </Descriptions.Item>
+                {item.description && (
+                  <Descriptions.Item label="Description" span="filled">
+                    {item.description}
+                  </Descriptions.Item>
+                )}
+              </Descriptions>
+            </DetailCard>
+
+            <DetailCard icon={<EnvironmentOutlined />} title="Placement">
+              <Descriptions column={1} size="small">
+                <Descriptions.Item label="Department">
+                  {item.department ? (
+                    <>
+                      {item.department.name}
+                      {!item.department.active && (
+                        <Typography.Text type="secondary"> (deactivated)</Typography.Text>
+                      )}
+                    </>
+                  ) : (
+                    '–'
+                  )}
+                </Descriptions.Item>
+                <Descriptions.Item label="Location">
+                  {item.location ? <LocationPath path={item.location.path} /> : 'Not placed'}
+                </Descriptions.Item>
+              </Descriptions>
+            </DetailCard>
+
+            <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
+              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                <Descriptions.Item label="Purchased">
+                  {formatDate(item.purchaseDate)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Installed">
+                  {formatDate(item.installationDate)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Warranty until">
+                  {formatDate(item.warrantyExpiry)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Registered">
+                  {formatDateTime(item.createdAt)}
+                </Descriptions.Item>
+                <Descriptions.Item label="Last changed">
+                  {formatDateTime(item.updatedAt)}
+                </Descriptions.Item>
+              </Descriptions>
+            </DetailCard>
+          </Flex>
+        </Col>
+        <Col xs={24} lg={10}>
+          <DowntimeCostCard
+            item={item}
+            currency={currency}
+            defaultRate={settings.data?.settings.defaultDowntimeCostPerHour}
+          />
+        </Col>
+      </Row>
+
+      <RetireModal item={item} open={retiring} onClose={() => setRetiring(false)} />
+    </Flex>
+  )
+}
+
+function DetailCard({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode
+  title: string
+  children: ReactNode
+}) {
+  return (
+    <Card
+      title={
+        <Flex gap={10} align="center">
+          <IconChip icon={icon} size={28} />
+          {title}
+        </Flex>
+      }
+    >
+      {children}
+    </Card>
+  )
+}
+
+/** "Main plant / Press shop / Line 1" with the levels set apart. */
+function LocationPath({ path }: { path: string }) {
+  const parts = path.split(' / ')
+  return (
+    <span>
+      {parts.map((part, index) => (
+        <span key={index}>
+          {index > 0 && <Typography.Text type="secondary"> › </Typography.Text>}
+          {index === parts.length - 1 ? <strong>{part}</strong> : part}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/**
+ * FR-02 made visible: the three places a downtime cost can come from, in the order they are tried, with the one
+ * that applies marked.
+ */
+function DowntimeCostCard({
+  item,
+  currency,
+  defaultRate,
+}: {
+  item: Equipment
+  currency: string | undefined
+  defaultRate: number | undefined
+}) {
+  const { token } = theme.useToken()
+  const applied = item.effectiveDowntimeCostPerHour.source
+  const steps: {
+    source: DowntimeCostSource
+    label: string
+    rate: number | undefined | null
+    note: string
+  }[] = [
+    {
+      source: 'EQUIPMENT',
+      label: 'This equipment',
+      rate: item.downtimeCostPerHour,
+      note: item.downtimeCostPerHour !== undefined ? 'Its own rate' : 'No rate of its own',
+    },
+    {
+      source: 'DEPARTMENT',
+      label: item.department ? `${item.department.name} department` : 'Department',
+      rate: item.department?.downtimeCostPerHour,
+      note: !item.department
+        ? 'No department'
+        : item.department.downtimeCostPerHour !== undefined
+          ? 'Department rate'
+          : 'Uses the organization default',
+    },
+    {
+      source: 'ORGANIZATION',
+      label: 'Organization default',
+      rate: defaultRate,
+      note: 'Set in Organization › Settings',
+    },
+  ]
+
+  return (
+    <DetailCard icon={<DollarOutlined />} title="Downtime cost">
+      <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
+        Every downtime report multiplies unplanned hours by this rate. It is taken from the first
+        place below that has one.
+      </Typography.Paragraph>
+      <Flex vertical gap={8}>
+        {steps.map((step, index) => {
+          const isApplied = step.source === applied
+          return (
+            <Flex
+              key={step.source}
+              align="center"
+              gap={12}
+              style={{
+                padding: '10px 12px',
+                borderRadius: token.borderRadius,
+                border: `1px solid ${isApplied ? token.colorPrimary : token.colorBorderSecondary}`,
+                background: isApplied ? TONES.accent.tint : 'transparent',
+                opacity: isApplied ? 1 : 0.75,
+              }}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 24,
+                  height: 24,
+                  flex: 'none',
+                  borderRadius: '50%',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  background: isApplied ? token.colorPrimary : token.colorFillSecondary,
+                  color: isApplied ? '#ffffff' : token.colorTextSecondary,
+                }}
+              >
+                {index + 1}
+              </span>
+              <Flex vertical style={{ flex: 1, minWidth: 0 }}>
+                <Typography.Text strong={isApplied}>{step.label}</Typography.Text>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  {isApplied ? 'Applies' : step.note}
+                </Typography.Text>
+              </Flex>
+              <Typography.Text
+                strong={isApplied}
+                type={isApplied ? undefined : 'secondary'}
+                style={{ fontVariantNumeric: 'tabular-nums' }}
+              >
+                {step.rate !== undefined && step.rate !== null
+                  ? formatMoney(step.rate, currency)
+                  : '–'}
+              </Typography.Text>
+            </Flex>
+          )
+        })}
+      </Flex>
+    </DetailCard>
+  )
+}
+
+function RetireModal({
+  item,
+  open,
+  onClose,
+}: {
+  item: Equipment
+  open: boolean
+  onClose: () => void
+}) {
+  const [form] = Form.useForm<{ reason: string }>()
+  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const { message } = App.useApp()
+
+  const retire = useMutation({
+    mutationFn: ({ reason }: { reason: string }) =>
+      equipmentApi.retire(item.id, reason.trim(), item.version),
+    meta: { silent: true },
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(['equipment', item.id], saved)
+      await queryClient.invalidateQueries({ queryKey: ['equipment'] })
+      void message.success(`${saved.assetCode} was retired.`)
+      onClose()
+    },
+    onError: (e) =>
+      setError(
+        toApiError(e).code === 'STALE_VERSION'
+          ? 'Someone else changed this equipment in the meantime. Reload the page and try again.'
+          : toApiError(e).message,
+      ),
+  })
+
+  return (
+    <Modal
+      title={`Retire ${item.assetCode} ${item.name}?`}
+      open={open}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Retire equipment"
+      okButtonProps={{ danger: true }}
+      confirmLoading={retire.isPending}
+      destroyOnHidden
+      afterOpenChange={(visible) => visible && setError(null)}
+    >
+      <Typography.Paragraph>
+        Retired equipment keeps its record and history, but becomes read-only and can no longer get
+        work orders or maintenance schedules. This cannot be undone.
+      </Typography.Paragraph>
+      {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+      <Form form={form} layout="vertical" onFinish={(values) => retire.mutate(values)}>
+        <Form.Item
+          label="Reason"
+          name="reason"
+          rules={[
+            { required: true, whitespace: true, message: 'Say why it is retired.' },
+            { max: 500 },
+          ]}
+        >
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="Replaced by PRS-07" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}

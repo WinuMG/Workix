@@ -4,12 +4,13 @@
  * `glyph` is for icons and small shapes and clears 3:1 on white and on its own `tint`; `mark` is the status color
  * for a dot beside a label. A tone never carries the meaning on its own: every chip and dot sits next to its label.
  */
-export type Tone = 'accent' | 'good' | 'warning' | 'critical' | 'neutral'
+export type Tone = 'accent' | 'good' | 'warning' | 'serious' | 'critical' | 'neutral'
 
 export const TONES: Record<Tone, { tint: string; glyph: string; mark: string }> = {
   accent: { tint: 'rgba(31, 111, 139, 0.12)', glyph: '#1a5d75', mark: '#1f6f8b' },
   good: { tint: 'rgba(12, 163, 12, 0.12)', glyph: '#0a7d0a', mark: '#0ca30c' },
   warning: { tint: 'rgba(250, 178, 25, 0.18)', glyph: '#96650a', mark: '#fab219' },
+  serious: { tint: 'rgba(236, 131, 90, 0.16)', glyph: '#a4502c', mark: '#ec835a' },
   critical: { tint: 'rgba(208, 59, 59, 0.12)', glyph: '#b02f2f', mark: '#d03b3b' },
   neutral: { tint: 'rgba(0, 0, 0, 0.06)', glyph: '#595959', mark: '#8c8c8c' },
 }
