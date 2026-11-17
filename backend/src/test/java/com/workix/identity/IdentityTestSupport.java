@@ -3,6 +3,7 @@ package com.workix.identity;
 import com.workix.identity.internal.domain.RoleRepository;
 import com.workix.identity.internal.domain.UserAccount;
 import com.workix.identity.internal.domain.UserAccountRepository;
+import com.workix.identity.internal.management.StandardRoles;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.MutableClock;
 import jakarta.servlet.http.Cookie;
@@ -51,9 +52,9 @@ public final class IdentityTestSupport {
         }
 
         @Bean
-        TestUsers testUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-                TransactionTemplate tx, JdbcTemplate jdbc) {
-            return new TestUsers(users, roles, passwordEncoder, tx, jdbc);
+        TestUsers testUsers(UserAccountRepository users, RoleRepository roles, StandardRoles standardRoles,
+                PasswordEncoder passwordEncoder, TransactionTemplate tx, JdbcTemplate jdbc) {
+            return new TestUsers(users, roles, standardRoles, passwordEncoder, tx, jdbc);
         }
     }
 
@@ -82,20 +83,23 @@ public final class IdentityTestSupport {
 
     /**
      * Creates users with a known password directly in the database, each inside its organization's scope (users
-     * are organization-owned, so that is the only way to see or change them).
+     * are organization-owned, so that is the only way to see or change them). The organization gets its copy of the
+     * six standard roles first, as registration would give it.
      */
     public static class TestUsers {
 
         private final UserAccountRepository users;
         private final RoleRepository roles;
+        private final StandardRoles standardRoles;
         private final PasswordEncoder passwordEncoder;
         private final TransactionTemplate tx;
         private final JdbcTemplate jdbc;
 
-        TestUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-                TransactionTemplate tx, JdbcTemplate jdbc) {
+        TestUsers(UserAccountRepository users, RoleRepository roles, StandardRoles standardRoles,
+                PasswordEncoder passwordEncoder, TransactionTemplate tx, JdbcTemplate jdbc) {
             this.users = users;
             this.roles = roles;
+            this.standardRoles = standardRoles;
             this.passwordEncoder = passwordEncoder;
             this.tx = tx;
             this.jdbc = jdbc;
@@ -109,6 +113,7 @@ public final class IdentityTestSupport {
         public UserAccount create(UUID organizationId, String... roleCodes) {
             String email = "user-" + UUID.randomUUID() + "@example.com";
             return TenantContext.callAs(organizationId, () -> tx.execute(status -> {
+                standardRoles.provision();
                 UserAccount user =
                         new UserAccount(organizationId, email, passwordEncoder.encode(PASSWORD), "Test User");
                 for (String code : roleCodes) {

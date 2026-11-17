@@ -4,6 +4,7 @@
  * The UI only uses these to hide or disable things; the backend still checks every request.
  */
 export const Permission = {
+  ORGANIZATION_READ: 'ORGANIZATION_READ',
   ORGANIZATION_MANAGE: 'ORGANIZATION_MANAGE',
   USER_MANAGE: 'USER_MANAGE',
   ROLE_MANAGE: 'ROLE_MANAGE',

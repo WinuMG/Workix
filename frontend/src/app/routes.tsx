@@ -1,4 +1,10 @@
+import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
+import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
+import { LocationsPage } from '../admin/locations/LocationsPage'
+import { OrganizationPage } from '../admin/organization/OrganizationPage'
+import { RolesPage } from '../admin/roles/RolesPage'
+import { UsersPage } from '../admin/users/UsersPage'
 import { Permission } from '../auth/permissions'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
 import { AppLayout } from '../layout/AppLayout'
@@ -7,6 +13,11 @@ import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
+import { RegisterPage } from '../registration/RegisterPage'
+
+function page(path: string, permission: Permission, element: ReactNode): RouteObject {
+  return { path, element: <RequirePermission permission={permission}>{element}</RequirePermission> }
+}
 
 function placeholder(path: string, title: string, permission: Permission): RouteObject {
   return {
@@ -21,6 +32,7 @@ function placeholder(path: string, title: string, permission: Permission): Route
 
 export const routes: RouteObject[] = [
   { path: '/login', element: <LoginPage />, errorElement: <RouteErrorPage /> },
+  { path: '/register', element: <RegisterPage />, errorElement: <RouteErrorPage /> },
   {
     path: '/',
     element: (
@@ -40,8 +52,11 @@ export const routes: RouteObject[] = [
           placeholder('failures', 'Failures', Permission.FAILURE_READ),
           placeholder('inventory', 'Inventory', Permission.INVENTORY_READ),
           placeholder('analytics', 'Reports', Permission.REPORT_VIEW),
-          placeholder('admin/users', 'Users', Permission.USER_MANAGE),
-          placeholder('admin/roles', 'Roles', Permission.ROLE_MANAGE),
+          page('admin/users', Permission.USER_MANAGE, <UsersPage />),
+          page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
+          page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
+          page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
+          page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
           { path: '*', element: <NotFoundPage /> },
         ],
       },

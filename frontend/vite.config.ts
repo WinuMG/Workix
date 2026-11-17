@@ -18,5 +18,7 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // Typing into Ant Design forms in jsdom is slow when every test file runs at once.
+    testTimeout: 20_000,
   },
 })

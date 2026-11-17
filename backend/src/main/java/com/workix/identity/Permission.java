@@ -20,7 +20,9 @@ package com.workix.identity;
  */
 public enum Permission {
 
-    /** Manage organization settings. */
+    /** View organization structure and settings (departments, locations, time zone, currency). Every role. */
+    ORGANIZATION_READ,
+    /** Manage organization settings, departments and locations. */
     ORGANIZATION_MANAGE,
     /** Manage users. */
     USER_MANAGE,

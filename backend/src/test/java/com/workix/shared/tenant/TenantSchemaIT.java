@@ -32,8 +32,9 @@ class TenantSchemaIT {
     static final Map<String, String> GLOBAL_TABLES = Map.ofEntries(
             Map.entry("flyway_schema_history", "Flyway's migration history"),
             Map.entry("permission", "the permission catalogue is the same for every organization"),
-            Map.entry("role", "the six standard roles are shared by every organization"),
-            Map.entry("role_permission", "what each shared role may do"),
+            Map.entry("standard_role", "template of the six standard roles, copied into each new organization"),
+            Map.entry("standard_role_permission", "what each standard role template may do"),
+            Map.entry("role_permission", "join table; rows are only reachable through an organization-owned role"),
             Map.entry("user_role", "join table; rows are only reachable through an organization-owned user"),
             Map.entry("event_publication", "event registry (outbox); events carry their organization in the payload"),
             Map.entry("shedlock", "scheduled job locks are per job, not per organization"),

@@ -3,6 +3,7 @@ package com.workix.identity.internal.bootstrap;
 import com.workix.identity.internal.domain.RoleRepository;
 import com.workix.identity.internal.domain.UserAccount;
 import com.workix.identity.internal.domain.UserAccountRepository;
+import com.workix.identity.internal.management.StandardRoles;
 import com.workix.shared.tenant.TenantContext;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -18,9 +19,10 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Local development only ({@code local} profile): creates one demo user per standard role when the demo
- * organization has no users yet, for example {@code admin@workix.local}. All use the password from
- * {@code workix.identity.demo.password} (see {@code application-local.yml}).
+ * Local development only ({@code local} profile): gives the demo organization its standard roles, and creates one
+ * demo user per standard role when it has no users yet, for example {@code admin@workix.local}. All use the password
+ * from {@code workix.identity.demo.password} (see {@code application-local.yml}). The organization module creates the
+ * demo organization's details and settings.
  */
 @Component
 @Profile("local")
@@ -39,16 +41,19 @@ class LocalDemoUsers implements ApplicationRunner {
 
     private final UserAccountRepository users;
     private final RoleRepository roles;
+    private final StandardRoles standardRoles;
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate tx;
     private final UUID organizationId;
     private final String password;
 
-    LocalDemoUsers(UserAccountRepository users, RoleRepository roles, PasswordEncoder passwordEncoder,
-            TransactionTemplate tx, @Value("${workix.identity.demo.organization-id}") UUID organizationId,
+    LocalDemoUsers(UserAccountRepository users, RoleRepository roles, StandardRoles standardRoles,
+            PasswordEncoder passwordEncoder, TransactionTemplate tx,
+            @Value("${workix.identity.demo.organization-id}") UUID organizationId,
             @Value("${workix.identity.demo.password}") String password) {
         this.users = users;
         this.roles = roles;
+        this.standardRoles = standardRoles;
         this.passwordEncoder = passwordEncoder;
         this.tx = tx;
         this.organizationId = organizationId;
@@ -61,6 +66,7 @@ class LocalDemoUsers implements ApplicationRunner {
     }
 
     private void createDemoUsers() {
+        standardRoles.provision();
         if (users.count() > 0) {
             return;
         }

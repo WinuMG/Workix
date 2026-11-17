@@ -3,7 +3,7 @@ package com.workix.identity;
 import com.workix.shared.error.ErrorCode;
 
 /**
- * Error codes returned by the login, refresh and logout endpoints.
+ * Error codes of the identity module: login, refresh and logout, and user and role management.
  */
 public enum IdentityErrorCode implements ErrorCode {
 
@@ -21,5 +21,23 @@ public enum IdentityErrorCode implements ErrorCode {
      */
     REFRESH_TOKEN_ROTATED,
     /** 401: an old refresh token was used again; the session was ended on every device as a precaution. */
-    REFRESH_TOKEN_REUSED
+    REFRESH_TOKEN_REUSED,
+
+    /** 409: another user already has this email address (emails identify users across the whole system). */
+    EMAIL_ALREADY_IN_USE,
+    /** 422: a role named in the request does not exist in the organization. */
+    ROLE_NOT_FOUND,
+    /** 409: the organization already has a role with this name. */
+    ROLE_NAME_TAKEN,
+    /** 422: the role is still assigned to users, so it cannot be deleted. */
+    ROLE_IN_USE,
+    /** 422: the six standard roles cannot be deleted (they can be edited). */
+    STANDARD_ROLE_NOT_DELETABLE,
+    /** 422: administrators cannot deactivate their own account. */
+    CANNOT_DEACTIVATE_YOURSELF,
+    /**
+     * 422: the change would leave the organization without an active user who can manage users or roles, so
+     * nobody could undo it.
+     */
+    LAST_ADMINISTRATOR
 }
