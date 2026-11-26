@@ -146,7 +146,7 @@ Specification 8.4. The organization of a request comes **only from the access to
 
 Specification 8.3. Modules publish application events and listen with `@ApplicationModuleListener` (asynchronous, after the publishing transaction commits). The event registry saves each event in the same transaction as the business change (`event_publication`), so an event is never lost, and none is left behind when the change rolls back.
 
-- Events are records in the publishing module's top-level package. They carry a unique `eventId`, ids and small values only: no entities, no secrets, no personal data.
+- Events are records in the publishing module's top-level package. They carry a unique `eventId`, ids and small values only: no entities, no secrets, no personal data. `ModuleEventContractTest` enforces the shape, and `ModuleEventSerializationIT` checks that every event survives the registry's JSON round trip (otherwise it would only break when it is re-sent).
 - Events about one organization's data implement `OrganizationScopedEvent`; their listeners run in that organization's scope automatically, including when the event is re-sent.
 - Delivery is **at least once**: a listener may receive the same event twice (after a failure or a restart). Make listeners idempotent, for example with a unique `(organization_id, source_event_id)` or a state check.
 - `EventRetryJob` re-sends failed events, and deliveries cut short by a restart, once at startup and then every minute (`workix.events.retry.*`). An event is only re-sent when its last attempt is older than `min-age` (5 minutes, which must stay longer than the slowest listener). After 12 attempts it is logged as an error and left in `event_publication` for a person to handle. Completed events are deleted after 7 days.
@@ -170,7 +170,7 @@ Every `@Scheduled` method also needs `@SchedulerLock(name = "...", lockAtMostFor
 
 ### Module tests
 
-Each module has a `<Module>ModuleIT` annotated with `@WorkixModuleTest`. It starts only that module (plus `shared`) against PostgreSQL, and uses a `Scenario` parameter to check the events the module publishes (`stimulate(...).andWaitForEventOfType(...)`) and consumes (`publish(...).andWaitForStateChange(...)`). See `SharedEventsModuleIT` and the Javadoc of `WorkixModuleTest`. `EventDeliveryAcrossRestartsIT` and `ScheduledJobRunsOnceIT` check, across real application restarts, that events are not lost and that a job runs only once.
+Each module has a `<Module>ModuleIT` annotated with `@WorkixModuleTest`. It starts only that module (plus `shared`) against PostgreSQL, and uses a `Scenario` parameter to check the events the module publishes (`stimulate(...).andWaitForEventOfType(...)`) and consumes (`publish(...).andWaitForStateChange(...)`). See `EquipmentModuleIT` (and `SharedEventsModuleIT`) and the Javadoc of `WorkixModuleTest`. Replace other modules with `@MockitoBean`s of their public interfaces (for example `CurrentUserProvider`, `OrganizationStructure`), so the test also proves the module needs nothing else. `ModuleEventTestCoverageTest` fails while an event in a module's API, or an event a module listens to, is not used by that module's `@WorkixModuleTest`. `EventDeliveryAcrossRestartsIT` and `ScheduledJobRunsOnceIT` check, across real application restarts, that events are not lost and that a job runs only once.
 
 ### REST API
 

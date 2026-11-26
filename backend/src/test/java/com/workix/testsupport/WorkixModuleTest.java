@@ -44,9 +44,15 @@ import java.lang.annotation.Target;
  * }</pre>
  * Use the two-argument {@code stimulate((tx, events) -> { return ...; })} (the block with {@code return} picks the
  * overload that keeps the result): the one-argument forms run the stimulus inside a transaction, and an
- * organization scope cannot start inside a transaction. Every module has a
- * {@code <Module>ModuleIT} covering the events it publishes and consumes; {@code SharedEventsModuleIT} is a working
- * example.
+ * organization scope cannot start inside a transaction.
+ * <p>
+ * Replace the other modules the module uses with {@code @MockitoBean}s of their public interfaces (for example
+ * {@code CurrentUserProvider}, {@code OrganizationStructure}). Create per-test data (organization ids included) in a
+ * {@code @BeforeEach} method, not in field initializers: the test instance can be reused between test methods.
+ * <p>
+ * Every module has a {@code <Module>ModuleIT} covering the events it publishes and consumes
+ * ({@code ModuleEventTestCoverageTest} fails otherwise); {@code EquipmentModuleIT} and {@code SharedEventsModuleIT}
+ * are working examples.
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
