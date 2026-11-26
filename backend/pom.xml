@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -20,7 +20,7 @@
     <properties>
         <java.version>21</java.version>
         <!-- Must match the Spring Boot line in the Spring Modulith compatibility matrix (Boot 4.1 -> Modulith 2.1). -->
-        <spring-modulith.version>2.1.2</spring-modulith.version>
+        <spring-modulith.version>2.2.0</spring-modulith.version>
         <!-- springdoc 3.2.x is built against Spring Boot 4.1. -->
         <springdoc.version>3.2.0</springdoc.version>
         <!-- ShedLock 7.x is built against Spring Framework 7 / Spring Boot 4. -->
