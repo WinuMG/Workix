@@ -25,6 +25,9 @@ class TenantArchitectureTest {
                         TenantContext.class,
                         // Login, refresh and logout: look up which organization an email or refresh token belongs to.
                         AuthenticationService.class)
+                // Scheduled jobs: list organization ids (ids only, one read-only query; throws inside a request).
+                .and().doNotHaveFullyQualifiedName(
+                        "com.workix.organization.internal.service.OrganizationDirectoryService")
                 .should().callMethod(TenantContext.class, "callAsSystem", TenantContext.Action.class)
                 .orShould().callMethod(TenantContext.class, "runAsSystem", TenantContext.VoidAction.class)
                 .because("system scope disables the organization filter")

@@ -156,7 +156,16 @@ Specification 8.3. Modules publish application events and listen with `@Applicat
 Every `@Scheduled` method also needs `@SchedulerLock(name = "...", lockAtMostFor = "...", lockAtLeastFor = "...")`, so that with several instances only one runs each time (ShedLock, `shedlock` table). `SchedulingArchitectureTest` enforces this, together with unique lock names.
 
 - The scheduled method is not `@Transactional`: it calls a transactional service, so the lock covers the whole transaction.
-- Jobs on organization data list the organizations and process each one in `TenantContext.runAs`, catching and logging errors per organization.
+- A job thread has no access token, so it sees no organization's data on its own. Jobs on organization data go through every organization with `OrganizationJobs.forEach(lockName, organizationDirectory.organizationIds(), organizationId -> service.work())`: each organization runs in its own scope, and one organization's failure is logged without stopping the others. `OrganizationDirectory` (organization module) returns ids only, and only outside a request.
+
+  ```java
+  @Scheduled(cron = "${workix.maintenance.due-check.cron}")
+  @SchedulerLock(name = "preventive-work-orders", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
+  public void createDuePreventiveWorkOrders() {                 // not @Transactional
+      OrganizationJobs.forEach("preventive-work-orders", organizations.organizationIds(),
+              organizationId -> plans.createDueWorkOrders());   // @Transactional service method
+  }
+  ```
 - Tests run with `workix.scheduling.enabled=false` and call job methods directly.
 
 ### Module tests

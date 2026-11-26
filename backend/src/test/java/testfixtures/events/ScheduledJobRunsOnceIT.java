@@ -18,6 +18,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -45,6 +47,9 @@ class ScheduledJobRunsOnceIT {
     EventRetryJob eventRetryJob;
 
     @Autowired
+    NoteCountingJob noteCountingJob;
+
+    @Autowired
     NoteService notes;
 
     @Autowired
@@ -66,6 +71,7 @@ class ScheduledJobRunsOnceIT {
                         .build()));
         job.runs().set(0);
         job.holdRunsUntil(new CountDownLatch(0));
+        noteCountingJob.reset();
         NoteListener.reset();
     }
 
@@ -156,6 +162,45 @@ class ScheduledJobRunsOnceIT {
         eventRetryJob.resendIncompleteEvents();
         await().atMost(Duration.ofSeconds(10)).until(() -> "COMPLETED".equals(status(event)));
         assertThat(NoteListener.deliveries).hasSize(1);
+    }
+
+    /** The shape of the real jobs: one locked run that works through every organization in its own scope. */
+    @Test
+    void lockedJobWorksThroughEachOrganizationInItsOwnScope() throws Exception {
+        UUID orgA = UUID.randomUUID();
+        UUID orgB = UUID.randomUUID();
+        for (UUID organization : List.of(orgA, orgA, orgB)) {
+            jdbc.update("insert into test_tenant_note (id, created_at, organization_id, message) "
+                    + "values (gen_random_uuid(), now(), ?, 'note')", organization);
+        }
+
+        whileServerBHolds(NoteCountingJob.LOCK_NAME, () -> noteCountingJob.countNotes(List.of(orgA, orgB)));
+        assertThat(noteCountingJob.counts()).as("skipped while server B holds the lock").isEmpty();
+
+        noteCountingJob.countNotes(List.of(orgA, orgB));
+        assertThat(noteCountingJob.counts()).containsOnly(Map.entry(orgA, 2L), Map.entry(orgB, 1L));
+    }
+
+    /** Runs {@code action} on this thread while "server B" holds {@code lockName} on another thread. */
+    private void whileServerBHolds(String lockName, Runnable action) throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try (ExecutorService otherServer = Executors.newSingleThreadExecutor()) {
+            Future<?> holding = otherServer.submit(() -> {
+                serverB.executeWithLock((Runnable) () -> {
+                    locked.countDown();
+                    awaitQuietly(release);
+                }, lock(lockName));
+                return null;
+            });
+            assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+            try {
+                action.run();
+            } finally {
+                release.countDown();
+                holding.get();
+            }
+        }
     }
 
     private static void awaitQuietly(CountDownLatch latch) {

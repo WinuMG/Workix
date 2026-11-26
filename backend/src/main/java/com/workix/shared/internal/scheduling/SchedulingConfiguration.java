@@ -24,9 +24,10 @@ import javax.sql.DataSource;
  *       very short run is not repeated by another instance that is a little behind.</li>
  *   <li>The scheduled method is not {@code @Transactional}: it calls a transactional service, so the lock is
  *       taken before the transaction starts and released after it commits.</li>
- *   <li>Jobs that work on organization data list the organizations and process each one inside
- *       {@code TenantContext.runAs(organizationId, ...)}, catching and logging failures per organization so one
- *       organization cannot block the others.</li>
+ *   <li>Jobs that work on organization data go through every organization with
+ *       {@code OrganizationJobs.forEach(lockName, organizationDirectory.organizationIds(), ...)}: each organization
+ *       runs in its own scope, and one organization's failure is logged without stopping the others. A job thread
+ *       has no access token, so it sees no organization's data any other way.</li>
  * </ul>
  * {@code workix.scheduling.enabled=false} turns the schedules off (tests call job methods directly). The locks
  * stay active either way.
