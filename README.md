@@ -141,6 +141,30 @@ Specification 8.4. The organization of a request comes **only from the access to
 - The downtime cost per hour that applies comes from the equipment, then its department, then the organization default (`effectiveDowntimeCostPerHour` with its `source`). Other modules get it through `EquipmentDowntimeCost`.
 - Departments and locations belong to the organization module; equipment reads them through `OrganizationStructure`, never their tables. A location filter also finds the equipment in the locations inside it.
 - Categories can be listed and added (`/api/v1/equipment-categories`); editing and deactivating them, components and manual status changes come with US-04.4.
+- Other modules look equipment up through `EquipmentCatalog` (asset code, name, status, criticality).
+
+### Work orders
+
+US-05.1 (create, plan and assign), under `/api/v1`. Starting, holding, completing (US-05.2), verifying and cancelling (US-05.3) build on the same tables.
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /work-orders` | `WORK_ORDER_READ` | Lists orders, most urgent first. Filters: `q` (title, or the number: `42`, `WO-000042`), `status`, `priority`, `type` (repeat any of them), `equipmentId`, `technicianId` (lead or helper), `dueFrom`, `dueTo`. |
+| `GET /work-orders/{id}` | `WORK_ORDER_READ` | One order with its equipment, instructions, checklist, lead and helpers, and status history. |
+| `POST /work-orders` | `WORK_ORDER_MANAGE` | Creates an order (`source` MANUAL). It is OPEN, or ASSIGNED when `assignment` is given. |
+| `PUT /work-orders/{id}` | `WORK_ORDER_MANAGE` | Changes the plan (title, description, maintenance instructions, priority, due date, checklist) while the order is OPEN or ASSIGNED. |
+| `POST /work-orders/{id}/assign` | `WORK_ORDER_MANAGE` | Sets the lead technician and helpers. OPEN becomes ASSIGNED; on ASSIGNED, IN_PROGRESS or ON_HOLD it is a reassignment and the status stays. |
+| `GET /work-orders/technicians` | `WORK_ORDER_MANAGE` | Who an order can be assigned to. |
+
+- **Numbers** are per organization (`WO-000001`, ...), taken under a per-organization lock so two orders created at the same time never share one.
+- **Order of the list** (FR-07): priority class, then score (highest first), then due date (none last), then creation time. `sort=priority` gives the same; `dueDate`, `createdAt`, `updatedAt`, `number`, `title` and `status` can be sorted on too, with the priority order as tie-breaker. Until the priority engine (US-07.1) scores an order, the class the manager chose applies and `priorityScore` is empty.
+- **Technicians** are active users of the organization who have `WORK_ORDER_EXECUTE` (the code checks permissions, never role names). Only people who get a new place on the order are checked, so a reassignment is not blocked by someone who stays. The lead cannot also be a helper (422 `LEAD_ALSO_HELPER`); other refusals are 422 `UNKNOWN_TECHNICIAN` (also for another organization's user), `TECHNICIAN_INACTIVE` and `NOT_A_TECHNICIAN`.
+- **Retired equipment** gets no new orders and no new technicians (422 `EQUIPMENT_RETIRED`); unknown equipment (or another organization's) is 422 `UNKNOWN_EQUIPMENT`.
+- **Status history** (`work_order_status_history`) keeps every status change and every change of technicians with who, when, the reason, the lead (and the lead it replaced) and the helpers after the change. `work_order_assignment` rows are never deleted; taking someone off an order sets `released_at`.
+- **Concurrency**: every change carries the `version` it was based on (409 `STALE_VERSION`). A change locks the order and always takes a new version, also when only the helpers or the checklist change, so of two changes made at the same moment exactly one wins.
+- **Events**: `WorkOrderCreated`; `WorkOrderAssigned` for every (re)assignment, whose `newlyAssignedTechnicianIds` are the people to notify (the notification module comes with US-11.1); `WorkOrderStatusChanged` for status transitions (OPEN to ASSIGNED here).
+- **Other modules create orders** through `WorkOrderIntake`: `createCorrective` for a breakdown report (one order per report, even when the event is delivered twice) and `createPreventive` for a schedule (at most one unfinished order per schedule, specification 10.3; the schedule's checklist is copied). Both are system-created (`createdBy` empty).
+- Work orders read equipment through `EquipmentCatalog` and users through `UserDirectory`, never their tables.
 
 ### Events between modules
 
