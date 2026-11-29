@@ -17,6 +17,9 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
 import { RegisterPage } from '../registration/RegisterPage'
+import { WorkOrderDetailPage } from '../workorders/WorkOrderDetailPage'
+import { WorkOrderFormPage } from '../workorders/WorkOrderFormPage'
+import { WorkOrderListPage } from '../workorders/WorkOrderListPage'
 
 function page(path: string, permission: Permission, element: ReactNode): RouteObject {
   return { path, element: <RequirePermission permission={permission}>{element}</RequirePermission> }
@@ -49,7 +52,10 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorPage />,
         children: [
           { index: true, element: <DashboardPage /> },
-          placeholder('work-orders', 'Work orders', Permission.WORK_ORDER_READ),
+          page('work-orders', Permission.WORK_ORDER_READ, <WorkOrderListPage />),
+          page('work-orders/new', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
+          page('work-orders/:id', Permission.WORK_ORDER_READ, <WorkOrderDetailPage />),
+          page('work-orders/:id/edit', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
           page('equipment', Permission.EQUIPMENT_READ, <EquipmentListPage />),
           page('equipment/new', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
           page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),
