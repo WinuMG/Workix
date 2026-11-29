@@ -64,7 +64,8 @@ public final class TenantIsolationSuite {
 
         // A creates a record and can read it.
         MockHttpServletResponse created = perform(post(isolationCase.createPath())
-                .contentType(MediaType.APPLICATION_JSON).content(isolationCase.createBody()), tokenA);
+                .contentType(MediaType.APPLICATION_JSON).content(isolationCase.createBody(prerequisites(tokenA))),
+                tokenA);
         if (created.getStatus() / 100 != 2) {
             throw new AssertionError(name + ": organization A could not create a record (status "
                     + created.getStatus() + "): " + created.getContentAsString());
@@ -111,7 +112,7 @@ public final class TenantIsolationSuite {
         }
 
         // B cannot pick the organization of a record it creates.
-        String smuggledBody = isolationCase.createBody().replaceFirst("\\{",
+        String smuggledBody = isolationCase.createBody(prerequisites(tokenB)).replaceFirst("\\{",
                 "{\"organizationId\":\"" + orgA + "\",");
         MockHttpServletResponse smuggled = perform(post(isolationCase.createPath())
                 .queryParam("organizationId", orgA.toString())
@@ -167,6 +168,19 @@ public final class TenantIsolationSuite {
             return null;
         }
         return Objects.toString(JsonPath.using(LENIENT_JSON).parse(body).read("$.code"), null);
+    }
+
+    /** Creates the records a create body refers to, in the token's organization. */
+    private TenantIsolationCase.Prerequisites prerequisites(String token) {
+        return (path, body) -> {
+            MockHttpServletResponse response =
+                    perform(post(path).contentType(MediaType.APPLICATION_JSON).content(body), token);
+            if (response.getStatus() / 100 != 2) {
+                throw new AssertionError("Could not create a prerequisite at " + path + " (status "
+                        + response.getStatus() + "): " + response.getContentAsString());
+            }
+            return JsonPath.read(response.getContentAsString(), "$.id");
+        };
     }
 
     private MockHttpServletResponse perform(MockHttpServletRequestBuilder request, String token) throws Exception {

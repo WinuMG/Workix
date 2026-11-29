@@ -30,8 +30,22 @@ public interface TenantIsolationCase {
     /** The POST path that creates one record. The response body must contain the new record's {@code id}. */
     String createPath();
 
-    /** A valid JSON object body for {@link #createPath()}. Must be unique per call if names must be unique. */
-    String createBody();
+    /**
+     * A valid JSON object body for {@link #createPath()}. Must be unique per call if names must be unique. A record
+     * that refers to other records implements {@link #createBody(Prerequisites)} instead.
+     */
+    default String createBody() {
+        throw new UnsupportedOperationException(name() + ": implement createBody() or createBody(Prerequisites)");
+    }
+
+    /**
+     * The create body for a record that refers to other records (for example a work order and its equipment).
+     * {@code prerequisites} creates them in the organization that is about to create the record, so each
+     * organization's record refers to its own data.
+     */
+    default String createBody(Prerequisites prerequisites) throws Exception {
+        return createBody();
+    }
 
     /** GET path of one record. */
     String detailPath(String id);
@@ -52,6 +66,14 @@ public interface TenantIsolationCase {
      *                sees it (for the version and other required fields)
      */
     record Write(String name, WriteRequest request) {
+    }
+
+    /** Creates records a create body refers to, as a user of the organization that creates the record. */
+    @FunctionalInterface
+    interface Prerequisites {
+
+        /** POSTs {@code body} (JSON) to {@code path} and returns the new record's {@code id}. */
+        String create(String path, String body) throws Exception;
     }
 
     @FunctionalInterface
