@@ -17,6 +17,13 @@ public interface EquipmentCatalog {
     /** The equipment with these ids; ids that are not found are left out. */
     Map<UUID, EquipmentSummary> findAll(Collection<UUID> ids);
 
+    /** A component (a motor, a gearbox) of the organization's equipment; empty when not found. */
+    Optional<ComponentSummary> findComponent(UUID componentId);
+
+    /** @param active deactivated components stay in history but are not chosen for new reports */
+    record ComponentSummary(UUID id, UUID equipmentId, String name, boolean active) {
+    }
+
     /** @param assetCode the organization's own reference, for example {@code PRS-01} */
     record EquipmentSummary(UUID id, String assetCode, String name, EquipmentStatus status,
             Criticality criticality) {

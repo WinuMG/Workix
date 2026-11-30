@@ -116,6 +116,19 @@ public class Equipment extends OrganizationOwnedEntity {
         retirementReason = Text.blankToNull(reason);
     }
 
+    /**
+     * Work started on stopped equipment: it is now under maintenance (FR-04).
+     *
+     * @return {@code false} when the equipment was not stopped and nothing changed
+     */
+    public boolean startMaintenance() {
+        if (status != EquipmentStatus.STOPPED) {
+            return false;
+        }
+        status = EquipmentStatus.UNDER_MAINTENANCE;
+        return true;
+    }
+
     public boolean isRetired() {
         return status == EquipmentStatus.RETIRED;
     }
