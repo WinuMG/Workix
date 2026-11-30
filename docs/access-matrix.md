@@ -60,7 +60,8 @@ Adm = System Administrator, FM = Factory Manager, MM = Maintenance Manager, Tech
 
 A permission opens a feature for a role. Where 5.2 limits a role to some records, the owning module must also check the record:
 
-- **Execute work orders, Tech "own":** a technician may only start, hold or complete work orders assigned to them.
+- **Execute work orders, Tech "own":** only the **lead technician** of a work order (or a user with `WORK_ORDER_MANAGE`) starts, holds, resumes, completes it and records its checklist results. Helpers log their own labor hours and write progress notes. Verifying and rejecting need `WORK_ORDER_CLOSE`; cancelling needs `WORK_ORDER_MANAGE`.
+- **Breakdown ratings:** confirming or correcting the reported severity, production impact and safety risk (US-06.1) needs `FAILURE_INVESTIGATE`.
 - **Failure investigations, Tech "assigned":** a technician only sees and contributes to investigations they are assigned to.
 - **Review recommendations, Inv "stock":** the inventory manager only sees stock-related recommendations.
 - **Dashboards ○:** each role's dashboard only shows its own area; full reports need `REPORT_VIEW`.

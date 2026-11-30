@@ -166,6 +166,48 @@ US-05.1 (create, plan and assign), under `/api/v1`. Starting, holding, completin
 - **Other modules create orders** through `WorkOrderIntake`: `createCorrective` for a breakdown report (one order per report, even when the event is delivered twice) and `createPreventive` for a schedule (at most one unfinished order per schedule, specification 10.3; the schedule's checklist is copied). Both are system-created (`createdBy` empty).
 - Work orders read equipment through `EquipmentCatalog` and users through `UserDirectory`, never their tables.
 
+#### Executing, verifying and cancelling (US-05.2, US-05.3)
+
+Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers with the whole order and writes a status history entry and `WorkOrderStatusChanged`.
+
+| Endpoint | Permission | Who and when |
+| --- | --- | --- |
+| `POST start` | `WORK_ORDER_EXECUTE` | Lead technician (or a user with `WORK_ORDER_MANAGE`). ASSIGNED → IN_PROGRESS; STOPPED equipment becomes UNDER_MAINTENANCE (`EquipmentMaintenance`). |
+| `POST hold` / `POST resume` | `WORK_ORDER_EXECUTE` | Lead or manager. Hold needs a reason (`WAITING_FOR_PARTS`, `WAITING_FOR_PRODUCTION_WINDOW`, `WAITING_FOR_ACCESS`, `OTHER` with a note). |
+| `PUT tasks/{taskId}/result` | `WORK_ORDER_EXECUTE` | Lead or manager, while IN_PROGRESS. `NOT_DONE` needs a note. |
+| `POST complete` | `WORK_ORDER_EXECUTE` | Lead or manager. Needs work notes, parts used (`None` allowed), a result for every task (422 `CHECKLIST_INCOMPLETE`) and labor hours (422 `LABOR_MISSING`). |
+| `POST labor`, `DELETE labor/{laborId}` | `WORK_ORDER_EXECUTE` | While IN_PROGRESS or ON_HOLD. People on the order log their own hours; the lead or a manager logs hours for anyone who is or was on it. At most 24 h per technician and day; never a future day. |
+| `POST notes` | `WORK_ORDER_EXECUTE` | Progress notes by people on the order or a manager, until the order is closed or cancelled. |
+| `POST verify` | `WORK_ORDER_CLOSE` | COMPLETED → CLOSED; records who verified and when; publishes `MaintenanceCompleted`. |
+| `POST reject` | `WORK_ORDER_CLOSE` | COMPLETED → IN_PROGRESS for rework; reason required. |
+| `POST cancel` | `WORK_ORDER_MANAGE` | OPEN, ASSIGNED or ON_HOLD → CANCELLED; reason required. |
+
+- "Technicians execute their **own** work orders" (access matrix) means the **lead** technician; helpers log hours and notes.
+- **Actual duration** (`execution.workedMinutes`) is the time spent IN_PROGRESS, holds excluded; rework after a rejection adds to it.
+- **Concurrency** (05.2.4): status and checklist changes carry the `version` and lock the order, so of two changes at the same moment exactly one succeeds and the other gets 409 `STALE_VERSION`. Labor and notes do not make other people's copies stale.
+- **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`. Until inventory exists none is registered.
+- A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); overrides come with US-07.2.
+- Not here yet: audit entries (US-14.1 consumes the events), notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
+
+### Priority engine (US-07.1 core)
+
+- `PriorityEngine.calculate(factors)` and `assessWorkOrder(workOrderId, factors, cause)`: FR-07 `P = wC·C + wS·S + wI·I + wR·R + wU·U` with `BigDecimal`, rounded half up to two decimals, then banded (≥ 4.50 Critical, ≥ 3.75 High, ≥ 2.50 Medium, else Low). Safety overrides after the score: R = 5 Critical, R = 4 at least High. `Urgency.rating` gives U.
+- Weights come from the organization settings (`OrganizationSettingsLookup`). Every distinct set of weights is stored once as `priority_weight_set` with an algorithm version (`PRI-1.0`, `PRI-1.1`, …); every calculation is stored in `priority_assessment` with its inputs, contributions and result and is never changed.
+- The engine sets class and score on the order through `WorkOrderPriorities` (finished orders keep theirs) and publishes `PriorityUpdated`.
+- Not here yet: daily and equipment-stop recalculation (07.1.4), manual override and the badge breakdown (US-07.2).
+- FR-07's second worked example (C3 S2 I2 R5 U3) prints 3.00; the weights give 3.05. The result, Critical by safety override, is the same.
+
+### Breakdown reports (US-06.1)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `POST /failures` | `BREAKDOWN_REPORT` | Reports a breakdown: equipment (not retired), optional component of that equipment, failure time (not in the future), symptoms, stopped or not, category (FR-05) and severity, production impact and safety risk (1–5). |
+| `GET /failures`, `GET /failures/{id}` | `FAILURE_READ` | Breakdown reports with their work order. List and detail pages come with US-06.3. |
+| `PUT /failures/{id}/assessment` | `FAILURE_INVESTIGATE` | The maintenance manager confirms or corrects the three ratings (`version` required); a change recalculates the priority. |
+
+- Reporting is one transaction: the report (`FR-000001`, …), its corrective work order (`source` BREAKDOWN, created by the system) with the priority calculated (C from the equipment's criticality, S/I/R from the report, U = 5 if stopped else 3), the stored calculation, and `FailureReported` (downtime, US-06.2, opens on it).
+- The reported ratings are kept as entered; the ones that apply are shown next to them.
+
 ### Events between modules
 
 Specification 8.3. Modules publish application events and listen with `@ApplicationModuleListener` (asynchronous, after the publishing transaction commits). The event registry saves each event in the same transaction as the business change (`event_publication`), so an event is never lost, and none is left behind when the change rolls back.
