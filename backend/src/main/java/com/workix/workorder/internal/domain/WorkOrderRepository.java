@@ -1,7 +1,9 @@
 package com.workix.workorder.internal.domain;
 
 import com.workix.workorder.WorkOrderStatus;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,6 +15,14 @@ import java.util.UUID;
 public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, JpaSpecificationExecutor<WorkOrder> {
 
     Optional<WorkOrder> findByFailureReportId(UUID failureReportId);
+
+    /**
+     * Loads the order and locks its row until the transaction ends ({@code SELECT ... FOR UPDATE}), so changes that
+     * carry no version (labor, notes, calculated priority) run one after the other and see each other's result.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select w from WorkOrder w where w.id = :id")
+    Optional<WorkOrder> findLockedById(@Param("id") UUID id);
 
     Optional<WorkOrder> findFirstByScheduleIdAndStatusIn(UUID scheduleId, Collection<WorkOrderStatus> statuses);
 

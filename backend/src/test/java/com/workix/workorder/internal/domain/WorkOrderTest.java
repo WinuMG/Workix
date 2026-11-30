@@ -44,7 +44,7 @@ class WorkOrderTest {
 
     static WorkOrderPlan plan(String... tasks) {
         return new WorkOrderPlan(" Replace bearing ", " ", "Lock out the press first.", WorkOrderPriority.HIGH,
-                LocalDate.of(2026, 11, 5), Arrays.asList(tasks));
+                LocalDate.of(2026, 11, 5), null, Arrays.asList(tasks));
     }
 
     WorkOrder manual(String... tasks) {
@@ -105,7 +105,7 @@ class WorkOrderTest {
 
         @Test
         void aTitleIsRequired() {
-            assertThatThrownBy(() -> new WorkOrderPlan("  ", null, null, WorkOrderPriority.LOW, null, null))
+            assertThatThrownBy(() -> new WorkOrderPlan("  ", null, null, WorkOrderPriority.LOW, null, null, null))
                     .isInstanceOf(NullPointerException.class);
         }
 
@@ -270,7 +270,7 @@ class WorkOrderTest {
             WorkOrderTask kept = order.getTasks().getFirst();
 
             order.changePlan(new WorkOrderPlan("Replace both bearings", "Noise", "Use the puller",
-                    WorkOrderPriority.CRITICAL, null, List.of("Isolate power")));
+                    WorkOrderPriority.CRITICAL, null, null, List.of("Isolate power")));
 
             assertThat(order.getTitle()).isEqualTo("Replace both bearings");
             assertThat(order.getPriority()).isEqualTo(WorkOrderPriority.CRITICAL);

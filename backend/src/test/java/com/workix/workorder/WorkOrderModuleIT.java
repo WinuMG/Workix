@@ -8,6 +8,11 @@ import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
+import com.workix.equipment.EquipmentMaintenance;
+import com.workix.organization.OrganizationSettingsLookup;
+import com.workix.workorder.internal.domain.TaskResult;
+import com.workix.workorder.internal.domain.WorkOrder;
+import com.workix.workorder.internal.service.WorkOrderLifecycleService;
 import com.workix.identity.UserDirectory.UserSummary;
 import com.workix.shared.error.BusinessRuleException;
 import com.workix.shared.error.StaleVersionException;
@@ -29,7 +34,9 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.List;
@@ -45,6 +52,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.then;
 
 /**
  * Module test of work orders (US-05.1): the module starts on its own (identity and equipment are replaced by mocks of
@@ -64,6 +72,15 @@ class WorkOrderModuleIT {
 
     @MockitoBean
     UserDirectory users;
+
+    @MockitoBean
+    EquipmentMaintenance equipmentMaintenance;
+
+    @MockitoBean
+    OrganizationSettingsLookup settings;
+
+    @Autowired
+    WorkOrderLifecycleService lifecycle;
 
     @Autowired
     WorkOrderService workOrders;
@@ -112,6 +129,7 @@ class WorkOrderModuleIT {
         given(equipment.find(retiredPress)).willReturn(Optional.of(
                 new EquipmentSummary(retiredPress, "PRS-1", "Old press", EquipmentStatus.RETIRED,
                         Criticality.LOW)));
+        given(settings.timeZone()).willReturn(ZoneOffset.UTC);
     }
 
     /** The work order tables refer to users and equipment, so the rows must exist (the modules are mocked). */
@@ -136,7 +154,7 @@ class WorkOrderModuleIT {
 
     WorkOrderInput input(Assignment assignment) {
         return new WorkOrderInput(pump, WorkOrderType.CORRECTIVE, new WorkOrderPlan("Replace seal", null,
-                "Close both valves first", WorkOrderPriority.HIGH, LocalDate.of(2026, 11, 9),
+                "Close both valves first", WorkOrderPriority.HIGH, LocalDate.of(2026, 11, 9), 90,
                 List.of("Close valves", "Replace seal")), assignment);
     }
 
@@ -270,5 +288,57 @@ class WorkOrderModuleIT {
                 new BreakdownOrder(UUID.randomUUID(), retiredPress, "Press broken", null, WorkOrderPriority.LOW))))
                 .isInstanceOfSatisfying(BusinessRuleException.class, e ->
                         assertThat(e.getErrorCode()).isEqualTo(WorkOrderErrorCode.EQUIPMENT_RETIRED));
+    }
+
+    /** Runs an assigned order through start, checklist, labor and completion, as the manager. */
+    WorkOrderView completed() {
+        WorkOrderView assigned = TenantContext.callAs(organization,
+                () -> workOrders.create(input(new Assignment(technician, List.of()))));
+        UUID id = assigned.workOrder().getId();
+        return TenantContext.callAs(organization, () -> {
+            WorkOrderView started = lifecycle.start(id, assigned.workOrder().getVersion());
+            WorkOrderView checked = started;
+            for (var task : started.workOrder().getTasks()) {
+                checked = lifecycle.recordTaskResult(id, checked.workOrder().getVersion(), task.getId(),
+                        TaskResult.DONE, null);
+            }
+            WorkOrderView logged = lifecycle.addLabor(id, technician, LocalDate.now(ZoneOffset.UTC).minusDays(1),
+                    new BigDecimal("1.50"), null);
+            return lifecycle.complete(id, logged.workOrder().getVersion(), "Seal replaced", "1 seal kit");
+        });
+    }
+
+    @Test
+    void verifyingPublishesMaintenanceCompleted(Scenario scenario) {
+        WorkOrderView done = completed();
+        UUID id = done.workOrder().getId();
+
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> lifecycle.verify(id,
+                            done.workOrder().getVersion()));
+                })
+                .andWaitForEventOfType(MaintenanceCompleted.class)
+                .matching(event -> event.workOrderId().equals(id))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.equipmentId()).isEqualTo(pump);
+                    assertThat(event.type()).isEqualTo(WorkOrderType.CORRECTIVE);
+                    assertThat(event.source()).isEqualTo(WorkOrderSource.MANUAL);
+                    assertThat(event.verifiedBy()).isEqualTo(manager);
+                    assertThat(event.completedAt()).isNotNull();
+                    assertThat(event.closedAt()).isNotNull();
+                });
+    }
+
+    @Test
+    void everyTransitionPublishesWorkOrderStatusChanged(ApplicationEvents events) {
+        WorkOrderView done = completed();
+
+        assertThat(events.stream(WorkOrderStatusChanged.class)
+                .filter(event -> event.workOrderId().equals(done.workOrder().getId()))
+                .map(event -> event.previousStatus() + ">" + event.newStatus()))
+                .containsExactly("OPEN>ASSIGNED", "ASSIGNED>IN_PROGRESS", "IN_PROGRESS>COMPLETED");
+        then(equipmentMaintenance).should().startMaintenance(done.workOrder().getEquipmentId(),
+                "Work order " + WorkOrder.formatNumber(done.workOrder().getNumber()) + " started");
     }
 }

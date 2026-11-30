@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -36,7 +37,18 @@ class WorkOrderIsolationCase implements TenantIsolationCase {
                 "GET " + PATH,
                 "GET " + PATH + "/{id}",
                 "PUT " + PATH + "/{id}",
-                "POST " + PATH + "/{id}/assign");
+                "POST " + PATH + "/{id}/assign",
+                "POST " + PATH + "/{id}/start",
+                "POST " + PATH + "/{id}/hold",
+                "POST " + PATH + "/{id}/resume",
+                "PUT " + PATH + "/{id}/tasks/{taskId}/result",
+                "POST " + PATH + "/{id}/complete",
+                "POST " + PATH + "/{id}/labor",
+                "DELETE " + PATH + "/{id}/labor/{laborId}",
+                "POST " + PATH + "/{id}/notes",
+                "POST " + PATH + "/{id}/verify",
+                "POST " + PATH + "/{id}/reject",
+                "POST " + PATH + "/{id}/cancel");
     }
 
     @Override
@@ -77,6 +89,32 @@ class WorkOrderIsolationCase implements TenantIsolationCase {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {"leadTechnicianId":"%s","version":%s}"""
-                                .formatted(UUID.randomUUID(), JsonPath.read(current, "$.version").toString()))));
+                                .formatted(UUID.randomUUID(), JsonPath.read(current, "$.version").toString()))),
+                action("start", "{\"version\":%s}"),
+                action("hold", "{\"reason\":\"OTHER\",\"note\":\"Taken over\",\"version\":%s}"),
+                action("resume", "{\"version\":%s}"),
+                action("complete", "{\"workNotes\":\"Done\",\"partsUsed\":\"None\",\"version\":%s}"),
+                action("verify", "{\"version\":%s}"),
+                action("reject", "{\"reason\":\"Taken over\",\"version\":%s}"),
+                action("cancel", "{\"reason\":\"Taken over\",\"version\":%s}"),
+                new Write("task result", (id, current) -> put(detailPath(id) + "/tasks/"
+                        + JsonPath.read(current, "$.tasks[0].id") + "/result")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"result\":\"DONE\",\"version\":%s}"
+                                .formatted(JsonPath.read(current, "$.version").toString()))),
+                new Write("labor", (id, current) -> post(detailPath(id) + "/labor")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"workDate\":\"2026-11-01\",\"hours\":1}")),
+                new Write("remove labor", (id, current) -> delete(detailPath(id) + "/labor/" + UUID.randomUUID())),
+                new Write("note", (id, current) -> post(detailPath(id) + "/notes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"text\":\"Taken over\"}")));
+    }
+
+    /** A lifecycle action with the version of the record as its owner sees it ({@code %s} in the body). */
+    private Write action(String name, String body) {
+        return new Write(name, (id, current) -> post(detailPath(id) + "/" + name)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(body.formatted(JsonPath.read(current, "$.version").toString())));
     }
 }

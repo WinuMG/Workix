@@ -8,12 +8,11 @@ import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
 import com.workix.identity.UserDirectory.UserSummary;
 import com.workix.shared.error.BusinessRuleException;
-import com.workix.shared.error.NotFoundException;
-import com.workix.shared.error.StaleVersionException;
 import com.workix.workorder.WorkOrderAssigned;
 import com.workix.workorder.WorkOrderCreated;
 import com.workix.workorder.WorkOrderErrorCode;
 import com.workix.workorder.WorkOrderIntake;
+import com.workix.workorder.WorkOrderPriorities;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderSource;
 import com.workix.workorder.WorkOrderStatus;
@@ -25,10 +24,6 @@ import com.workix.workorder.internal.domain.WorkOrder;
 import com.workix.workorder.internal.domain.WorkOrderAssignment;
 import com.workix.workorder.internal.domain.WorkOrderPlan;
 import com.workix.workorder.internal.domain.WorkOrderRepository;
-import com.workix.workorder.internal.domain.WorkOrderStatusHistory;
-import jakarta.persistence.EntityManager;
-import jakarta.persistence.LockModeType;
-import jakarta.persistence.OptimisticLockException;
 import jakarta.persistence.criteria.Subquery;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
@@ -37,7 +32,9 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -53,10 +50,11 @@ import java.util.regex.Pattern;
 
 /**
  * Work orders (US-05.1, FR-04): create them manually or for other modules, plan them (instructions and checklist),
- * assign and reassign their technicians, and list them in priority order.
+ * assign and reassign their technicians, list them in priority order, and take the priority the engine calculated.
+ * Executing, verifying and cancelling them is {@link WorkOrderLifecycleService}.
  */
 @Service
-public class WorkOrderService implements WorkOrderIntake {
+public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
 
     /** {@code 42}, {@code WO-42} or {@code WO-000042} (any case) find work order 42. */
     private static final Pattern NUMBER = Pattern.compile("^(?:wo-?)?0*(\\d{1,15})$", Pattern.CASE_INSENSITIVE);
@@ -67,19 +65,19 @@ public class WorkOrderService implements WorkOrderIntake {
     private final UserDirectory users;
     private final CurrentUserProvider currentUser;
     private final ApplicationEventPublisher events;
-    private final EntityManager entityManager;
+    private final WorkOrderAccess access;
     private final Clock clock;
 
     WorkOrderService(WorkOrderRepository workOrders, WorkOrderNumbers numbers, EquipmentCatalog equipment,
             UserDirectory users, CurrentUserProvider currentUser, ApplicationEventPublisher events,
-            EntityManager entityManager, Clock clock) {
+            WorkOrderAccess access, Clock clock) {
         this.workOrders = workOrders;
         this.numbers = numbers;
         this.equipment = equipment;
         this.users = users;
         this.currentUser = currentUser;
         this.events = events;
-        this.entityManager = entityManager;
+        this.access = access;
         this.clock = clock;
     }
 
@@ -115,8 +113,10 @@ public class WorkOrderService implements WorkOrderIntake {
      * order, everyone it names (creator, technicians, history) and its checklist, technicians and history are loaded.
      *
      * @param equipment {@code null} only if the equipment can no longer be found
+     * @param asOf      when the view was made, for durations that are still running
      */
-    public record WorkOrderView(WorkOrder workOrder, EquipmentSummary equipment, Map<UUID, UserSummary> people) {
+    public record WorkOrderView(WorkOrder workOrder, EquipmentSummary equipment, Map<UUID, UserSummary> people,
+            Instant asOf) {
     }
 
     @Transactional(readOnly = true)
@@ -127,12 +127,13 @@ public class WorkOrderService implements WorkOrderIntake {
                 equipment.findAll(content.stream().map(WorkOrder::getEquipmentId).toList());
         Map<UUID, UserSummary> leads = users.findUsers(
                 content.stream().map(WorkOrder::getLeadTechnicianId).filter(Objects::nonNull).toList());
-        return page.map(order -> new WorkOrderView(order, equipmentById.get(order.getEquipmentId()), leads));
+        Instant asOf = clock.instant();
+        return page.map(order -> new WorkOrderView(order, equipmentById.get(order.getEquipmentId()), leads, asOf));
     }
 
     @Transactional(readOnly = true)
     public WorkOrderView get(UUID id) {
-        return detail(load(id));
+        return access.detail(access.load(id));
     }
 
     /** The users a work order can be assigned to: active users who may execute work orders, by name. */
@@ -159,7 +160,7 @@ public class WorkOrderService implements WorkOrderIntake {
         if (change != null) {
             publishAssignment(saved, change, user.userId(), null);
         }
-        return detail(saved);
+        return access.detail(saved);
     }
 
     /**
@@ -169,10 +170,10 @@ public class WorkOrderService implements WorkOrderIntake {
      */
     @Transactional
     public WorkOrderView update(UUID id, long version, WorkOrderPlan plan) {
-        WorkOrder order = loadForChange(id, version);
+        WorkOrder order = access.loadForChange(id, version);
         order.changePlan(plan);
-        workOrders.flush();
-        return detail(order);
+        access.flush();
+        return access.detail(order);
     }
 
     /**
@@ -185,17 +186,17 @@ public class WorkOrderService implements WorkOrderIntake {
     @Transactional
     public WorkOrderView assign(UUID id, long version, UUID leadTechnicianId, List<UUID> helperIds, String reason) {
         UUID by = currentUser.require().userId();
-        WorkOrder order = loadForChange(id, version);
+        WorkOrder order = access.loadForChange(id, version);
         order.checkAssignable();
         requireUsableEquipment(order.getEquipmentId());
         requireTechnicians(newPlacements(order.getLeadTechnicianId(), order.getHelperIds(), leadTechnicianId,
                 helperIds));
         AssignmentChange change = order.assign(leadTechnicianId, helperIds, reason, by, clock.instant());
-        workOrders.flush();
+        access.flush();
         if (change.changed()) {
             publishAssignment(order, change, by, Text.blankToNull(reason));
         }
-        return detail(order);
+        return access.detail(order);
     }
 
     @Override
@@ -209,7 +210,7 @@ public class WorkOrderService implements WorkOrderIntake {
         }
         requireUsableEquipment(request.equipmentId());
         WorkOrderPlan plan = new WorkOrderPlan(request.title(), request.description(), null, request.priority(), null,
-                List.of());
+                null, List.of());
         return createForSystem(new WorkOrder(numbers.next(), WorkOrderType.CORRECTIVE, WorkOrderSource.BREAKDOWN,
                 request.failureReportId(), null, request.equipmentId(), plan, null));
     }
@@ -225,7 +226,7 @@ public class WorkOrderService implements WorkOrderIntake {
         }
         requireUsableEquipment(request.equipmentId());
         WorkOrderPlan plan = new WorkOrderPlan(request.title(), null, request.maintenanceInstructions(),
-                request.priority(), request.dueDate(), request.tasks());
+                request.priority(), request.dueDate(), null, request.tasks());
         return createForSystem(new WorkOrder(numbers.next(), WorkOrderType.PREVENTIVE, WorkOrderSource.SCHEDULE,
                 null, request.scheduleId(), request.equipmentId(), plan, null));
     }
@@ -236,27 +237,13 @@ public class WorkOrderService implements WorkOrderIntake {
         return saved.getId();
     }
 
-    // A loaded order is managed: changes are written by flush(). save() would merge it, and a merge copies new
-    // assignments and history entries (collections that only cascade persist) as empty rows.
-    private WorkOrder load(UUID id) {
-        return workOrders.findById(id).orElseThrow(() -> NotFoundException.of("Work order", id));
-    }
-
-    /**
-     * Loads an order the caller wants to change and checks that the caller saw its current version. Every change
-     * then takes a new version, also one that only touches the technicians or the checklist (rows of other tables),
-     * and the row stays locked until the transaction ends: of two changes made at the same time, the second waits
-     * for the first and then fails with 409 instead of overwriting it.
-     */
-    private WorkOrder loadForChange(UUID id, long version) {
-        WorkOrder order = load(id);
-        order.checkVersion(version);
-        try {
-            entityManager.lock(order, LockModeType.PESSIMISTIC_FORCE_INCREMENT);
-        } catch (OptimisticLockException e) {
-            throw new StaleVersionException("WorkOrder", id);
-        }
-        return order;
+    @Override
+    @Transactional
+    public boolean applyCalculated(UUID workOrderId, WorkOrderPriority priority, BigDecimal score) {
+        WorkOrder order = access.loadLocked(workOrderId);
+        boolean applied = order.applyCalculatedPriority(priority, score);
+        access.flush();
+        return applied;
     }
 
     private void requireUsableEquipment(UUID equipmentId) {
@@ -323,28 +310,6 @@ public class WorkOrderService implements WorkOrderIntake {
             events.publishEvent(new WorkOrderStatusChanged(UUID.randomUUID(), order.getOrganizationId(),
                     order.getId(), change.previousStatus(), order.getStatus(), by, reason));
         }
-    }
-
-    /** Loads the checklist, technicians and history (still inside the transaction) and everyone they name. */
-    private WorkOrderView detail(WorkOrder order) {
-        Set<UUID> people = new LinkedHashSet<>();
-        people.add(order.getCreatedBy());
-        people.add(order.getLeadTechnicianId());
-        order.getTasks().size();
-        for (WorkOrderAssignment assignment : order.getAssignments()) {
-            people.add(assignment.getTechnicianId());
-            people.add(assignment.getAssignedBy());
-            people.add(assignment.getReleasedBy());
-        }
-        for (WorkOrderStatusHistory entry : order.getHistory()) {
-            people.add(entry.getChangedBy());
-            people.add(entry.getLeadTechnicianId());
-            people.add(entry.getPreviousLeadTechnicianId());
-            people.addAll(entry.getHelperIds());
-        }
-        people.remove(null);
-        return new WorkOrderView(order, equipment.find(order.getEquipmentId()).orElse(null),
-                users.findUsers(people));
     }
 
     private static Specification<WorkOrder> matching(WorkOrderFilter filter) {

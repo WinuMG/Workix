@@ -3,6 +3,8 @@ package com.workix.workorder.internal.domain;
 import com.workix.shared.tenant.OrganizationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
@@ -30,9 +32,10 @@ public class WorkOrderTask extends OrganizationOwnedEntity {
     @Column(name = "description", nullable = false, length = 500)
     private String description;
 
-    /** DONE, NOT_DONE or NOT_APPLICABLE once the task was checked (US-05.2). */
+    /** Empty until the task was checked (US-05.2). */
+    @Enumerated(EnumType.STRING)
     @Column(name = "result", length = 20)
-    private String result;
+    private TaskResult result;
 
     @Column(name = "result_note", length = 500)
     private String resultNote;
@@ -52,6 +55,18 @@ public class WorkOrderTask extends OrganizationOwnedEntity {
         this.description = Objects.requireNonNull(description, "description");
     }
 
+    /** Records (or changes) the result. The caller checks that a NOT_DONE result has a note. */
+    void record(TaskResult result, String note, UUID by, Instant at) {
+        this.result = Objects.requireNonNull(result, "result");
+        this.resultNote = Text.blankToNull(note);
+        this.completedBy = by;
+        this.completedAt = Objects.requireNonNull(at, "at");
+    }
+
+    public boolean hasResult() {
+        return result != null;
+    }
+
     public int getPosition() {
         return position;
     }
@@ -60,7 +75,7 @@ public class WorkOrderTask extends OrganizationOwnedEntity {
         return description;
     }
 
-    public String getResult() {
+    public TaskResult getResult() {
         return result;
     }
 

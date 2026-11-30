@@ -142,6 +142,12 @@ class WorkOrderIT {
                 .formatted(lead, helpers, reason == null ? "null" : "\"" + reason + "\"", version));
     }
 
+    /** Starts the order as the manager (who may act in place of the lead). */
+    void start(String id) throws Exception {
+        call(manager, post(PATH + "/" + id + "/start"), "{\"version\":%d}".formatted(version(id)))
+                .andExpect(status().isOk());
+    }
+
     static String quoted(UUID... ids) {
         return String.join(",", Arrays.stream(ids).map(id -> "\"" + id + "\"").toList());
     }
@@ -449,7 +455,9 @@ class WorkOrderIT {
         void finishedOrdersCannotBeAssigned() throws Exception {
             String id = order("Replace seal", "HIGH", "");
             assign(id, 0, ravi, "", null).andExpect(status().isOk());
-            jdbc.update("update work_order set status = 'COMPLETED' where id = ?::uuid", id);
+            call(manager, post(PATH + "/" + id + "/cancel"),
+                    "{\"reason\":\"No longer needed\",\"version\":%d}".formatted(version(id)))
+                    .andExpect(status().isOk());
 
             assign(id, version(id), nimal, "", null)
                     .andExpect(status().isConflict())
@@ -460,7 +468,7 @@ class WorkOrderIT {
         void workThatHasStartedCanBeReassigned() throws Exception {
             String id = order("Replace seal", "HIGH", "");
             assign(id, 0, ravi, "", null).andExpect(status().isOk());
-            jdbc.update("update work_order set status = 'IN_PROGRESS' where id = ?::uuid", id);
+            start(id);
 
             assign(id, version(id), nimal, quoted(ravi), "Needs two people")
                     .andExpect(status().isOk())
@@ -493,7 +501,7 @@ class WorkOrderIT {
         void thePlanIsFixedOnceTheWorkStarted() throws Exception {
             String id = order("Replace seal", "HIGH", "");
             assign(id, 0, ravi, "", null).andExpect(status().isOk());
-            jdbc.update("update work_order set status = 'IN_PROGRESS' where id = ?::uuid", id);
+            start(id);
 
             call(manager, put(PATH + "/" + id), """
                     {"title":"Something else","priority":"LOW","version":%d}""".formatted(version(id)))

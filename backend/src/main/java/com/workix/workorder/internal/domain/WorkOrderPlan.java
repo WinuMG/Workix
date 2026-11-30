@@ -11,16 +11,20 @@ import java.util.Objects;
  * checklist (FR-04). Text is trimmed; blank optional text and blank checklist lines are dropped.
  *
  * @param maintenanceInstructions how to do the work (US-05.1, sub-task 05.1.6)
+ * @param estimatedMinutes        how long the work is expected to take; empty when nobody estimated it
  * @param tasks                   the checklist, in order
  */
 public record WorkOrderPlan(String title, String description, String maintenanceInstructions,
-        WorkOrderPriority priority, LocalDate dueDate, List<String> tasks) {
+        WorkOrderPriority priority, LocalDate dueDate, Integer estimatedMinutes, List<String> tasks) {
 
     public WorkOrderPlan {
         title = Objects.requireNonNull(Text.blankToNull(title), "title");
         description = Text.blankToNull(description);
         maintenanceInstructions = Text.blankToNull(maintenanceInstructions);
         Objects.requireNonNull(priority, "priority");
+        if (estimatedMinutes != null && estimatedMinutes <= 0) {
+            throw new IllegalArgumentException("estimatedMinutes must be positive");
+        }
         tasks = tasks == null ? List.of() : tasks.stream().map(Text::blankToNull).filter(Objects::nonNull).toList();
     }
 }
