@@ -14,6 +14,18 @@ describe('visibleNavigation', () => {
     expect(paths(groups)).toEqual(['/', '/work-orders', '/equipment'])
   })
 
+  it('gives technicians their own work and the breakdown form', () => {
+    const allowed = new Set<Permission>([
+      Permission.WORK_ORDER_READ,
+      Permission.WORK_ORDER_EXECUTE,
+      Permission.BREAKDOWN_REPORT,
+    ])
+
+    const groups = visibleNavigation(NAVIGATION, (p) => allowed.has(p))
+
+    expect(paths(groups)).toEqual(['/', '/breakdowns/new', '/my-work-orders', '/work-orders'])
+  })
+
   it('removes groups that end up empty', () => {
     const groups = visibleNavigation(NAVIGATION, () => false)
 

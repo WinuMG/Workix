@@ -20,6 +20,7 @@ import {
   Flex,
   Form,
   Input,
+  InputNumber,
   Radio,
   Result,
   Row,
@@ -58,6 +59,7 @@ interface WorkOrderForm {
   maintenanceInstructions?: string
   priority: WorkOrderPriority
   dueDate?: Dayjs | null
+  estimatedMinutes?: number | null
   tasks: { description?: string }[]
   leadTechnicianId?: string
   helperIds?: string[]
@@ -85,6 +87,7 @@ function toForm(order: WorkOrder): WorkOrderForm {
     maintenanceInstructions: order.maintenanceInstructions ?? undefined,
     priority: order.priority,
     dueDate: order.dueDate ? dayjs(order.dueDate, DATE) : null,
+    estimatedMinutes: order.execution.estimatedMinutes,
     tasks: order.tasks.map((task) => ({ description: task.description })),
   }
 }
@@ -97,6 +100,7 @@ function toPlan(values: WorkOrderForm): WorkOrderPlanRequest {
     maintenanceInstructions: text(values.maintenanceInstructions),
     priority: values.priority,
     dueDate: values.dueDate ? values.dueDate.format(DATE) : null,
+    estimatedMinutes: values.estimatedMinutes ?? null,
     tasks: (values.tasks ?? [])
       .map((task) => task.description?.trim() ?? '')
       .filter((description) => description !== ''),
@@ -305,9 +309,20 @@ function WorkOrderFormContent({ existing }: { existing?: WorkOrder }) {
                   />
                 </Form.Item>
               </Col>
-              <Col xs={24} md={10}>
+              <Col xs={12} md={5}>
                 <Form.Item label="Due date" name="dueDate">
                   <DatePicker style={{ width: '100%' }} format={DATE} />
+                </Form.Item>
+              </Col>
+              <Col xs={12} md={5}>
+                <Form.Item label="Estimated time" name="estimatedMinutes">
+                  <InputNumber
+                    min={1}
+                    max={100000}
+                    precision={0}
+                    suffix="min"
+                    style={{ width: '100%' }}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={24}>

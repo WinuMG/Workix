@@ -4,6 +4,7 @@ import {
   AppstoreOutlined,
   BarChartOutlined,
   CalendarOutlined,
+  CarryOutOutlined,
   DashboardOutlined,
   EnvironmentOutlined,
   InboxOutlined,
@@ -11,6 +12,7 @@ import {
   SettingOutlined,
   TeamOutlined,
   ToolOutlined,
+  WarningOutlined,
 } from '@ant-design/icons'
 import type { ReactNode } from 'react'
 import { Permission } from '../auth/permissions'
@@ -34,6 +36,18 @@ export const NAVIGATION: NavGroup[] = [
     label: 'Operations',
     items: [
       { path: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
+      {
+        path: '/breakdowns/new',
+        label: 'Report breakdown',
+        icon: <WarningOutlined />,
+        permission: Permission.BREAKDOWN_REPORT,
+      },
+      {
+        path: '/my-work-orders',
+        label: 'My work orders',
+        icon: <CarryOutOutlined />,
+        permission: Permission.WORK_ORDER_EXECUTE,
+      },
       {
         path: '/work-orders',
         label: 'Work orders',

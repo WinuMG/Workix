@@ -17,6 +17,9 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
 import { RegisterPage } from '../registration/RegisterPage'
+import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
+import { MyWorkOrdersPage } from '../workorders/MyWorkOrdersPage'
+import { WorkOrderCompletePage } from '../workorders/WorkOrderCompletePage'
 import { WorkOrderDetailPage } from '../workorders/WorkOrderDetailPage'
 import { WorkOrderFormPage } from '../workorders/WorkOrderFormPage'
 import { WorkOrderListPage } from '../workorders/WorkOrderListPage'
@@ -56,6 +59,13 @@ export const routes: RouteObject[] = [
           page('work-orders/new', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
           page('work-orders/:id', Permission.WORK_ORDER_READ, <WorkOrderDetailPage />),
           page('work-orders/:id/edit', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
+          page(
+            'work-orders/:id/complete',
+            Permission.WORK_ORDER_EXECUTE,
+            <WorkOrderCompletePage />,
+          ),
+          page('my-work-orders', Permission.WORK_ORDER_EXECUTE, <MyWorkOrdersPage />),
+          page('breakdowns/new', Permission.BREAKDOWN_REPORT, <ReportBreakdownPage />),
           page('equipment', Permission.EQUIPMENT_READ, <EquipmentListPage />),
           page('equipment/new', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
           page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),

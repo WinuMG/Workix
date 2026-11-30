@@ -1,15 +1,19 @@
 import {
+  AlertOutlined,
   ArrowLeftOutlined,
   CheckSquareOutlined,
   EditOutlined,
+  FieldTimeOutlined,
   FileTextOutlined,
   HistoryOutlined,
+  MessageOutlined,
   TeamOutlined,
   ToolOutlined,
   UserAddOutlined,
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
+  Alert,
   Card,
   Col,
   Descriptions,
@@ -30,17 +34,25 @@ import { formatDateTime } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
+import { usePermission } from '../auth/useAuth'
+import { StatusPill } from '../admin/ui/StatusPill'
+import { BreakdownReportPanel } from '../failures/BreakdownReportPanel'
+import { LaborPanel, NotesPanel } from './LaborAndNotes'
+import { LifecycleActions } from './LifecycleActions'
 import { AssetCode } from '../equipment/badges'
 import { AssignTechniciansModal } from './AssignTechniciansModal'
 import { PriorityBadge, WorkOrderNumber, WorkOrderStatusBadge } from './badges'
 import {
   ACTION,
   ASSIGNABLE,
+  formatMinutes,
+  HOLD_REASON,
   isOverdue,
   personName,
   PLANNABLE,
   SOURCE,
   STATUS,
+  TASK_RESULT,
   TYPE,
   workOrdersApi,
   type HistoryEntry,
@@ -85,6 +97,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
   const canAssign = ASSIGNABLE.includes(order.status)
   const canEdit = PLANNABLE.includes(order.status)
   const overdue = isOverdue(order)
+  const canReadFailures = usePermission(Permission.FAILURE_READ)
 
   return (
     <Flex vertical gap={16}>
@@ -122,6 +135,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
             </Flex>
           </Flex>
           <Flex gap={8} wrap>
+            <LifecycleActions order={order} />
             {canEdit && (
               <PermissionButton
                 permission={Permission.WORK_ORDER_MANAGE}
@@ -136,7 +150,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               <PermissionButton
                 permission={Permission.WORK_ORDER_MANAGE}
                 whenDenied="hide"
-                type="primary"
+                type={order.status === 'OPEN' ? 'primary' : 'default'}
                 icon={<UserAddOutlined />}
                 onClick={() => setAssigning(true)}
               >
@@ -146,6 +160,8 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           </Flex>
         </Flex>
       </div>
+
+      <ExecutionBanner order={order} />
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={15}>
@@ -178,6 +194,14 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                 <Descriptions.Item label="Last changed">
                   {formatDateTime(order.updatedAt)}
                 </Descriptions.Item>
+                <Descriptions.Item label="Estimated">
+                  {order.execution.estimatedMinutes !== null
+                    ? formatMinutes(order.execution.estimatedMinutes)
+                    : '–'}
+                </Descriptions.Item>
+                <Descriptions.Item label="Worked so far">
+                  {order.execution.startedAt ? formatMinutes(order.execution.workedMinutes) : '–'}
+                </Descriptions.Item>
                 {order.description && (
                   <Descriptions.Item label="Description" span="filled">
                     <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
@@ -203,13 +227,34 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                 <ol aria-label="Task checklist" style={{ margin: 0, paddingInlineStart: 20 }}>
                   {order.tasks.map((task) => (
                     <li key={task.id} style={{ paddingBlock: 4 }}>
-                      {task.description}
+                      <Flex gap={8} align="center" wrap>
+                        <span>{task.description}</span>
+                        {task.result && (
+                          <StatusPill
+                            tone={TASK_RESULT[task.result].tone}
+                            label={TASK_RESULT[task.result].label}
+                          />
+                        )}
+                      </Flex>
+                      {task.resultNote && (
+                        <Typography.Text type="secondary">{task.resultNote}</Typography.Text>
+                      )}
                     </li>
                   ))}
                 </ol>
               ) : (
                 <Typography.Text type="secondary">No checklist.</Typography.Text>
               )}
+            </DetailCard>
+
+            {order.execution.startedAt && (
+              <DetailCard icon={<FieldTimeOutlined />} title="Labor hours">
+                <LaborPanel order={order} />
+              </DetailCard>
+            )}
+
+            <DetailCard icon={<MessageOutlined />} title="Progress notes">
+              <NotesPanel order={order} />
             </DetailCard>
           </Flex>
         </Col>
@@ -233,6 +278,12 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               </Descriptions>
             </DetailCard>
 
+            {order.failureReportId && canReadFailures && (
+              <DetailCard icon={<AlertOutlined />} title="Breakdown report">
+                <BreakdownReportPanel reportId={order.failureReportId} />
+              </DetailCard>
+            )}
+
             <DetailCard icon={<HistoryOutlined />} title="Status history">
               {order.history.length > 0 ? (
                 <Timeline
@@ -252,6 +303,63 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
       <AssignTechniciansModal order={order} open={assigning} onClose={() => setAssigning(false)} />
     </Flex>
   )
+}
+
+/** What the work order is waiting for, or how it ended: hold, completion, verification or cancellation. */
+function ExecutionBanner({ order }: { order: WorkOrder }) {
+  const execution = order.execution
+  if (order.status === 'ON_HOLD' && execution.holdReason) {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        title={`On hold: ${HOLD_REASON[execution.holdReason]}`}
+        description={execution.holdNote ?? undefined}
+      />
+    )
+  }
+  if ((order.status === 'COMPLETED' || order.status === 'CLOSED') && execution.completedAt) {
+    return (
+      <Alert
+        type={order.status === 'CLOSED' ? 'success' : 'info'}
+        showIcon
+        title={
+          order.status === 'CLOSED'
+            ? `Verified by ${personName(execution.verifiedBy)} on ${formatDateTime(execution.verifiedAt)}`
+            : `Completed on ${formatDateTime(execution.completedAt)}, waiting for verification`
+        }
+        description={
+          <>
+            <div>
+              <Typography.Text strong>Work notes: </Typography.Text>
+              {execution.workNotes}
+            </div>
+            <div>
+              <Typography.Text strong>Parts used: </Typography.Text>
+              {execution.partsUsed}
+            </div>
+            <div>
+              <Typography.Text strong>Actual duration: </Typography.Text>
+              {formatMinutes(execution.workedMinutes)}
+              {execution.estimatedMinutes !== null &&
+                ` (estimated ${formatMinutes(execution.estimatedMinutes)})`}
+            </div>
+          </>
+        }
+      />
+    )
+  }
+  if (order.status === 'CANCELLED') {
+    return (
+      <Alert
+        type="info"
+        showIcon
+        title={`Cancelled on ${formatDateTime(execution.cancelledAt)}`}
+        description={execution.cancellationReason ?? undefined}
+      />
+    )
+  }
+  return null
 }
 
 /** One status history entry: what happened, to whom, by whom and when. */

@@ -120,13 +120,69 @@ export interface WorkOrderSummary {
   version: number
 }
 
+export type TaskResult = 'DONE' | 'NOT_DONE' | 'NOT_APPLICABLE'
+
+export const TASK_RESULT: Record<TaskResult, { label: string; tone: Tone }> = {
+  DONE: { label: 'Done', tone: 'good' },
+  NOT_DONE: { label: 'Not done', tone: 'critical' },
+  NOT_APPLICABLE: { label: 'Not applicable', tone: 'neutral' },
+}
+
 export interface WorkOrderTask {
   id: string
   position: number
   description: string
-  result: 'DONE' | 'NOT_DONE' | 'NOT_APPLICABLE' | null
+  result: TaskResult | null
   resultNote: string | null
+  completedBy: PersonReference | null
   completedAt: string | null
+}
+
+export type HoldReason =
+  'WAITING_FOR_PARTS' | 'WAITING_FOR_PRODUCTION_WINDOW' | 'WAITING_FOR_ACCESS' | 'OTHER'
+
+export const HOLD_REASON: Record<HoldReason, string> = {
+  WAITING_FOR_PARTS: 'Waiting for parts',
+  WAITING_FOR_PRODUCTION_WINDOW: 'Waiting for a production window',
+  WAITING_FOR_ACCESS: 'Waiting for access',
+  OTHER: 'Other',
+}
+
+/** Where the work stands (FR-04). */
+export interface Execution {
+  estimatedMinutes: number | null
+  /** Time spent in progress so far, holds excluded: the actual duration once completed. */
+  workedMinutes: number
+  laborHours: number
+  startedAt: string | null
+  holdReason: HoldReason | null
+  holdNote: string | null
+  completedAt: string | null
+  workNotes: string | null
+  partsUsed: string | null
+  verifiedBy: PersonReference | null
+  verifiedAt: string | null
+  closedAt: string | null
+  cancelledAt: string | null
+  cancellationReason: string | null
+}
+
+export interface LaborEntry {
+  id: string
+  technician: PersonReference
+  /** `YYYY-MM-DD`. */
+  workDate: string
+  hours: number
+  notes: string | null
+  recordedBy: PersonReference
+  createdAt: string
+}
+
+export interface ProgressNote {
+  id: string
+  author: PersonReference
+  text: string
+  at: string
 }
 
 export interface HistoryEntry {
@@ -153,6 +209,9 @@ export interface WorkOrder extends WorkOrderSummary {
   scheduleId: string | null
   helpers: PersonReference[]
   tasks: WorkOrderTask[]
+  execution: Execution
+  labor: LaborEntry[]
+  notes: ProgressNote[]
   history: HistoryEntry[]
   /** Empty when the system created the order. */
   createdBy: PersonReference | null
@@ -184,6 +243,7 @@ export interface WorkOrderPlanRequest {
   maintenanceInstructions: string | null
   priority: WorkOrderPriority
   dueDate: string | null
+  estimatedMinutes: number | null
   tasks: string[]
 }
 
@@ -258,4 +318,50 @@ export const workOrdersApi = {
   async technicians(): Promise<Technician[]> {
     return (await apiClient.get<Technician[]>('/work-orders/technicians')).data
   },
+
+  /** A lifecycle action: start, resume and verify need only the version; the others take more. */
+  async act(
+    id: string,
+    action: LifecycleAction,
+    body: Record<string, unknown> & { version: number },
+  ): Promise<WorkOrder> {
+    return (await apiClient.post<WorkOrder>(`/work-orders/${id}/${action}`, body)).data
+  },
+
+  async recordTaskResult(
+    id: string,
+    taskId: string,
+    request: { result: TaskResult; note: string | null; version: number },
+  ): Promise<WorkOrder> {
+    return (await apiClient.put<WorkOrder>(`/work-orders/${id}/tasks/${taskId}/result`, request))
+      .data
+  },
+
+  async addLabor(
+    id: string,
+    request: { technicianId: string | null; workDate: string; hours: number; notes: string | null },
+  ): Promise<WorkOrder> {
+    return (await apiClient.post<WorkOrder>(`/work-orders/${id}/labor`, request)).data
+  },
+
+  async removeLabor(id: string, laborId: string): Promise<WorkOrder> {
+    return (await apiClient.delete<WorkOrder>(`/work-orders/${id}/labor/${laborId}`)).data
+  },
+
+  async addNote(id: string, text: string): Promise<WorkOrder> {
+    return (await apiClient.post<WorkOrder>(`/work-orders/${id}/notes`, { text })).data
+  },
+}
+
+export type LifecycleAction =
+  'start' | 'hold' | 'resume' | 'complete' | 'verify' | 'reject' | 'cancel'
+
+/** "1 h 25 min", "45 min". */
+export function formatMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60)
+  const rest = minutes % 60
+  if (hours === 0) {
+    return `${rest} min`
+  }
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`
 }
