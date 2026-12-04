@@ -1,5 +1,5 @@
 /**
- * Downtime events, MTTR, MTBF, availability and downtime cost.
+ * MTTR, MTBF, availability and downtime cost, calculated from the downtime events recorded by failure analysis.
  */
 @ApplicationModule(displayName = "Analytics")
 package com.workix.analytics;

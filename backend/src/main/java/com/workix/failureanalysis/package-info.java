@@ -1,5 +1,5 @@
 /**
- * Failure reports, investigations, root causes, CAPA and repeat-failure detection.
+ * Failure reports, downtime events, investigations, root causes, CAPA and repeat-failure detection.
  */
 @ApplicationModule(displayName = "Failure Analysis")
 package com.workix.failureanalysis;
