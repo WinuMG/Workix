@@ -6,6 +6,7 @@ import {
   CalendarOutlined,
   CarryOutOutlined,
   DashboardOutlined,
+  FieldTimeOutlined,
   EnvironmentOutlined,
   InboxOutlined,
   SafetyOutlined,
@@ -71,6 +72,12 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Failures',
         icon: <AlertOutlined />,
         permission: Permission.FAILURE_READ,
+      },
+      {
+        path: '/downtime',
+        label: 'Downtime',
+        icon: <FieldTimeOutlined />,
+        permission: Permission.DOWNTIME_READ,
       },
       {
         path: '/inventory',
