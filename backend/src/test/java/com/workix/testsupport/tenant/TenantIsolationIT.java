@@ -56,6 +56,8 @@ class TenantIsolationIT {
             Map.entry("GET /api/v1/permissions", "the global permission catalogue, the same for every organization"),
             Map.entry("GET /api/v1/equipment/summary",
                     "counts of the caller's own organization only; no id to ask for (EquipmentRegistryIT)"),
+            Map.entry("GET /api/v1/parts/summary",
+                    "counts and stock value of the caller's own organization only; no id to ask for (SparePartsIT)"),
             Map.entry("GET /api/v1/work-orders/technicians",
                     "users of the caller's own organization only; no id to ask for (WorkOrderIT)"),
             Map.entry("GET /api/v1/test/permission-probe/", "test-only permission probes, no records"),
