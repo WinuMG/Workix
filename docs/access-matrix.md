@@ -38,6 +38,7 @@ No change may leave the organization without an active user who has `USER_MANAGE
 | Verify and close work orders | – | – | ● | – | – | – | `WORK_ORDER_CLOSE` |
 | Run failure investigations and CAPA | – | ○ | ● | ○ assigned | – | – | ● `FAILURE_INVESTIGATE` + `FAILURE_READ`; ○ `FAILURE_READ` |
 | Override priority | – | – | ● | – | – | – | `PRIORITY_OVERRIDE` |
+| Record and correct downtime | – | ○ | ● | ○ | – | ● | ● `DOWNTIME_MANAGE` + `DOWNTIME_READ`; ○ `DOWNTIME_READ` |
 | Manage spare parts and stock | – | ○ | ○ | ○ | ● | – | ● `INVENTORY_MANAGE` + `INVENTORY_READ`; ○ `INVENTORY_READ` |
 | Create purchase requests | – | – | ● | – | ● | – | `PURCHASE_REQUEST_CREATE` |
 | Approve purchase requests | – | ● | – | – | – | – | `PURCHASE_REQUEST_APPROVE` |
@@ -54,6 +55,7 @@ Adm = System Administrator, FM = Factory Manager, MM = Maintenance Manager, Tech
 | `ROLE_MANAGE` | Adm | 5.1: the administrator manages "roles and access". |
 | `MAINTENANCE_PLAN_MANAGE` | MM | 5.1: the maintenance manager manages schedules. |
 | `WORK_ORDER_READ` | MM, Tech | Needed to see the work orders they create, assign or execute. |
+| `DOWNTIME_READ`, `DOWNTIME_MANAGE` | see the row above | 5.1: production supervisors report production interruptions; downtime is its own capability so they need no failure investigation rights (V14). |
 | `ORGANIZATION_READ` | everyone | Departments, locations, time zone and currency are needed on equipment, work order and report screens. |
 
 ### Limits the feature modules must enforce
@@ -61,6 +63,7 @@ Adm = System Administrator, FM = Factory Manager, MM = Maintenance Manager, Tech
 A permission opens a feature for a role. Where 5.2 limits a role to some records, the owning module must also check the record:
 
 - **Execute work orders, Tech "own":** only the **lead technician** of a work order (or a user with `WORK_ORDER_MANAGE`) starts, holds, resumes, completes it and records its checklist results. Helpers log their own labor hours and write progress notes. Verifying and rejecting need `WORK_ORDER_CLOSE`; cancelling needs `WORK_ORDER_MANAGE`.
+- **Parts on work orders:** reserving, issuing and returning parts for an order (`WORK_ORDER_EXECUTE`) follows the same rule: the lead technician or a user with `WORK_ORDER_MANAGE`.
 - **Breakdown ratings:** confirming or correcting the reported severity, production impact and safety risk (US-06.1) needs `FAILURE_INVESTIGATE`.
 - **Failure investigations, Tech "assigned":** a technician only sees and contributes to investigations they are assigned to.
 - **Review recommendations, Inv "stock":** the inventory manager only sees stock-related recommendations.
