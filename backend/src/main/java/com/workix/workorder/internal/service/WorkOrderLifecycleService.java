@@ -222,7 +222,7 @@ public class WorkOrderLifecycleService {
     private WorkOrderView changed(WorkOrder order, WorkOrderStatus previous, CurrentUser user, String reason) {
         access.flush();
         events.publishEvent(new WorkOrderStatusChanged(UUID.randomUUID(), order.getOrganizationId(), order.getId(),
-                previous, order.getStatus(), user.userId(), reason));
+                previous, order.getStatus(), user.userId(), reason, clock.instant()));
         return access.detail(order);
     }
 

@@ -308,7 +308,7 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
                 change.reassignment(), by));
         if (change.previousStatus() != order.getStatus()) {
             events.publishEvent(new WorkOrderStatusChanged(UUID.randomUUID(), order.getOrganizationId(),
-                    order.getId(), change.previousStatus(), order.getStatus(), by, reason));
+                    order.getId(), change.previousStatus(), order.getStatus(), by, reason, clock.instant()));
         }
     }
 
