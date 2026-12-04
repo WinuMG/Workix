@@ -7,13 +7,14 @@ import {
 } from '@ant-design/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Card, Flex, Form, Input, Radio, Result, Skeleton, Typography } from 'antd'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { FormSection } from '../admin/ui/FormSection'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { LaborPanel } from './LaborAndNotes'
 import { useWorkOrderAbilities } from './useWorkOrderAbilities'
 import { useWorkOrderChange } from './useWorkOrderChange'
+import { partsInUseText, useWorkOrderParts } from './useWorkOrderParts'
 import {
   TASK_RESULT,
   workOrdersApi,
@@ -55,6 +56,20 @@ function CompleteWorkOrder({ order }: { order: WorkOrder }) {
   const navigate = useNavigate()
   const can = useWorkOrderAbilities(order)
   const [form] = Form.useForm<{ workNotes: string; partsUsed: string }>()
+  // Parts issued from the store (US-09.2) fill in "Parts used"; the technician can still change it.
+  const parts = useWorkOrderParts(order.id)
+  const completable = order.status === 'IN_PROGRESS' && can.execute
+  useEffect(() => {
+    const issued = parts.data ? partsInUseText(parts.data.content) : ''
+    if (
+      completable &&
+      issued &&
+      !form.isFieldTouched('partsUsed') &&
+      !form.getFieldValue('partsUsed')
+    ) {
+      form.setFieldValue('partsUsed', issued)
+    }
+  }, [parts.data, form, completable])
   const complete = useWorkOrderChange(
     (values: { workNotes: string; partsUsed: string }) =>
       workOrdersApi.act(order.id, 'complete', {
@@ -73,7 +88,7 @@ function CompleteWorkOrder({ order }: { order: WorkOrder }) {
       <ArrowLeftOutlined /> {order.numberLabel}
     </Link>
   )
-  if (order.status !== 'IN_PROGRESS' || !can.execute) {
+  if (!completable) {
     return (
       <Flex vertical gap={16}>
         <div>{back}</div>

@@ -6,6 +6,7 @@ import {
   FieldTimeOutlined,
   FileTextOutlined,
   HistoryOutlined,
+  InboxOutlined,
   MessageOutlined,
   TeamOutlined,
   ToolOutlined,
@@ -22,6 +23,7 @@ import {
   Result,
   Row,
   Skeleton,
+  Tabs,
   Timeline,
   Typography,
   theme,
@@ -39,6 +41,7 @@ import { StatusPill } from '../admin/ui/StatusPill'
 import { BreakdownReportPanel } from '../failures/BreakdownReportPanel'
 import { LaborPanel, NotesPanel } from './LaborAndNotes'
 import { LifecycleActions } from './LifecycleActions'
+import { WorkOrderPartsPanel } from './WorkOrderPartsPanel'
 import { AssetCode } from '../equipment/badges'
 import { AssignTechniciansModal } from './AssignTechniciansModal'
 import { PriorityBadge, WorkOrderNumber, WorkOrderStatusBadge } from './badges'
@@ -63,7 +66,7 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 /**
  * One work order (US-05.1, sub-task 05.1.4): what to do and how (instructions and checklist), who does it, and
- * everything that happened to it.
+ * everything that happened to it. The Parts tab reserves, issues and returns spare parts (US-09.2).
  */
 export function WorkOrderDetailPage() {
   const { id } = useParams()
@@ -165,98 +168,135 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={15}>
-          <Flex vertical gap={16}>
-            <DetailCard icon={<ToolOutlined />} title="The job">
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-                <Descriptions.Item label="Equipment">
-                  {order.equipment ? (
-                    <Flex gap={8} align="center" wrap>
-                      <AssetCode code={order.equipment.assetCode} />
-                      <Link to={`/equipment/${order.equipment.id}`}>{order.equipment.name}</Link>
-                    </Flex>
-                  ) : (
-                    '–'
-                  )}
-                </Descriptions.Item>
-                <Descriptions.Item label="Due">
-                  {order.dueDate ? (
-                    <>
-                      {dateFormat.format(dayjs(order.dueDate).toDate())}
-                      {overdue && <Typography.Text type="danger"> · Overdue</Typography.Text>}
-                    </>
-                  ) : (
-                    '–'
-                  )}
-                </Descriptions.Item>
-                <Descriptions.Item label="Created">
-                  {formatDateTime(order.createdAt)} by {personName(order.createdBy)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Last changed">
-                  {formatDateTime(order.updatedAt)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Estimated">
-                  {order.execution.estimatedMinutes !== null
-                    ? formatMinutes(order.execution.estimatedMinutes)
-                    : '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Worked so far">
-                  {order.execution.startedAt ? formatMinutes(order.execution.workedMinutes) : '–'}
-                </Descriptions.Item>
-                {order.description && (
-                  <Descriptions.Item label="Description" span="filled">
-                    <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
-                      {order.description}
-                    </Typography.Paragraph>
-                  </Descriptions.Item>
-                )}
-              </Descriptions>
-            </DetailCard>
-
-            <DetailCard icon={<FileTextOutlined />} title="Maintenance instructions">
-              {order.maintenanceInstructions ? (
-                <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
-                  {order.maintenanceInstructions}
-                </Typography.Paragraph>
-              ) : (
-                <Typography.Text type="secondary">No instructions were given.</Typography.Text>
-              )}
-            </DetailCard>
-
-            <DetailCard icon={<CheckSquareOutlined />} title="Task checklist">
-              {order.tasks.length > 0 ? (
-                <ol aria-label="Task checklist" style={{ margin: 0, paddingInlineStart: 20 }}>
-                  {order.tasks.map((task) => (
-                    <li key={task.id} style={{ paddingBlock: 4 }}>
-                      <Flex gap={8} align="center" wrap>
-                        <span>{task.description}</span>
-                        {task.result && (
-                          <StatusPill
-                            tone={TASK_RESULT[task.result].tone}
-                            label={TASK_RESULT[task.result].label}
-                          />
+          <Tabs
+            aria-label="Work order sections"
+            items={[
+              {
+                key: 'overview',
+                label: 'Overview',
+                children: (
+                  <Flex vertical gap={16}>
+                    <DetailCard icon={<ToolOutlined />} title="The job">
+                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                        <Descriptions.Item label="Equipment">
+                          {order.equipment ? (
+                            <Flex gap={8} align="center" wrap>
+                              <AssetCode code={order.equipment.assetCode} />
+                              <Link to={`/equipment/${order.equipment.id}`}>
+                                {order.equipment.name}
+                              </Link>
+                            </Flex>
+                          ) : (
+                            '–'
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Due">
+                          {order.dueDate ? (
+                            <>
+                              {dateFormat.format(dayjs(order.dueDate).toDate())}
+                              {overdue && (
+                                <Typography.Text type="danger"> · Overdue</Typography.Text>
+                              )}
+                            </>
+                          ) : (
+                            '–'
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Created">
+                          {formatDateTime(order.createdAt)} by {personName(order.createdBy)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Last changed">
+                          {formatDateTime(order.updatedAt)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Estimated">
+                          {order.execution.estimatedMinutes !== null
+                            ? formatMinutes(order.execution.estimatedMinutes)
+                            : '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Worked so far">
+                          {order.execution.startedAt
+                            ? formatMinutes(order.execution.workedMinutes)
+                            : '–'}
+                        </Descriptions.Item>
+                        {order.description && (
+                          <Descriptions.Item label="Description" span="filled">
+                            <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+                              {order.description}
+                            </Typography.Paragraph>
+                          </Descriptions.Item>
                         )}
-                      </Flex>
-                      {task.resultNote && (
-                        <Typography.Text type="secondary">{task.resultNote}</Typography.Text>
+                      </Descriptions>
+                    </DetailCard>
+
+                    <DetailCard icon={<FileTextOutlined />} title="Maintenance instructions">
+                      {order.maintenanceInstructions ? (
+                        <Typography.Paragraph style={{ whiteSpace: 'pre-wrap', margin: 0 }}>
+                          {order.maintenanceInstructions}
+                        </Typography.Paragraph>
+                      ) : (
+                        <Typography.Text type="secondary">
+                          No instructions were given.
+                        </Typography.Text>
                       )}
-                    </li>
-                  ))}
-                </ol>
-              ) : (
-                <Typography.Text type="secondary">No checklist.</Typography.Text>
-              )}
-            </DetailCard>
+                    </DetailCard>
 
-            {order.execution.startedAt && (
-              <DetailCard icon={<FieldTimeOutlined />} title="Labor hours">
-                <LaborPanel order={order} />
-              </DetailCard>
-            )}
+                    <DetailCard icon={<CheckSquareOutlined />} title="Task checklist">
+                      {order.tasks.length > 0 ? (
+                        <ol
+                          aria-label="Task checklist"
+                          style={{ margin: 0, paddingInlineStart: 20 }}
+                        >
+                          {order.tasks.map((task) => (
+                            <li key={task.id} style={{ paddingBlock: 4 }}>
+                              <Flex gap={8} align="center" wrap>
+                                <span>{task.description}</span>
+                                {task.result && (
+                                  <StatusPill
+                                    tone={TASK_RESULT[task.result].tone}
+                                    label={TASK_RESULT[task.result].label}
+                                  />
+                                )}
+                              </Flex>
+                              {task.resultNote && (
+                                <Typography.Text type="secondary">
+                                  {task.resultNote}
+                                </Typography.Text>
+                              )}
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <Typography.Text type="secondary">No checklist.</Typography.Text>
+                      )}
+                    </DetailCard>
 
-            <DetailCard icon={<MessageOutlined />} title="Progress notes">
-              <NotesPanel order={order} />
-            </DetailCard>
-          </Flex>
+                    {order.execution.startedAt && (
+                      <DetailCard icon={<FieldTimeOutlined />} title="Labor hours">
+                        <LaborPanel order={order} />
+                      </DetailCard>
+                    )}
+
+                    <DetailCard icon={<MessageOutlined />} title="Progress notes">
+                      <NotesPanel order={order} />
+                    </DetailCard>
+                  </Flex>
+                ),
+              },
+              {
+                key: 'parts',
+                label: (
+                  <span>
+                    <InboxOutlined /> Parts
+                  </span>
+                ),
+                children: (
+                  <DetailCard icon={<InboxOutlined />} title="Parts">
+                    <WorkOrderPartsPanel order={order} />
+                  </DetailCard>
+                ),
+              },
+            ]}
+          />
         </Col>
 
         <Col xs={24} lg={9}>
