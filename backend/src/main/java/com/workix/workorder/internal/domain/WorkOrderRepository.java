@@ -24,6 +24,14 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, Jpa
     @Query("select w from WorkOrder w where w.id = :id")
     Optional<WorkOrder> findLockedById(@Param("id") UUID id);
 
+    /**
+     * Loads the order and holds a share lock on its row until the transaction ends ({@code SELECT ... FOR SHARE}):
+     * status changes, which lock the row, wait until then; other share lockers do not.
+     */
+    @Lock(LockModeType.PESSIMISTIC_READ)
+    @Query("select w from WorkOrder w where w.id = :id")
+    Optional<WorkOrder> findSharedById(@Param("id") UUID id);
+
     Optional<WorkOrder> findFirstByScheduleIdAndStatusIn(UUID scheduleId, Collection<WorkOrderStatus> statuses);
 
     /** The organization's highest work order number, 0 when it has none. */
