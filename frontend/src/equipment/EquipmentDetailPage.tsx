@@ -202,13 +202,13 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         <StatTile
           label="Hour meter"
           value={
-            item.currentMeterReading !== undefined
+            typeof item.currentMeterReading === 'number'
               ? `${item.currentMeterReading.toLocaleString()} h`
               : '–'
           }
           icon={<DashboardOutlined />}
           tone="neutral"
-          hint={item.currentMeterReading !== undefined ? 'Latest reading' : 'No hour meter'}
+          hint={typeof item.currentMeterReading === 'number' ? 'Latest reading' : 'No hour meter'}
         />
         <StatTile
           label="Warranty"
@@ -375,7 +375,7 @@ function DowntimeCostCard({
       source: 'EQUIPMENT',
       label: 'This equipment',
       rate: item.downtimeCostPerHour,
-      note: item.downtimeCostPerHour !== undefined ? 'Its own rate' : 'No rate of its own',
+      note: typeof item.downtimeCostPerHour === 'number' ? 'Its own rate' : 'No rate of its own',
     },
     {
       source: 'DEPARTMENT',
@@ -383,7 +383,7 @@ function DowntimeCostCard({
       rate: item.department?.downtimeCostPerHour,
       note: !item.department
         ? 'No department'
-        : item.department.downtimeCostPerHour !== undefined
+        : typeof item.department.downtimeCostPerHour === 'number'
           ? 'Department rate'
           : 'Uses the organization default',
     },
