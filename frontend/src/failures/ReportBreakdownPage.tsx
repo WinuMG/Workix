@@ -15,7 +15,6 @@ import {
   Input,
   Radio,
   Result,
-  Select,
   Steps,
   Typography,
 } from 'antd'
@@ -220,15 +219,30 @@ export function ReportBreakdownPage() {
                 name="componentId"
                 extra="Leave empty if you are not sure."
               >
-                <Select
-                  allowClear
-                  showSearch={{ optionFilterProp: 'label' }}
-                  placeholder="Choose a component"
-                  options={components.data?.map((component) => ({
-                    value: component.id,
-                    label: component.name,
-                  }))}
-                />
+                <Radio.Group
+                  aria-label="Which part failed?"
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(170px, 1fr))',
+                    gap: 8,
+                  }}
+                >
+                  {components.data?.map((component) => (
+                    <Radio.Button
+                      key={component.id}
+                      value={component.id}
+                      style={{ ...BIG_OPTION, justifyContent: 'center', textAlign: 'center' }}
+                      onClick={() => {
+                        // Tapping the chosen part again clears it, as "leave empty" allows.
+                        if (form.getFieldValue('componentId') === component.id) {
+                          form.setFieldValue('componentId', undefined)
+                        }
+                      }}
+                    >
+                      {component.name}
+                    </Radio.Button>
+                  ))}
+                </Radio.Group>
               </Form.Item>
             )}
             <Form.Item

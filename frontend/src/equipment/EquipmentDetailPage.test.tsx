@@ -4,7 +4,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../app/routes'
 import { Permission } from '../auth/permissions'
 import { apiProblem, renderRoutes, signIn } from '../test/utils'
-import { pickOption } from '../workorders/testData'
 import { equipmentApi, type EquipmentComponent } from './equipmentApi'
 import { equipment, mockEquipmentPages } from './testData'
 
@@ -32,6 +31,19 @@ describe('equipment detail', () => {
       .getByText('Production department')
       .closest('div[style]')!.parentElement!
     expect(within(department).getByText('Applies')).toBeInTheDocument()
+    expect(screen.getByText('No rate of its own')).toBeInTheDocument()
+  })
+
+  it('shows equipment without an hour meter, which the API sends as null', async () => {
+    vi.mocked(equipmentApi.get).mockResolvedValue(
+      equipment({ currentMeterReading: null, downtimeCostPerHour: null }),
+    )
+    renderRoutes(routes, '/equipment/eq-1')
+
+    expect(
+      await screen.findByRole('heading', { name: '200 t hydraulic press' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('No hour meter')).toBeInTheDocument()
     expect(screen.getByText('No rate of its own')).toBeInTheDocument()
   })
 
@@ -74,8 +86,10 @@ describe('equipment detail', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: /change status/i }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByLabelText('New status'))
-    await pickOption('Stopped')
+    expect(
+      within(within(dialog).getByRole('radiogroup', { name: 'New status' })).queryByText('Running'),
+    ).not.toBeInTheDocument()
+    await userEvent.click(within(dialog).getByText('Stopped'))
     await userEvent.type(within(dialog).getByLabelText('Reason'), 'Belt torn')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Change status' }))
 
@@ -105,7 +119,7 @@ describe('equipment detail', () => {
     renderRoutes(routes, '/equipment/eq-1')
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Components' }))
-    const row = (await screen.findByText('Old valve')).closest('tr')!
+    const row = (await screen.findByText('Old valve')).closest('article')!
     expect(within(row).getByText('Deactivated')).toBeInTheDocument()
     expect(screen.getByText('Main pump')).toBeInTheDocument()
 
@@ -153,8 +167,8 @@ describe('equipment detail', () => {
     renderRoutes(routes, '/equipment/eq-1')
 
     await userEvent.click(await screen.findByRole('tab', { name: 'Components' }))
-    const row = (await screen.findByText('Main pump')).closest('tr')!
-    await userEvent.click(within(row).getByRole('button', { name: 'Deactivate' }))
+    const row = (await screen.findByText('Main pump')).closest('article')!
+    await userEvent.click(within(row).getByRole('button', { name: /Deactivate$/ }))
     const confirm = await screen.findByText('Deactivate Main pump?')
     await userEvent.click(
       within(confirm.closest('.ant-popover') as HTMLElement).getByRole('button', {

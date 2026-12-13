@@ -43,7 +43,7 @@ export interface Equipment {
   modelNumber?: string
   serialNumber?: string
   /** `downtimeCostPerHour` is missing when the department uses the organization default. */
-  department?: { id: string; name: string; downtimeCostPerHour?: number; active: boolean }
+  department?: { id: string; name: string; downtimeCostPerHour?: number | null; active: boolean }
   /** `path` is for example "Main plant / Press shop / Line 1". */
   location?: { id: string; type: string; path: string; active: boolean }
   /** Dates are `YYYY-MM-DD`. */
@@ -53,10 +53,11 @@ export interface Equipment {
   criticality: Criticality
   status: EquipmentStatus
   /** The equipment's own rate; missing when it has none. */
-  downtimeCostPerHour?: number
+  downtimeCostPerHour?: number | null
   /** The rate that applies: its own, its department's or the organization default (FR-02). */
   effectiveDowntimeCostPerHour: { perHour: number; source: DowntimeCostSource }
-  currentMeterReading?: number
+  /** Missing or null when the equipment has no hour meter. */
+  currentMeterReading?: number | null
   retiredAt?: string
   retirementReason?: string
   createdAt: string

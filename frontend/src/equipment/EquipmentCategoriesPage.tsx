@@ -1,7 +1,9 @@
 import {
   ArrowLeftOutlined,
   CheckCircleOutlined,
+  EditOutlined,
   PlusOutlined,
+  RightOutlined,
   StopOutlined,
   TagsOutlined,
 } from '@ant-design/icons'
@@ -9,26 +11,30 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import {
   Alert,
   App,
+  Card,
+  Col,
   Empty,
   Flex,
   Form,
   Input,
   Modal,
+  Pagination,
   Popconfirm,
-  Table,
+  Row,
+  Spin,
   Typography,
-  type TableColumnsType,
+  theme,
 } from 'antd'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import { applyFieldErrors } from '../api/formErrors'
 import { toApiError } from '../api/errors'
-import { ignoreShownError, sortParam } from '../admin/format'
+import { ignoreShownError } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
-import { ListCard } from '../admin/ui/ListCard'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { StatRow, StatTile } from '../admin/ui/StatTile'
 import { StatusPill } from '../admin/ui/StatusPill'
+import { TONES } from '../admin/ui/tones'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { usePermission } from '../auth/useAuth'
@@ -130,7 +136,8 @@ export function EquipmentCategoriesPage() {
   const { message } = App.useApp()
   const queryClient = useQueryClient()
   const canManage = usePermission(Permission.EQUIPMENT_MANAGE)
-  const [filter, setFilter] = useState<CategoryFilter>({ page: 0, size: 20, sort: 'name,asc' })
+  const { token } = theme.useToken()
+  const [filter, setFilter] = useState<CategoryFilter>({ page: 0, size: 24, sort: 'name,asc' })
   const [editing, setEditing] = useState<EquipmentCategory | null>(null)
   const [formOpen, setFormOpen] = useState(false)
 
@@ -169,86 +176,50 @@ export function EquipmentCategoriesPage() {
 
   const showOnly = (active: boolean | undefined) => setFilter((f) => ({ ...f, active, page: 0 }))
 
-  const columns: TableColumnsType<EquipmentCategory> = [
-    {
-      title: 'Category',
-      dataIndex: 'name',
-      key: 'name',
-      sorter: true,
-      defaultSortOrder: 'ascend',
-      render: (name: string, category) => (
-        <Flex gap={12} align="center">
-          <IconChip icon={<TagsOutlined />} tone={category.active ? 'accent' : 'neutral'} />
-          <Flex vertical style={{ minWidth: 0 }}>
-            <Typography.Text strong>{name}</Typography.Text>
-            {category.description && (
-              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                {category.description}
-              </Typography.Text>
-            )}
-          </Flex>
-        </Flex>
-      ),
-    },
-    {
-      title: 'Status',
-      key: 'active',
-      render: (_, category) =>
-        category.active ? (
-          <StatusPill tone="good" label="Active" />
-        ) : (
-          <StatusPill tone="neutral" label="Deactivated" />
-        ),
-    },
-    {
-      title: 'Equipment',
-      key: 'equipment',
-      render: (_, category) => (
-        <Link to={`/equipment?categoryId=${category.id}`}>Show equipment</Link>
-      ),
-    },
-  ]
-  if (canManage) {
-    columns.push({
-      title: 'Actions',
-      key: 'actions',
-      align: 'right',
-      render: (_, category) => (
-        <Flex gap={8} wrap justify="flex-end">
-          <PermissionButton
-            permission={Permission.EQUIPMENT_MANAGE}
-            size="small"
-            onClick={() => openForm(category)}
+  const actions = (category: EquipmentCategory) =>
+    canManage && (
+      <Flex gap={8} wrap>
+        <PermissionButton
+          permission={Permission.EQUIPMENT_MANAGE}
+          size="small"
+          icon={<EditOutlined />}
+          onClick={() => openForm(category)}
+        >
+          Edit
+        </PermissionButton>
+        {category.active ? (
+          <Popconfirm
+            title={`Deactivate ${category.name}?`}
+            description="Equipment already in it keeps it. New equipment can no longer be put in it."
+            okText="Deactivate"
+            okButtonProps={{ danger: true }}
+            onConfirm={() =>
+              changeActive.mutateAsync({ category, active: false }).catch(ignoreShownError)
+            }
           >
-            Edit
-          </PermissionButton>
-          {category.active ? (
-            <Popconfirm
-              title={`Deactivate ${category.name}?`}
-              description="Equipment already in it keeps it. New equipment can no longer be put in it."
-              okText="Deactivate"
-              okButtonProps={{ danger: true }}
-              onConfirm={() =>
-                changeActive.mutateAsync({ category, active: false }).catch(ignoreShownError)
-              }
-            >
-              <PermissionButton permission={Permission.EQUIPMENT_MANAGE} size="small" danger>
-                Deactivate
-              </PermissionButton>
-            </Popconfirm>
-          ) : (
             <PermissionButton
               permission={Permission.EQUIPMENT_MANAGE}
               size="small"
-              onClick={() => changeActive.mutate({ category, active: true })}
+              danger
+              icon={<StopOutlined />}
             >
-              Activate
+              Deactivate
             </PermissionButton>
-          )}
-        </Flex>
-      ),
-    })
-  }
+          </Popconfirm>
+        ) : (
+          <PermissionButton
+            permission={Permission.EQUIPMENT_MANAGE}
+            size="small"
+            type="primary"
+            ghost
+            icon={<CheckCircleOutlined />}
+            onClick={() => changeActive.mutate({ category, active: true })}
+          >
+            Activate
+          </PermissionButton>
+        )}
+      </Flex>
+    )
 
   return (
     <Flex vertical gap={16}>
@@ -304,40 +275,101 @@ export function EquipmentCategoriesPage() {
         />
       </StatRow>
 
-      <ListCard>
-        <Table<EquipmentCategory>
-          rowKey="id"
-          columns={columns}
-          dataSource={categories.data?.content}
-          loading={categories.isFetching}
-          scroll={{ x: 'max-content' }}
-          locale={{
-            emptyText: (
-              <Empty
-                image={<TagsOutlined style={{ fontSize: 40, opacity: 0.35 }} />}
-                description="No categories yet."
-                style={{ padding: 24 }}
-              />
-            ),
-          }}
-          pagination={{
-            current: (filter.page ?? 0) + 1,
-            pageSize: filter.size,
-            total: categories.data?.totalElements,
-            showSizeChanger: true,
-            style: { marginInline: 16 },
-          }}
-          onChange={(pagination, _filters, sorter) => {
-            const single = Array.isArray(sorter) ? sorter[0] : sorter
-            setFilter((f) => ({
-              ...f,
-              page: (pagination.current ?? 1) - 1,
-              size: pagination.pageSize ?? 20,
-              sort: sortParam(single?.field, single?.order),
-            }))
-          }}
-        />
-      </ListCard>
+      <Spin spinning={categories.isFetching}>
+        {categories.data && categories.data.content.length === 0 ? (
+          <Card>
+            <Empty
+              image={<TagsOutlined style={{ fontSize: 48, color: token.colorTextQuaternary }} />}
+              description="No categories yet."
+              style={{ padding: 32 }}
+            />
+          </Card>
+        ) : (
+          <Row gutter={[16, 16]}>
+            {categories.data?.content.map((category) => (
+              <Col key={category.id} xs={24} md={12} xl={8}>
+                <article
+                  aria-label={category.name}
+                  style={{
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 12,
+                    padding: 16,
+                    background: category.active
+                      ? token.colorBgContainer
+                      : token.colorFillQuaternary,
+                    border: `1px ${category.active ? 'solid' : 'dashed'} ${token.colorBorderSecondary}`,
+                    borderTop: `3px solid ${TONES[category.active ? 'accent' : 'neutral'].mark}`,
+                    borderRadius: token.borderRadiusLG,
+                    boxShadow: category.active ? token.boxShadowTertiary : 'none',
+                  }}
+                >
+                  <Flex gap={12} align="flex-start" justify="space-between">
+                    <Flex gap={12} align="flex-start" style={{ minWidth: 0 }}>
+                      <IconChip
+                        icon={<TagsOutlined />}
+                        size={40}
+                        tone={category.active ? 'accent' : 'neutral'}
+                      />
+                      <Flex vertical gap={2} style={{ minWidth: 0, paddingTop: 2 }}>
+                        <Typography.Text
+                          strong
+                          ellipsis={{ tooltip: category.name }}
+                          style={{ fontSize: 16 }}
+                        >
+                          {category.name}
+                        </Typography.Text>
+                        {category.description && (
+                          <Typography.Paragraph
+                            type="secondary"
+                            ellipsis={{ rows: 2, tooltip: category.description }}
+                            style={{ margin: 0, fontSize: 13 }}
+                          >
+                            {category.description}
+                          </Typography.Paragraph>
+                        )}
+                      </Flex>
+                    </Flex>
+                    {category.active ? (
+                      <StatusPill tone="good" label="Active" />
+                    ) : (
+                      <StatusPill tone="neutral" label="Deactivated" />
+                    )}
+                  </Flex>
+                  <Flex
+                    gap={8}
+                    align="center"
+                    justify="space-between"
+                    wrap
+                    style={{
+                      marginTop: 'auto',
+                      paddingTop: 12,
+                      borderTop: `1px solid ${token.colorBorderSecondary}`,
+                    }}
+                  >
+                    <Link to={`/equipment?categoryId=${category.id}`}>
+                      Show equipment <RightOutlined style={{ fontSize: 11 }} />
+                    </Link>
+                    {actions(category)}
+                  </Flex>
+                </article>
+              </Col>
+            ))}
+          </Row>
+        )}
+      </Spin>
+      {(categories.data?.totalElements ?? 0) > (filter.size ?? 20) && (
+        <Flex justify="flex-end">
+          <Pagination
+            current={(filter.page ?? 0) + 1}
+            pageSize={filter.size}
+            total={categories.data?.totalElements}
+            showSizeChanger
+            onChange={(current, size) => setFilter((f) => ({ ...f, page: current - 1, size }))}
+          />
+        </Flex>
+      )}
 
       <CategoryFormModal category={editing} open={formOpen} onClose={() => setFormOpen(false)} />
     </Flex>

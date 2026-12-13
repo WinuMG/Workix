@@ -40,9 +40,9 @@ describe('equipment categories page', () => {
   it('lists active and deactivated categories', async () => {
     renderRoutes(routes, '/equipment/categories')
 
-    const row = (await screen.findByText('Old pumps')).closest('tr')!
+    const row = (await screen.findByText('Old pumps')).closest('article')!
     expect(within(row).getByText('Deactivated')).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Activate' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: /(^| )Activate$/ })).toBeInTheDocument()
     expect(screen.getByText('200 t and up')).toBeInTheDocument()
   })
 
@@ -64,8 +64,8 @@ describe('equipment categories page', () => {
       .mockResolvedValue({ ...presses, name: 'Presses', version: 3 })
     renderRoutes(routes, '/equipment/categories')
 
-    const row = (await screen.findByText('Hydraulic press')).closest('tr')!
-    await userEvent.click(within(row).getByRole('button', { name: 'Edit' }))
+    const row = (await screen.findByText('Hydraulic press')).closest('article')!
+    await userEvent.click(within(row).getByRole('button', { name: /Edit$/ }))
     const dialog = await screen.findByRole('dialog')
     const name = within(dialog).getByLabelText('Name')
     await userEvent.clear(name)
@@ -106,13 +106,13 @@ describe('equipment categories page', () => {
       .mockResolvedValue({ ...oldPumps, active: true, version: 3 })
     renderRoutes(routes, '/equipment/categories')
 
-    const pressRow = (await screen.findByText('Hydraulic press')).closest('tr')!
-    await userEvent.click(within(pressRow).getByRole('button', { name: 'Deactivate' }))
+    const pressRow = (await screen.findByText('Hydraulic press')).closest('article')!
+    await userEvent.click(within(pressRow).getByRole('button', { name: /Deactivate$/ }))
     await confirmPopover('Deactivate Hydraulic press?', 'Deactivate')
     await waitFor(() => expect(deactivate).toHaveBeenCalledWith('cat-1', 2))
 
-    const pumpRow = screen.getByText('Old pumps').closest('tr')!
-    await userEvent.click(within(pumpRow).getByRole('button', { name: 'Activate' }))
+    const pumpRow = screen.getByText('Old pumps').closest('article')!
+    await userEvent.click(within(pumpRow).getByRole('button', { name: /(^| )Activate$/ }))
     await waitFor(() => expect(activate).toHaveBeenCalledWith('cat-2', 2))
   })
 
@@ -122,6 +122,6 @@ describe('equipment categories page', () => {
 
     expect(await screen.findByText('Hydraulic press')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /new category/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Deactivate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Deactivate$/ })).not.toBeInTheDocument()
   })
 })

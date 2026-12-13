@@ -22,9 +22,9 @@ import {
   Form,
   Input,
   Modal,
+  Radio,
   Result,
   Row,
-  Select,
   Skeleton,
   Tabs,
   Typography,
@@ -226,13 +226,13 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         <StatTile
           label="Hour meter"
           value={
-            item.currentMeterReading !== undefined
+            typeof item.currentMeterReading === 'number'
               ? `${item.currentMeterReading.toLocaleString()} h`
               : '–'
           }
           icon={<DashboardOutlined />}
           tone="neutral"
-          hint={item.currentMeterReading !== undefined ? 'Latest reading' : 'No hour meter'}
+          hint={typeof item.currentMeterReading === 'number' ? 'Latest reading' : 'No hour meter'}
         />
         <StatTile
           label="Warranty"
@@ -265,7 +265,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                 <Col xs={24} lg={14}>
                   <Flex vertical gap={16}>
                     <DetailCard icon={<IdcardOutlined />} title="Identification">
-                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
                         <Descriptions.Item label="Category">
                           {item.category?.name ?? '–'}
@@ -291,7 +296,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                     </DetailCard>
 
                     <DetailCard icon={<EnvironmentOutlined />} title="Placement">
-                      <Descriptions column={1} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Department">
                           {item.department ? (
                             <>
@@ -315,7 +325,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                     </DetailCard>
 
                     <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
-                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Purchased">
                           {formatDate(item.purchaseDate)}
                         </Descriptions.Item>
@@ -374,9 +389,10 @@ function DetailCard({
 }) {
   return (
     <Card
+      className="workix-detail-card"
       title={
-        <Flex gap={10} align="center">
-          <IconChip icon={icon} size={28} />
+        <Flex gap={12} align="center">
+          <IconChip icon={icon} size={32} />
           {title}
         </Flex>
       }
@@ -390,14 +406,24 @@ function DetailCard({
 function LocationPath({ path }: { path: string }) {
   const parts = path.split(' / ')
   return (
-    <span>
+    <Flex align="center" gap={4} wrap>
       {parts.map((part, index) => (
-        <span key={index}>
+        <Flex key={index} align="center" gap={4}>
           {index > 0 && <Typography.Text type="secondary"> › </Typography.Text>}
-          {index === parts.length - 1 ? <strong>{part}</strong> : part}
-        </span>
+          <span
+            style={{
+              padding: '2px 10px',
+              borderRadius: 999,
+              background: index === parts.length - 1 ? TONES.accent.tint : TONES.neutral.tint,
+              color: index === parts.length - 1 ? TONES.accent.glyph : undefined,
+              fontWeight: index === parts.length - 1 ? 600 : 500,
+            }}
+          >
+            {part}
+          </span>
+        </Flex>
       ))}
-    </span>
+    </Flex>
   )
 }
 
@@ -426,7 +452,7 @@ function DowntimeCostCard({
       source: 'EQUIPMENT',
       label: 'This equipment',
       rate: item.downtimeCostPerHour,
-      note: item.downtimeCostPerHour !== undefined ? 'Its own rate' : 'No rate of its own',
+      note: typeof item.downtimeCostPerHour === 'number' ? 'Its own rate' : 'No rate of its own',
     },
     {
       source: 'DEPARTMENT',
@@ -434,7 +460,7 @@ function DowntimeCostCard({
       rate: item.department?.downtimeCostPerHour,
       note: !item.department
         ? 'No department'
-        : item.department.downtimeCostPerHour !== undefined
+        : typeof item.department.downtimeCostPerHour === 'number'
           ? 'Department rate'
           : 'Uses the organization default',
     },
@@ -585,6 +611,7 @@ function ChangeStatusModal({
   onClose: () => void
 }) {
   const [form] = Form.useForm<{ status: EquipmentStatus; reason: string }>()
+  const { token } = theme.useToken()
   const [error, setError] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const { message } = App.useApp()
@@ -622,6 +649,19 @@ function ChangeStatusModal({
         Use this to correct the status when it does not match the floor. The change and its reason
         are recorded in the audit trail.
       </Typography.Paragraph>
+      <Flex
+        align="center"
+        gap={8}
+        style={{
+          marginBottom: 16,
+          padding: '10px 12px',
+          background: token.colorFillQuaternary,
+          borderRadius: token.borderRadius,
+        }}
+      >
+        <AssetCode code={item.assetCode} />
+        <EquipmentStatusBadge status={item.status} />
+      </Flex>
       {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
       <Form form={form} layout="vertical" onFinish={(values) => change.mutate(values)}>
         <Form.Item
@@ -629,13 +669,42 @@ function ChangeStatusModal({
           name="status"
           rules={[{ required: true, message: 'Choose the new status.' }]}
         >
-          <Select
-            placeholder="Choose a status"
-            options={SETTABLE_STATUSES.filter((status) => status !== item.status).map((status) => ({
-              value: status,
-              label: STATUS[status].label,
-            }))}
-          />
+          <Radio.Group
+            aria-label="New status"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+              gap: 8,
+            }}
+          >
+            {SETTABLE_STATUSES.filter((status) => status !== item.status).map((status) => (
+              <Radio.Button
+                key={status}
+                value={status}
+                style={{
+                  height: 'auto',
+                  padding: '12px 14px',
+                  borderRadius: token.borderRadius,
+                  borderInlineStartWidth: 1,
+                }}
+              >
+                <Flex align="center" gap={10}>
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      background: TONES[STATUS[status].tone].mark,
+                      boxShadow: `0 0 0 4px ${TONES[STATUS[status].tone].tint}`,
+                      flex: 'none',
+                    }}
+                  />
+                  <Typography.Text strong>{STATUS[status].label}</Typography.Text>
+                </Flex>
+              </Radio.Button>
+            ))}
+          </Radio.Group>
         </Form.Item>
         <Form.Item
           label="Reason"

@@ -1,6 +1,7 @@
 import {
   AppstoreOutlined,
   CheckCircleOutlined,
+  EnvironmentOutlined,
   InboxOutlined,
   PauseCircleOutlined,
   PlusOutlined,
@@ -22,9 +23,11 @@ import {
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { formatMoney, sortParam } from '../admin/format'
 import { useSettings } from '../admin/organization/useSettings'
+import { EntityAvatar } from '../admin/ui/EntityAvatar'
 import { ListCard } from '../admin/ui/ListCard'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { StatRow, StatTile } from '../admin/ui/StatTile'
+import { TONES } from '../admin/ui/tones'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
@@ -107,18 +110,24 @@ export function EquipmentListPage() {
       sorter: true,
       sortOrder: sortOrder(filter.sort, 'name'),
       render: (name: string, item) => (
-        <Flex vertical gap={2} style={{ minWidth: 220 }}>
-          <Flex gap={8} align="center" wrap>
-            <AssetCode code={item.assetCode} />
-            <Link to={`/equipment/${item.id}`} onClick={(event) => event.stopPropagation()}>
-              <Typography.Text strong>{name}</Typography.Text>
-            </Link>
+        <Flex gap={12} align="center" style={{ minWidth: 260 }}>
+          <EntityAvatar name={item.category?.name ?? item.name} size={40} />
+          <Flex vertical gap={2}>
+            <Flex gap={8} align="center" wrap>
+              <AssetCode code={item.assetCode} />
+              <Link to={`/equipment/${item.id}`} onClick={(event) => event.stopPropagation()}>
+                <Typography.Text strong>{name}</Typography.Text>
+              </Link>
+            </Flex>
+            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+              {[
+                item.category?.name,
+                [item.manufacturer, item.modelNumber].filter(Boolean).join(' '),
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'No category'}
+            </Typography.Text>
           </Flex>
-          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            {[item.category?.name, [item.manufacturer, item.modelNumber].filter(Boolean).join(' ')]
-              .filter(Boolean)
-              .join(' · ') || 'No category'}
-          </Typography.Text>
         </Flex>
       ),
     },
@@ -126,17 +135,20 @@ export function EquipmentListPage() {
       title: 'Location',
       key: 'location',
       render: (_, item) => (
-        <Flex vertical gap={2}>
-          {item.location ? (
-            <span>{item.location.path}</span>
-          ) : (
-            <Typography.Text type="secondary">Not placed</Typography.Text>
-          )}
-          {item.department && (
-            <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-              {item.department.name}
-            </Typography.Text>
-          )}
+        <Flex gap={10} align="flex-start">
+          <EnvironmentOutlined style={{ color: TONES.accent.glyph, marginTop: 4 }} />
+          <Flex vertical gap={2}>
+            {item.location ? (
+              <span>{item.location.path}</span>
+            ) : (
+              <Typography.Text type="secondary">Not placed</Typography.Text>
+            )}
+            {item.department && (
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                {item.department.name}
+              </Typography.Text>
+            )}
+          </Flex>
         </Flex>
       ),
     },
@@ -160,7 +172,7 @@ export function EquipmentListPage() {
       align: 'right',
       render: (_, item) => (
         <Flex vertical gap={2} align="flex-end">
-          <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums' }}>
+          <Typography.Text strong style={{ fontVariantNumeric: 'tabular-nums', fontSize: 15 }}>
             {formatMoney(item.effectiveDowntimeCostPerHour.perHour, currency)}
           </Typography.Text>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -341,6 +353,7 @@ export function EquipmentListPage() {
           }
         >
           <Table<Equipment>
+            className="workix-list-table"
             rowKey="id"
             columns={columns}
             dataSource={equipment.data?.content}
