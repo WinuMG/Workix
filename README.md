@@ -189,12 +189,18 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); overrides come with US-07.2.
 - Not here yet: audit entries (US-14.1 consumes the events), notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
 
-### Priority engine (US-07.1 core)
+### Priority engine (US-07.1)
 
 - `PriorityEngine.calculate(factors)` and `assessWorkOrder(workOrderId, factors, cause)`: FR-07 `P = wC·C + wS·S + wI·I + wR·R + wU·U` with `BigDecimal`, rounded half up to two decimals, then banded (≥ 4.50 Critical, ≥ 3.75 High, ≥ 2.50 Medium, else Low). Safety overrides after the score: R = 5 Critical, R = 4 at least High. `Urgency.rating` gives U.
 - Weights come from the organization settings (`OrganizationSettingsLookup`). Every distinct set of weights is stored once as `priority_weight_set` with an algorithm version (`PRI-1.0`, `PRI-1.1`, …); every calculation is stored in `priority_assessment` with its inputs, contributions and result and is never changed.
 - The engine sets class and score on the order through `WorkOrderPriorities` (finished orders keep theirs) and publishes `PriorityUpdated`.
-- Not here yet: daily and equipment-stop recalculation (07.1.4), manual override and the badge breakdown (US-07.2).
+- Recalculation (07.1.4) of unfinished orders that were calculated before (orders whose priority was set by hand are left alone). Only the changed rating is worked out again; severity, impact and safety risk are kept from the latest calculation, and a recalculation that changes no rating stores nothing (listeners are idempotent). Each one is stored with its cause:
+  - `EQUIPMENT_STATUS_CHANGED`: listener on `EquipmentStatusChanged`. `STOPPED` and `UNDER_MAINTENANCE` count as stopped (U = 5); a restart gives U from the due date and order type again.
+  - `CRITICALITY_CHANGED`: listener on `EquipmentCriticalityChanged`, which equipment publishes when an edit changes the criticality (C).
+  - `DUE_DATE_APPROACHED`: `PriorityRecalculationJob`, hourly (`workix.priority.recalculation.cron`, default minute 5) because each organization's day starts at its own midnight; it looks at orders due within 7 days or overdue, in the organization's time zone.
+  - Outside an equipment status change, "stopped" is kept from the latest calculation (U = 5), because a breakdown report can say the machine stopped before the equipment record does (until downtime tracking, US-06.2, sets the status).
+- Work orders give the engine their unfinished orders through `UnfinishedWorkOrders` (by equipment, or due on or before a date).
+- Not here yet: manual override and the badge breakdown (US-07.2).
 - FR-07's second worked example (C3 S2 I2 R5 U3) prints 3.00; the weights give 3.05. The result, Critical by safety override, is the same.
 
 ### Breakdown reports (US-06.1)
