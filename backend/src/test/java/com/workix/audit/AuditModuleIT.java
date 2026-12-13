@@ -1,0 +1,188 @@
+package com.workix.audit;
+
+import com.workix.equipment.EquipmentStatus;
+import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.LoginFailed;
+import com.workix.identity.Permission;
+import com.workix.identity.PermissionDenied;
+import com.workix.identity.RefreshTokenReuseDetected;
+import com.workix.identity.RoleChanged;
+import com.workix.identity.UserLoggedIn;
+import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.priority.PriorityUpdated;
+import com.workix.shared.tenant.TenantContext;
+import com.workix.testsupport.WorkixModuleTest;
+import com.workix.workorder.WorkOrderPriority;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataAccessException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.math.BigDecimal;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+
+/**
+ * Module test of the audit trail (US-14.1, sub-tasks 14.1.2 to 14.1.4): every audited event becomes one entry with
+ * who, what, before and after; an event delivered twice is recorded once; and the database refuses to change or
+ * remove entries, for every database user the application has.
+ */
+@WorkixModuleTest
+class AuditModuleIT {
+
+    @MockitoBean
+    CurrentUserProvider currentUser;
+
+    @Autowired
+    ApplicationEventPublisher events;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
+    TransactionTemplate tx;
+
+    UUID organization;
+    UUID user;
+
+    @BeforeEach
+    void setUp() {
+        organization = UUID.randomUUID();
+        user = UUID.randomUUID();
+        given(currentUser.current()).willReturn(Optional.empty());
+    }
+
+    /** Publishes in the organization's scope and transaction, like a service does. */
+    void publish(Object event) {
+        TenantContext.runAs(organization, () -> tx.executeWithoutResult(status -> events.publishEvent(event)));
+    }
+
+    List<Map<String, Object>> entries() {
+        return jdbc.queryForList("""
+                select actor_id, entity_type, entity_id, action, changes::text as changes, details::text as details,
+                       ip_address, request_id
+                from audit_log where organization_id = ? order by created_at, id""", organization);
+    }
+
+    @Test
+    void recordsAStatusChangeWithWhoBeforeAndAfter() {
+        UUID press = UUID.randomUUID();
+        publish(new EquipmentStatusChanged(UUID.randomUUID(), organization, press, "PRS-01", EquipmentStatus.RUNNING,
+                EquipmentStatus.STOPPED, user, "Hydraulic leak"));
+
+        assertThat(entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.get("actor_id")).isEqualTo(user);
+            assertThat(entry.get("entity_type")).isEqualTo("EQUIPMENT");
+            assertThat(entry.get("entity_id")).isEqualTo(press);
+            assertThat(entry.get("action")).isEqualTo("STATUS_CHANGED");
+            assertThat(entry.get("changes"))
+                    .isEqualTo("{\"status\": {\"after\": \"STOPPED\", \"before\": \"RUNNING\"}}");
+            assertThat((String) entry.get("details")).contains("\"reason\": \"Hydraulic leak\"")
+                    .contains("\"assetCode\": \"PRS-01\"");
+            assertThat(entry.get("ip_address")).isNull();
+        });
+    }
+
+    @Test
+    void recordsLoginsFailedLoginsTokenReuseAndDenials() {
+        UUID session = UUID.randomUUID();
+        publish(new UserLoggedIn(UUID.randomUUID(), organization, user));
+        publish(new LoginFailed(UUID.randomUUID(), organization, user, LoginFailed.Reason.WRONG_PASSWORD));
+        publish(new RefreshTokenReuseDetected(UUID.randomUUID(), organization, user, session));
+        publish(new PermissionDenied(UUID.randomUUID(), organization, user, "POST", "/api/v1/roles"));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("action") + " " + entry.get("actor_id") + " " + entry.get("details"))
+                .containsExactly(
+                        "LOGIN_SUCCEEDED " + user + " {}",
+                        "LOGIN_FAILED null {\"reason\": \"WRONG_PASSWORD\"}",
+                        "REFRESH_TOKEN_REUSED null {\"outcome\": \"SESSION_REVOKED\", \"sessionId\": \"" + session
+                                + "\"}",
+                        "PERMISSION_DENIED " + user + " {\"path\": \"/api/v1/roles\", \"method\": \"POST\"}");
+    }
+
+    @Test
+    void recordsRoleSettingAndPriorityChanges() {
+        UUID role = UUID.randomUUID();
+        UUID workOrder = UUID.randomUUID();
+        publish(new RoleChanged(UUID.randomUUID(), organization, role, "PLANNER", RoleChanged.Change.UPDATED, user,
+                EnumSet.of(Permission.WORK_ORDER_READ), EnumSet.of(Permission.WORK_ORDER_READ,
+                        Permission.WORK_ORDER_MANAGE)));
+        publish(new OrganizationSettingsChanged(UUID.randomUUID(), organization, user,
+                Map.of("currency", "LKR", "timeZone", "Asia/Colombo"),
+                Map.of("currency", "USD", "timeZone", "Asia/Colombo")));
+        publish(new PriorityUpdated(UUID.randomUUID(), organization, workOrder, UUID.randomUUID(),
+                WorkOrderPriority.MEDIUM, WorkOrderPriority.CRITICAL, new BigDecimal("4.55"), "PRI-1.0", true));
+
+        assertThat(entries()).extracting(entry -> entry.get("action") + " " + entry.get("changes")).containsExactly(
+                "ROLE_UPDATED {\"permissions\": {\"after\": [\"WORK_ORDER_MANAGE\", \"WORK_ORDER_READ\"], "
+                        + "\"before\": [\"WORK_ORDER_READ\"]}}",
+                "SETTINGS_CHANGED {\"currency\": {\"after\": \"USD\", \"before\": \"LKR\"}}",
+                "PRIORITY_CALCULATED {\"priority\": {\"after\": \"CRITICAL\", \"before\": \"MEDIUM\"}}");
+    }
+
+    @Test
+    void theActorOfAnEventWithoutOneIsTheLoggedInUser() {
+        given(currentUser.current()).willReturn(Optional.of(new com.workix.identity.CurrentUser(user, organization,
+                "manager@example.com", EnumSet.noneOf(Permission.class))));
+
+        publish(new PriorityUpdated(UUID.randomUUID(), organization, UUID.randomUUID(), UUID.randomUUID(), null,
+                WorkOrderPriority.HIGH, new BigDecimal("4.05"), "PRI-1.0", true));
+
+        assertThat(entries()).singleElement().satisfies(entry -> assertThat(entry.get("actor_id")).isEqualTo(user));
+    }
+
+    @Test
+    void anEventDeliveredTwiceIsRecordedOnce() {
+        UserLoggedIn login = new UserLoggedIn(UUID.randomUUID(), organization, user);
+        publish(login);
+        publish(login);
+
+        assertThat(entries()).hasSize(1);
+    }
+
+    @Test
+    void entriesCannotBeChangedOrRemoved() {
+        publish(new UserLoggedIn(UUID.randomUUID(), organization, user));
+
+        assertThatThrownBy(() -> jdbc.update("update audit_log set action = 'NOTHING' where organization_id = ?",
+                organization)).isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.update("delete from audit_log where organization_id = ?", organization))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.execute("truncate audit_log")).isInstanceOf(DataAccessException.class);
+
+        assertThat(entries()).singleElement()
+                .satisfies(entry -> assertThat(entry.get("action")).isEqualTo("LOGIN_SUCCEEDED"));
+    }
+
+    @Test
+    void theApplicationUserMayOnlyAddAndRead() {
+        assertThat(jdbc.queryForList("""
+                select privilege_type from information_schema.role_table_grants
+                where table_name = 'audit_log' and grantee = current_user order by privilege_type""", String.class))
+                .contains("INSERT", "SELECT")
+                .doesNotContain("UPDATE", "DELETE", "TRUNCATE");
+    }
+
+    @Test
+    void entriesOfOtherOrganizationsAreNotWrittenInThisOne() {
+        UUID other = UUID.randomUUID();
+
+        assertThatThrownBy(() -> TenantContext.runAs(organization, () -> tx.executeWithoutResult(status ->
+                events.publishEvent(new UserLoggedIn(UUID.randomUUID(), other, user)))))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(entries()).isEmpty();
+    }
+}
