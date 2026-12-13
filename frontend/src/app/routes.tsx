@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
+import { AuditLogPage } from '../audit/AuditLogPage'
 import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
 import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
@@ -79,6 +80,7 @@ export const routes: RouteObject[] = [
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
+          page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),
           { path: '*', element: <NotFoundPage /> },
         ],
       },
