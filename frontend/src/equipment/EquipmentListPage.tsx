@@ -4,6 +4,7 @@ import {
   InboxOutlined,
   PauseCircleOutlined,
   PlusOutlined,
+  TagsOutlined,
   ToolOutlined,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -190,7 +191,14 @@ export function EquipmentListPage() {
         icon={<AppstoreOutlined />}
         title="Equipment"
         description="One record for every machine in the factory: where it stands, how critical it is and what an hour of downtime costs."
-        actions={newEquipment}
+        actions={
+          <Flex gap={8} wrap>
+            <Button icon={<TagsOutlined />} onClick={() => navigate('/equipment/categories')}>
+              Categories
+            </Button>
+            {newEquipment}
+          </Flex>
+        }
       />
 
       <StatRow>

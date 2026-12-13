@@ -4,7 +4,7 @@ import {
   ArrowRightOutlined,
   SendOutlined,
 } from '@ant-design/icons'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
   Button,
@@ -15,6 +15,7 @@ import {
   Input,
   Radio,
   Result,
+  Select,
   Steps,
   Typography,
 } from 'antd'
@@ -26,6 +27,7 @@ import { applyFieldErrors } from '../api/formErrors'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { Permission } from '../auth/permissions'
 import { usePermission } from '../auth/useAuth'
+import { equipmentApi } from '../equipment/equipmentApi'
 import { PriorityBadge } from '../workorders/badges'
 import { EquipmentSelect } from '../workorders/EquipmentSelect'
 import {
@@ -39,6 +41,8 @@ import {
 
 interface BreakdownForm {
   equipmentId: string
+  /** Optional: the part that failed, if the machine has components (US-04.4). */
+  componentId?: string
   equipmentStopped: boolean
   category: FailureCategory
   symptoms: string
@@ -50,7 +54,7 @@ interface BreakdownForm {
 
 /** The fields each screen asks for; "Next" checks only those. */
 const STEPS: { title: string; fields: (keyof BreakdownForm)[] }[] = [
-  { title: 'Machine', fields: ['equipmentId', 'equipmentStopped'] },
+  { title: 'Machine', fields: ['equipmentId', 'componentId', 'equipmentStopped'] },
   { title: 'What happened', fields: ['category', 'symptoms', 'failedAt'] },
   { title: 'How bad', fields: ['severity', 'productionImpact', 'safetyRisk'] },
 ]
@@ -65,6 +69,8 @@ const RATINGS: { name: 'severity' | 'productionImpact' | 'safetyRisk'; label: st
 const FIELD_OF_ERROR: Record<string, keyof BreakdownForm> = {
   UNKNOWN_EQUIPMENT: 'equipmentId',
   EQUIPMENT_RETIRED: 'equipmentId',
+  UNKNOWN_COMPONENT: 'componentId',
+  COMPONENT_INACTIVE: 'componentId',
   FAILURE_TIME_IN_FUTURE: 'failedAt',
 }
 
@@ -82,12 +88,19 @@ export function ReportBreakdownPage() {
   const [reported, setReported] = useState<FailureReport | null>(null)
   const queryClient = useQueryClient()
   const canSeeWorkOrders = usePermission(Permission.WORK_ORDER_READ)
+  const equipmentId = Form.useWatch('equipmentId', form)
+  /** Only active components can be named; deactivated ones stay in history only. */
+  const components = useQuery({
+    queryKey: ['equipment-components', equipmentId, 'active'],
+    queryFn: () => equipmentApi.components(equipmentId!, true),
+    enabled: Boolean(equipmentId),
+  })
 
   const report = useMutation({
     mutationFn: (values: BreakdownForm) =>
       failuresApi.report({
         equipmentId: values.equipmentId,
-        componentId: null,
+        componentId: values.componentId ?? null,
         failedAt: values.failedAt.toISOString(),
         symptoms: values.symptoms.trim(),
         equipmentStopped: values.equipmentStopped,
@@ -198,8 +211,26 @@ export function ReportBreakdownPage() {
               <EquipmentSelect
                 style={{ width: '100%' }}
                 placeholder="Search by name or asset code"
+                onChange={() => form.setFieldValue('componentId', undefined)}
               />
             </Form.Item>
+            {equipmentId && (components.data?.length ?? 0) > 0 && (
+              <Form.Item
+                label="Which part failed? (optional)"
+                name="componentId"
+                extra="Leave empty if you are not sure."
+              >
+                <Select
+                  allowClear
+                  showSearch={{ optionFilterProp: 'label' }}
+                  placeholder="Choose a component"
+                  options={components.data?.map((component) => ({
+                    value: component.id,
+                    label: component.name,
+                  }))}
+                />
+              </Form.Item>
+            )}
             <Form.Item
               label="Has it stopped?"
               name="equipmentStopped"

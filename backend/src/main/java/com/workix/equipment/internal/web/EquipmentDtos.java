@@ -6,6 +6,8 @@ import com.workix.equipment.EquipmentDowntimeCost.Source;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.internal.domain.Equipment;
 import com.workix.equipment.internal.domain.EquipmentCategory;
+import com.workix.equipment.internal.domain.EquipmentComponent;
+import com.workix.equipment.internal.domain.EquipmentComponent.ComponentDetails;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentInput;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentView;
 import com.workix.equipment.internal.service.EquipmentService.Summary;
@@ -95,6 +97,14 @@ final class EquipmentDtos {
     record RetireEquipmentRequest(@NotBlank @Size(max = 500) String reason, @NotNull Long version) {
     }
 
+    /**
+     * @param status  any status but {@code RETIRED}, which has its own action
+     * @param reason  why it was changed by hand, kept in the audit trail (for example "Restarted after night shift")
+     */
+    record ChangeStatusRequest(@NotNull EquipmentStatus status, @NotBlank @Size(max = 500) String reason,
+            @NotNull Long version) {
+    }
+
     record CategoryReference(UUID id, String name, boolean active) {
     }
 
@@ -164,12 +174,53 @@ final class EquipmentDtos {
     record CreateCategoryRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description) {
     }
 
+    record UpdateCategoryRequest(@NotBlank @Size(max = 100) String name, @Size(max = 500) String description,
+            @NotNull Long version) {
+    }
+
+    /** For actions that only need the record's current version, such as deactivating it. */
+    record VersionRequest(@NotNull Long version) {
+    }
+
     record CategoryResponse(UUID id, String name, String description, boolean active, Instant createdAt,
             Instant updatedAt, long version) {
 
         static CategoryResponse of(EquipmentCategory category) {
             return new CategoryResponse(category.getId(), category.getName(), category.getDescription(),
                     category.isActive(), category.getCreatedAt(), category.getUpdatedAt(), category.getVersion());
+        }
+    }
+
+    // --- Components ---------------------------------------------------------------------------------------------
+
+    record CreateComponentRequest(@NotNull UUID equipmentId, @NotBlank @Size(max = 100) String name,
+            @Size(max = 100) String manufacturer, @Size(max = 100) String partNumber,
+            @Size(max = 100) String serialNumber, @Size(max = 500) String description) {
+
+        ComponentDetails toDetails() {
+            return new ComponentDetails(name, manufacturer, partNumber, serialNumber, description);
+        }
+    }
+
+    /** The equipment a component belongs to cannot change. */
+    record UpdateComponentRequest(@NotBlank @Size(max = 100) String name, @Size(max = 100) String manufacturer,
+            @Size(max = 100) String partNumber, @Size(max = 100) String serialNumber,
+            @Size(max = 500) String description, @NotNull Long version) {
+
+        ComponentDetails toDetails() {
+            return new ComponentDetails(name, manufacturer, partNumber, serialNumber, description);
+        }
+    }
+
+    record ComponentResponse(UUID id, UUID equipmentId, String name, String manufacturer, String partNumber,
+            String serialNumber, String description, boolean active, Instant createdAt, Instant updatedAt,
+            long version) {
+
+        static ComponentResponse of(EquipmentComponent component) {
+            return new ComponentResponse(component.getId(), component.getEquipmentId(), component.getName(),
+                    component.getManufacturer(), component.getPartNumber(), component.getSerialNumber(),
+                    component.getDescription(), component.isActive(), component.getCreatedAt(),
+                    component.getUpdatedAt(), component.getVersion());
         }
     }
 }

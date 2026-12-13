@@ -304,6 +304,14 @@ class EquipmentRegistryIT {
                     .andExpect(status().isForbidden());
             OrganizationTestSupport.as(mvc, token, post("/api/v1/equipment-categories"), "{\"name\":\"Mixers\"}")
                     .andExpect(status().isForbidden());
+            OrganizationTestSupport.as(mvc, token, post("/api/v1/equipment/" + id + "/status"),
+                            "{\"status\":\"STOPPED\",\"reason\":\"Jam\",\"version\":0}")
+                    .andExpect(status().isForbidden());
+            OrganizationTestSupport.as(mvc, token, post("/api/v1/equipment-components"),
+                            "{\"equipmentId\":\"%s\",\"name\":\"Motor\"}".formatted(id))
+                    .andExpect(status().isForbidden());
+            OrganizationTestSupport.as(mvc, token, get("/api/v1/equipment-components?equipmentId=" + id), null)
+                    .andExpect(status().isOk());
         }
 
         private String loggedInTechnician() throws Exception {
@@ -426,6 +434,195 @@ class EquipmentRegistryIT {
             call(get("/api/v1/equipment-categories"), null)
                     .andExpect(jsonPath("$.content[*].name").value(hasItem("Pumps")))
                     .andExpect(jsonPath("$.totalElements").value(1));
+        }
+
+        @Test
+        void editsCategoriesAndKeepsNamesUnique() throws Exception {
+            category("Fans");
+            String pumps = category("Pumps");
+
+            call(put("/api/v1/equipment-categories/" + pumps),
+                    "{\"name\":\" Water pumps \",\"description\":\"Centrifugal\",\"version\":0}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Water pumps"))
+                    .andExpect(jsonPath("$.description").value("Centrifugal"))
+                    .andExpect(jsonPath("$.version").value(1));
+            call(put("/api/v1/equipment-categories/" + pumps), "{\"name\":\"FANS\",\"version\":1}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("CATEGORY_NAME_TAKEN"));
+            call(put("/api/v1/equipment-categories/" + pumps), "{\"name\":\"Pumps\",\"version\":0}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("STALE_VERSION"));
+        }
+
+        @Test
+        void deactivatedCategoriesStayOnTheirEquipmentButCannotBeChosen() throws Exception {
+            String pumps = category("Pumps");
+            String pump = equipment("PMP-01", "Pump", "\"categoryId\":\"" + pumps + "\"");
+
+            call(post("/api/v1/equipment-categories/" + pumps + "/deactivate"), "{\"version\":0}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.active").value(false));
+            call(post("/api/v1/equipment-categories/" + pumps + "/deactivate"), "{\"version\":1}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+
+            call(get("/api/v1/equipment/" + pump), null)
+                    .andExpect(jsonPath("$.category.name").value("Pumps"))
+                    .andExpect(jsonPath("$.category.active").value(false));
+            call(get("/api/v1/equipment-categories?active=false"), null)
+                    .andExpect(jsonPath("$.content[*].name").value(hasItem("Pumps")));
+            call(post("/api/v1/equipment"), body("PMP-02", "Pump", "\"categoryId\":\"" + pumps + "\""))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("CATEGORY_INACTIVE"));
+
+            call(post("/api/v1/equipment-categories/" + pumps + "/activate"), "{\"version\":1}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.active").value(true));
+            call(post("/api/v1/equipment"), body("PMP-02", "Pump", "\"categoryId\":\"" + pumps + "\""))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    @Nested
+    class Components {
+
+        String component(String equipmentId, String name) throws Exception {
+            return id(call(post("/api/v1/equipment-components"),
+                    "{\"equipmentId\":\"%s\",\"name\":\"%s\"}".formatted(equipmentId, name))
+                    .andExpect(status().isCreated()));
+        }
+
+        @Test
+        void addsEditsAndListsTheComponentsOfEachEquipment() throws Exception {
+            String press = equipment("PRS-01", "Press", "");
+            String lathe = equipment("LTH-01", "Lathe", "");
+
+            String pump = id(call(post("/api/v1/equipment-components"), """
+                    {"equipmentId":"%s","name":" Main pump ","manufacturer":"Bosch","partNumber":"HP-200",\
+                    "serialNumber":"SN-9","description":"Hydraulic pump"}""".formatted(press))
+                    .andExpect(status().isCreated())
+                    .andExpect(jsonPath("$.equipmentId").value(press))
+                    .andExpect(jsonPath("$.name").value("Main pump"))
+                    .andExpect(jsonPath("$.partNumber").value("HP-200"))
+                    .andExpect(jsonPath("$.active").value(true)));
+            component(press, "Ram");
+            component(lathe, "Main pump");
+
+            call(post("/api/v1/equipment-components"),
+                    "{\"equipmentId\":\"%s\",\"name\":\"MAIN PUMP\"}".formatted(press))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("COMPONENT_NAME_TAKEN"));
+            call(put("/api/v1/equipment-components/" + pump), "{\"name\":\"Ram\",\"version\":0}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("COMPONENT_NAME_TAKEN"));
+            call(put("/api/v1/equipment-components/" + pump),
+                    "{\"name\":\"Main hydraulic pump\",\"partNumber\":\"HP-210\",\"version\":0}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.name").value("Main hydraulic pump"))
+                    .andExpect(jsonPath("$.manufacturer").doesNotExist())
+                    .andExpect(jsonPath("$.version").value(1));
+
+            call(get("/api/v1/equipment-components?equipmentId=" + press), null)
+                    .andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.content[*].name").value(containsInAnyOrder("Main hydraulic pump", "Ram")));
+        }
+
+        @Test
+        void componentsNeedEquipmentOfTheOrganization() throws Exception {
+            call(post("/api/v1/equipment-components"),
+                    "{\"equipmentId\":\"%s\",\"name\":\"Pump\"}".formatted(UUID.randomUUID()))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("UNKNOWN_EQUIPMENT"));
+            call(post("/api/v1/equipment-components"), "{\"name\":\"Pump\"}")
+                    .andExpect(status().isBadRequest());
+        }
+
+        @Test
+        void deactivatedComponentsStayVisibleButCannotBeNamedInNewBreakdownReports() throws Exception {
+            String press = equipment("PRS-02", "Press", "");
+            String pump = component(press, "Pump");
+
+            call(post("/api/v1/equipment-components/" + pump + "/deactivate"), "{\"version\":0}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.active").value(false));
+            call(get("/api/v1/equipment-components?equipmentId=" + press), null)
+                    .andExpect(jsonPath("$.content[0].active").value(false));
+            call(get("/api/v1/equipment-components?equipmentId=" + press + "&active=true"), null)
+                    .andExpect(jsonPath("$.totalElements").value(0));
+            call(post("/api/v1/failures"), """
+                    {"equipmentId":"%s","componentId":"%s","failedAt":"%s","symptoms":"Leaking oil",\
+                    "equipmentStopped":true,"category":"HYDRAULIC","severity":3,"productionImpact":3,"safetyRisk":2}"""
+                    .formatted(press, pump, T0.minusSeconds(60)))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("COMPONENT_INACTIVE"));
+
+            call(post("/api/v1/equipment-components/" + pump + "/activate"), "{\"version\":1}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.active").value(true));
+        }
+
+        @Test
+        void componentsOfRetiredEquipmentAreReadOnly() throws Exception {
+            String press = equipment("PRS-03", "Press", "");
+            String pump = component(press, "Pump");
+            call(post("/api/v1/equipment/" + press + "/retire"), "{\"reason\":\"Scrapped\",\"version\":0}")
+                    .andExpect(status().isOk());
+
+            call(put("/api/v1/equipment-components/" + pump), "{\"name\":\"Pump 2\",\"version\":0}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("EQUIPMENT_RETIRED"));
+            call(post("/api/v1/equipment-components"),
+                    "{\"equipmentId\":\"%s\",\"name\":\"Valve\"}".formatted(press))
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("EQUIPMENT_RETIRED"));
+            call(get("/api/v1/equipment-components/" + pump), null).andExpect(status().isOk());
+        }
+    }
+
+    @Nested
+    class ManualStatusChanges {
+
+        @Test
+        void managersSetTheStatusAndEveryChangeIsPublishedForTheAuditTrail() throws Exception {
+            String id = equipment("CNV-01", "Conveyor", "");
+
+            call(post("/api/v1/equipment/" + id + "/status"),
+                    "{\"status\":\"STOPPED\",\"reason\":\"Belt torn\",\"version\":0}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("STOPPED"))
+                    .andExpect(jsonPath("$.version").value(1));
+            call(post("/api/v1/equipment/" + id + "/status"),
+                    "{\"status\":\"RUNNING\",\"reason\":\"Belt replaced\",\"version\":1}")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("RUNNING"));
+
+            assertThat(events.stream(EquipmentStatusChanged.class))
+                    .extracting(event -> event.previousStatus() + ">" + event.newStatus() + " " + event.reason())
+                    .containsExactly("RUNNING>STOPPED Belt torn", "STOPPED>RUNNING Belt replaced");
+            assertThat(events.stream(EquipmentStatusChanged.class))
+                    .allSatisfy(event -> assertThat(event.changedBy()).isEqualTo(organization.administratorId()));
+        }
+
+        @Test
+        void refusesNoChangeRetiringAndStaleVersions() throws Exception {
+            String id = equipment("CNV-02", "Conveyor", "");
+
+            call(post("/api/v1/equipment/" + id + "/status"),
+                    "{\"status\":\"RUNNING\",\"reason\":\"Check\",\"version\":0}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INVALID_STATE_TRANSITION"));
+            call(post("/api/v1/equipment/" + id + "/status"),
+                    "{\"status\":\"RETIRED\",\"reason\":\"Old\",\"version\":0}")
+                    .andExpect(status().isUnprocessableContent())
+                    .andExpect(jsonPath("$.code").value("STATUS_NOT_SETTABLE"));
+            call(post("/api/v1/equipment/" + id + "/status"), "{\"status\":\"STOPPED\",\"version\":0}")
+                    .andExpect(status().isBadRequest());
+            call(post("/api/v1/equipment/" + id + "/status"),
+                    "{\"status\":\"STOPPED\",\"reason\":\"Jam\",\"version\":5}")
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("STALE_VERSION"));
+            assertThat(events.stream(EquipmentStatusChanged.class)).isEmpty();
         }
     }
 }

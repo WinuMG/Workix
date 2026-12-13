@@ -9,6 +9,7 @@ import {
   IdcardOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -23,7 +24,9 @@ import {
   Modal,
   Result,
   Row,
+  Select,
   Skeleton,
+  Tabs,
   Typography,
   theme,
 } from 'antd'
@@ -40,7 +43,16 @@ import { TONES } from '../admin/ui/tones'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
-import { COST_SOURCE, equipmentApi, type DowntimeCostSource, type Equipment } from './equipmentApi'
+import { EquipmentComponentsTab } from './EquipmentComponentsTab'
+import {
+  COST_SOURCE,
+  SETTABLE_STATUSES,
+  STATUS,
+  equipmentApi,
+  type DowntimeCostSource,
+  type Equipment,
+  type EquipmentStatus,
+} from './equipmentApi'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -79,7 +91,10 @@ function warranty(expiry?: string): {
   }
 }
 
-/** One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies. */
+/**
+ * One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies; its
+ * components and a manual status change (US-04.4).
+ */
 export function EquipmentDetailPage() {
   const { id } = useParams()
   const equipment = useQuery({
@@ -111,6 +126,7 @@ function EquipmentDetail({ item }: { item: Equipment }) {
   const settings = useSettings()
   const currency = settings.data?.settings.currency
   const [retiring, setRetiring] = useState(false)
+  const [changingStatus, setChangingStatus] = useState(false)
   const retired = item.status === 'RETIRED'
   const cover = warranty(item.warrantyExpiry)
 
@@ -159,6 +175,14 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                 onClick={() => navigate(`/equipment/${item.id}/edit`)}
               >
                 Edit
+              </PermissionButton>
+              <PermissionButton
+                permission={Permission.EQUIPMENT_MANAGE}
+                whenDenied="hide"
+                icon={<SwapOutlined />}
+                onClick={() => setChangingStatus(true)}
+              >
+                Change status
               </PermissionButton>
               <PermissionButton
                 permission={Permission.EQUIPMENT_MANAGE}
@@ -230,84 +254,111 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         />
       </StatRow>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={14}>
-          <Flex vertical gap={16}>
-            <DetailCard icon={<IdcardOutlined />} title="Identification">
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-                <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
-                <Descriptions.Item label="Category">{item.category?.name ?? '–'}</Descriptions.Item>
-                <Descriptions.Item label="Manufacturer">
-                  {item.manufacturer ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Model number">
-                  {item.modelNumber ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Serial number">
-                  {item.serialNumber ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Criticality">
-                  <CriticalityBadge criticality={item.criticality} />
-                </Descriptions.Item>
-                {item.description && (
-                  <Descriptions.Item label="Description" span="filled">
-                    {item.description}
-                  </Descriptions.Item>
-                )}
-              </Descriptions>
-            </DetailCard>
+      <Tabs
+        defaultActiveKey="overview"
+        items={[
+          {
+            key: 'overview',
+            label: 'Overview',
+            children: (
+              <Row gutter={[16, 16]}>
+                <Col xs={24} lg={14}>
+                  <Flex vertical gap={16}>
+                    <DetailCard icon={<IdcardOutlined />} title="Identification">
+                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                        <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
+                        <Descriptions.Item label="Category">
+                          {item.category?.name ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Manufacturer">
+                          {item.manufacturer ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Model number">
+                          {item.modelNumber ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Serial number">
+                          {item.serialNumber ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Criticality">
+                          <CriticalityBadge criticality={item.criticality} />
+                        </Descriptions.Item>
+                        {item.description && (
+                          <Descriptions.Item label="Description" span="filled">
+                            {item.description}
+                          </Descriptions.Item>
+                        )}
+                      </Descriptions>
+                    </DetailCard>
 
-            <DetailCard icon={<EnvironmentOutlined />} title="Placement">
-              <Descriptions column={1} size="small">
-                <Descriptions.Item label="Department">
-                  {item.department ? (
-                    <>
-                      {item.department.name}
-                      {!item.department.active && (
-                        <Typography.Text type="secondary"> (deactivated)</Typography.Text>
-                      )}
-                    </>
-                  ) : (
-                    '–'
-                  )}
-                </Descriptions.Item>
-                <Descriptions.Item label="Location">
-                  {item.location ? <LocationPath path={item.location.path} /> : 'Not placed'}
-                </Descriptions.Item>
-              </Descriptions>
-            </DetailCard>
+                    <DetailCard icon={<EnvironmentOutlined />} title="Placement">
+                      <Descriptions column={1} size="small">
+                        <Descriptions.Item label="Department">
+                          {item.department ? (
+                            <>
+                              {item.department.name}
+                              {!item.department.active && (
+                                <Typography.Text type="secondary"> (deactivated)</Typography.Text>
+                              )}
+                            </>
+                          ) : (
+                            '–'
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Location">
+                          {item.location ? (
+                            <LocationPath path={item.location.path} />
+                          ) : (
+                            'Not placed'
+                          )}
+                        </Descriptions.Item>
+                      </Descriptions>
+                    </DetailCard>
 
-            <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-                <Descriptions.Item label="Purchased">
-                  {formatDate(item.purchaseDate)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Installed">
-                  {formatDate(item.installationDate)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Warranty until">
-                  {formatDate(item.warrantyExpiry)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Registered">
-                  {formatDateTime(item.createdAt)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Last changed">
-                  {formatDateTime(item.updatedAt)}
-                </Descriptions.Item>
-              </Descriptions>
-            </DetailCard>
-          </Flex>
-        </Col>
-        <Col xs={24} lg={10}>
-          <DowntimeCostCard
-            item={item}
-            currency={currency}
-            defaultRate={settings.data?.settings.defaultDowntimeCostPerHour}
-          />
-        </Col>
-      </Row>
+                    <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
+                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                        <Descriptions.Item label="Purchased">
+                          {formatDate(item.purchaseDate)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Installed">
+                          {formatDate(item.installationDate)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Warranty until">
+                          {formatDate(item.warrantyExpiry)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Registered">
+                          {formatDateTime(item.createdAt)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Last changed">
+                          {formatDateTime(item.updatedAt)}
+                        </Descriptions.Item>
+                      </Descriptions>
+                    </DetailCard>
+                  </Flex>
+                </Col>
+                <Col xs={24} lg={10}>
+                  <DowntimeCostCard
+                    item={item}
+                    currency={currency}
+                    defaultRate={settings.data?.settings.defaultDowntimeCostPerHour}
+                  />
+                </Col>
+              </Row>
+            ),
+          },
+          {
+            key: 'components',
+            label: 'Components',
+            children: <EquipmentComponentsTab equipment={item} />,
+          },
+        ]}
+      />
 
       <RetireModal item={item} open={retiring} onClose={() => setRetiring(false)} />
+      <ChangeStatusModal
+        item={item}
+        open={changingStatus}
+        onClose={() => setChangingStatus(false)}
+      />
     </Flex>
   )
 }
@@ -517,6 +568,87 @@ function RetireModal({
           ]}
         >
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="Replaced by PRS-07" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
+
+/** Sets the status by hand (US-04.4). The reason is kept in the audit trail with who made the change. */
+function ChangeStatusModal({
+  item,
+  open,
+  onClose,
+}: {
+  item: Equipment
+  open: boolean
+  onClose: () => void
+}) {
+  const [form] = Form.useForm<{ status: EquipmentStatus; reason: string }>()
+  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const { message } = App.useApp()
+
+  const change = useMutation({
+    mutationFn: ({ status, reason }: { status: EquipmentStatus; reason: string }) =>
+      equipmentApi.changeStatus(item.id, status, reason.trim(), item.version),
+    meta: { silent: true },
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(['equipment', item.id], saved)
+      await queryClient.invalidateQueries({ queryKey: ['equipment'] })
+      void message.success(`${saved.assetCode} is now ${STATUS[saved.status].label.toLowerCase()}.`)
+      onClose()
+    },
+    onError: (e) =>
+      setError(
+        toApiError(e).code === 'STALE_VERSION'
+          ? 'Someone else changed this equipment in the meantime. Reload the page and try again.'
+          : toApiError(e).message,
+      ),
+  })
+
+  return (
+    <Modal
+      title={`Change the status of ${item.assetCode} ${item.name}`}
+      open={open}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Change status"
+      confirmLoading={change.isPending}
+      destroyOnHidden
+      afterOpenChange={(visible) => visible && setError(null)}
+    >
+      <Typography.Paragraph type="secondary">
+        Use this to correct the status when it does not match the floor. The change and its reason
+        are recorded in the audit trail.
+      </Typography.Paragraph>
+      {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+      <Form form={form} layout="vertical" onFinish={(values) => change.mutate(values)}>
+        <Form.Item
+          label="New status"
+          name="status"
+          rules={[{ required: true, message: 'Choose the new status.' }]}
+        >
+          <Select
+            placeholder="Choose a status"
+            options={SETTABLE_STATUSES.filter((status) => status !== item.status).map((status) => ({
+              value: status,
+              label: STATUS[status].label,
+            }))}
+          />
+        </Form.Item>
+        <Form.Item
+          label="Reason"
+          name="reason"
+          rules={[
+            { required: true, whitespace: true, message: 'Say why the status changes.' },
+            { max: 500 },
+          ]}
+        >
+          <Input.TextArea
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            placeholder="Restarted after the night shift"
+          />
         </Form.Item>
       </Form>
     </Modal>
