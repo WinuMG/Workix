@@ -1,0 +1,219 @@
+package com.workix.audit.internal;
+
+import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.failureanalysis.FailureReported;
+import com.workix.identity.LoginFailed;
+import com.workix.identity.PermissionDenied;
+import com.workix.identity.RefreshTokenReuseDetected;
+import com.workix.identity.RoleChanged;
+import com.workix.identity.UserActivated;
+import com.workix.identity.UserDeactivated;
+import com.workix.identity.UserLoggedIn;
+import com.workix.identity.UserRolesChanged;
+import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.priority.PriorityUpdated;
+import com.workix.workorder.WorkOrderAssigned;
+import com.workix.workorder.WorkOrderCreated;
+import com.workix.workorder.WorkOrderStatusChanged;
+import org.springframework.context.event.EventListener;
+import org.springframework.stereotype.Component;
+
+import java.util.Set;
+import java.util.TreeSet;
+
+/**
+ * Writes an audit entry for every state change other modules announce (US-14.1, sub-task 14.1.2): logins and refused
+ * logins, role and user changes, organization settings, equipment status, work orders, priorities and breakdown
+ * reports, plus permission denials and refresh-token reuse (14.1.4).
+ * <p>
+ * These are synchronous listeners, unlike the {@code @ApplicationModuleListener}s elsewhere: the entry is written in
+ * the same transaction as the change, so a change is never saved without its entry (and an entry never without its
+ * change), and the request's IP address and id are still at hand. A listener failure therefore fails the change,
+ * which is what an audit trail needs. The organization scope is set from the event, like for every listener.
+ */
+@Component
+class AuditEventListeners {
+
+    static final String USER = "USER";
+    static final String ROLE = "ROLE";
+    static final String ORGANIZATION = "ORGANIZATION";
+    static final String EQUIPMENT = "EQUIPMENT";
+    static final String WORK_ORDER = "WORK_ORDER";
+    static final String FAILURE_REPORT = "FAILURE_REPORT";
+
+    private final AuditLog log;
+
+    AuditEventListeners(AuditLog log) {
+        this.log = log;
+    }
+
+    // --- Identity -------------------------------------------------------------------------------------------------
+
+    @EventListener
+    void on(UserLoggedIn event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "LOGIN_SUCCEEDED")
+                .actor(event.userId())
+                .build());
+    }
+
+    /** The actor stays empty: whoever typed the password is not known to be the user. */
+    @EventListener
+    void on(LoginFailed event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "LOGIN_FAILED")
+                .detail("reason", event.reason())
+                .build());
+    }
+
+    @EventListener
+    void on(RefreshTokenReuseDetected event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(),
+                        "REFRESH_TOKEN_REUSED")
+                .detail("sessionId", event.sessionId())
+                .detail("outcome", "SESSION_REVOKED")
+                .build());
+    }
+
+    @EventListener
+    void on(PermissionDenied event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "PERMISSION_DENIED")
+                .actor(event.userId())
+                .detail("method", event.method())
+                .detail("path", event.path())
+                .build());
+    }
+
+    @EventListener
+    void on(RoleChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), ROLE, event.roleId(),
+                        "ROLE_" + event.change().name())
+                .actor(event.changedBy())
+                .change("permissions", names(event.previousPermissions()), names(event.newPermissions()))
+                .detail("roleCode", event.roleCode())
+                .build());
+    }
+
+    @EventListener
+    void on(UserRolesChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "USER_ROLES_CHANGED")
+                .actor(event.changedBy())
+                .change("roles", event.previousRoles(), event.newRoles())
+                .build());
+    }
+
+    @EventListener
+    void on(UserDeactivated event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "USER_DEACTIVATED")
+                .actor(event.deactivatedBy())
+                .change("active", true, false)
+                .build());
+    }
+
+    @EventListener
+    void on(UserActivated event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "USER_ACTIVATED")
+                .actor(event.activatedBy())
+                .change("active", false, true)
+                .build());
+    }
+
+    // --- Organization ---------------------------------------------------------------------------------------------
+
+    @EventListener
+    void on(OrganizationSettingsChanged event) {
+        AuditEntry.Builder entry = AuditEntry.of(event.eventId(), event.organizationId(), ORGANIZATION,
+                event.organizationId(), "SETTINGS_CHANGED").actor(event.changedBy());
+        Set<String> fields = new TreeSet<>(event.previousValues().keySet());
+        fields.addAll(event.newValues().keySet());
+        fields.forEach(field -> entry.change(field, event.previousValues().get(field), event.newValues().get(field)));
+        log.append(entry.build());
+    }
+
+    // --- Equipment ------------------------------------------------------------------------------------------------
+
+    /** Manual and automatic changes alike (US-04.4: "every status change is recorded"). */
+    @EventListener
+    void on(EquipmentStatusChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), EQUIPMENT, event.equipmentId(),
+                        "STATUS_CHANGED")
+                .actor(event.changedBy())
+                .change("status", event.previousStatus(), event.newStatus())
+                .detail("assetCode", event.assetCode())
+                .detail("reason", event.reason())
+                .build());
+    }
+
+    // --- Work orders and priorities -------------------------------------------------------------------------------
+
+    @EventListener
+    void on(WorkOrderCreated event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), WORK_ORDER, event.workOrderId(), "CREATED")
+                .actor(event.createdBy())
+                .change("priority", null, event.priority())
+                .detail("number", event.number())
+                .detail("type", event.type())
+                .detail("source", event.source())
+                .detail("equipmentId", event.equipmentId())
+                .detail("failureReportId", event.failureReportId())
+                .detail("scheduleId", event.scheduleId())
+                .build());
+    }
+
+    @EventListener
+    void on(WorkOrderStatusChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), WORK_ORDER, event.workOrderId(),
+                        "STATUS_CHANGED")
+                .actor(event.changedBy())
+                .change("status", event.previousStatus(), event.newStatus())
+                .detail("reason", event.reason())
+                .build());
+    }
+
+    @EventListener
+    void on(WorkOrderAssigned event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), WORK_ORDER, event.workOrderId(),
+                        event.reassignment() ? "REASSIGNED" : "ASSIGNED")
+                .actor(event.assignedBy())
+                .change("leadTechnicianId", event.previousLeadTechnicianId(), event.leadTechnicianId())
+                .detail("helperIds", event.helperIds())
+                .detail("number", event.number())
+                .build());
+    }
+
+    /** Every calculation, including automatic recalculations; the actor is the user of the request, if any. */
+    @EventListener
+    void on(PriorityUpdated event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), WORK_ORDER, event.workOrderId(),
+                        "PRIORITY_CALCULATED")
+                .change("priority", event.previousPriority(), event.priority())
+                .detail("score", event.score())
+                .detail("algorithmVersion", event.algorithmVersion())
+                .detail("assessmentId", event.assessmentId())
+                .detail("applied", event.applied())
+                .build());
+    }
+
+    // --- Failure analysis -----------------------------------------------------------------------------------------
+
+    @EventListener
+    void on(FailureReported event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), FAILURE_REPORT, event.failureReportId(),
+                        "REPORTED")
+                .actor(event.reportedBy())
+                .detail("number", event.number())
+                .detail("equipmentId", event.equipmentId())
+                .detail("componentId", event.componentId())
+                .detail("category", event.category())
+                .detail("severity", event.severity())
+                .detail("productionImpact", event.productionImpact())
+                .detail("safetyRisk", event.safetyRisk())
+                .detail("equipmentStopped", event.equipmentStopped())
+                .detail("workOrderId", event.workOrderId())
+                .build());
+    }
+
+    private static Set<String> names(Set<? extends Enum<?>> values) {
+        Set<String> names = new TreeSet<>();
+        values.forEach(value -> names.add(value.name()));
+        return names;
+    }
+}

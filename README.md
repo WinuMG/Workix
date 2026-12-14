@@ -133,7 +133,7 @@ Specification 8.4. The organization of a request comes **only from the access to
 - `POST /api/v1/organizations` is public: it registers an organization (factory details, time zone, currency), copies the six standard roles into it and creates its first System Administrator, all in one transaction. The server picks the organization id. The organization module allows it in its own security filter chain (`RegistrationSecurityConfiguration`); every other endpoint still needs a token.
 - `GET/PUT /api/v1/organization` and `/api/v1/settings` work on the caller's own organization. Other modules will read settings (priority weights, downtime cost, time zone) through the organization module; changes are announced with `OrganizationSettingsChanged`.
 - Roles are organization-owned (see [docs/access-matrix.md](docs/access-matrix.md)). Use `OrganizationAccessSetup` to give a new organization its roles and administrator; in tests, `IdentityTestSupport.TestUsers` does it for any organization id.
-- Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail.
+- Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail, and `UserLoggedIn`, `LoginFailed` (wrong password, locked out, already locked, deactivated), `RefreshTokenReuseDetected` and `PermissionDenied` (any 403 of a logged-in user, from Spring Security's `AuthorizationDeniedEvent`).
 
 ### Equipment
 
@@ -189,7 +189,7 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - **Concurrency** (05.2.4): status and checklist changes carry the `version` and lock the order, so of two changes at the same moment exactly one succeeds and the other gets 409 `STALE_VERSION`. Labor and notes do not make other people's copies stale.
 - **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`. Until inventory exists none is registered.
 - A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); overrides come with US-07.2.
-- Not here yet: audit entries (US-14.1 consumes the events), notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
+- Not here yet: notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
 
 ### Priority engine (US-07.1)
 
@@ -215,6 +215,16 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 
 - Reporting is one transaction: the report (`FR-000001`, …), its corrective work order (`source` BREAKDOWN, created by the system) with the priority calculated (C from the equipment's criticality, S/I/R from the report, U = 5 if stopped else 3), the stored calculation, and `FailureReported` (downtime, US-06.2, opens on it).
 - The reported ratings are kept as entered; the ones that apply are shown next to them.
+
+### Audit trail (US-14.1)
+
+- `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
+- Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
+- Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
+- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, and breakdown reports. A new state change is audited by publishing an event and adding a listener method.
+- Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
+- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
+- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.
 
 ### Events between modules
 

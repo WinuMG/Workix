@@ -54,6 +54,10 @@ class TenantIsolationIT {
             Map.entry("GET /api/v1/settings", "the caller's own organization from the token; no id to ask for"),
             Map.entry("PUT /api/v1/settings", "the caller's own organization from the token; no id to ask for"),
             Map.entry("GET /api/v1/permissions", "the global permission catalogue, the same for every organization"),
+            Map.entry("GET /api/v1/audit-log", "read-only, entries are written from events and have no create "
+                    + "endpoint; another organization's entries are checked invisible in AuditTrailIT"),
+            Map.entry("GET /api/v1/audit-log/{id}", "read-only, entries are written from events and have no create "
+                    + "endpoint; another organization's entry is checked to be 404 in AuditTrailIT"),
             Map.entry("GET /api/v1/equipment/summary",
                     "counts of the caller's own organization only; no id to ask for (EquipmentRegistryIT)"),
             Map.entry("GET /api/v1/work-orders/technicians",
