@@ -154,6 +154,24 @@ public class EquipmentService implements EquipmentDowntimeCost {
         return view(saved);
     }
 
+    /**
+     * Sets the status by hand (US-04.4, sub-task 04.4.2). Only for users with {@code EQUIPMENT_MANAGE} (checked on
+     * the endpoint); like every status change it publishes {@link EquipmentStatusChanged}, which the audit trail
+     * records with who did it and why.
+     */
+    @Transactional
+    public EquipmentView changeStatus(UUID id, long version, EquipmentStatus target, String reason) {
+        Equipment existing = load(id);
+        existing.checkVersion(version);
+        EquipmentStatus previous = existing.getStatus();
+        existing.changeStatus(target);
+        Equipment saved = save(existing);
+        events.publishEvent(new EquipmentStatusChanged(UUID.randomUUID(), saved.getOrganizationId(), saved.getId(),
+                saved.getAssetCode(), previous, saved.getStatus(), currentUser.require().userId(),
+                Text.blankToNull(reason)));
+        return view(saved);
+    }
+
     @Override
     @Transactional(readOnly = true)
     public DowntimeCost of(UUID equipmentId) {

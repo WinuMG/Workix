@@ -30,8 +30,8 @@ import static org.mockito.BDDMockito.given;
 
 /**
  * Module test of equipment (sub-task 01.3.4): the module starts on its own (identity and organization are replaced
- * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired, and
- * nothing when the change is refused. The detailed rules are in {@code EquipmentRegistryIT}.
+ * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired or its
+ * status is changed by hand (US-04.4), and nothing when the change is refused. The detailed rules are in {@code EquipmentRegistryIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -85,6 +85,23 @@ class EquipmentModuleIT {
                     assertThat(event.newStatus()).isEqualTo(EquipmentStatus.RETIRED);
                     assertThat(event.changedBy()).isEqualTo(manager);
                     assertThat(event.reason()).isEqualTo("Replaced by a new press");
+                });
+    }
+
+    @Test
+    void changingTheStatusByHandPublishesEquipmentStatusChanged(Scenario scenario) {
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> equipment.changeStatus(press.equipment().getId(),
+                            press.equipment().getVersion(), EquipmentStatus.STOPPED, "Hydraulic leak"));
+                })
+                .andWaitForEventOfType(EquipmentStatusChanged.class)
+                .matching(event -> event.equipmentId().equals(press.equipment().getId()))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.previousStatus()).isEqualTo(EquipmentStatus.RUNNING);
+                    assertThat(event.newStatus()).isEqualTo(EquipmentStatus.STOPPED);
+                    assertThat(event.changedBy()).isEqualTo(manager);
+                    assertThat(event.reason()).isEqualTo("Hydraulic leak");
                 });
     }
 

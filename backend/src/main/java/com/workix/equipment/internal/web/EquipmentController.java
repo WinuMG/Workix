@@ -4,6 +4,7 @@ import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.internal.service.EquipmentService;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentFilter;
+import com.workix.equipment.internal.web.EquipmentDtos.ChangeStatusRequest;
 import com.workix.equipment.internal.web.EquipmentDtos.CreateEquipmentRequest;
 import com.workix.equipment.internal.web.EquipmentDtos.EquipmentResponse;
 import com.workix.equipment.internal.web.EquipmentDtos.EquipmentSummaryResponse;
@@ -101,6 +102,16 @@ class EquipmentController {
             description = "Equipment is never deleted. Retired equipment keeps its history and becomes read-only.")
     EquipmentResponse retire(@PathVariable UUID id, @Valid @RequestBody RetireEquipmentRequest request) {
         return EquipmentResponse.of(equipment.retire(id, request.version(), request.reason()));
+    }
+
+    @PostMapping("/{id}/status")
+    @RequiresPermission(Permission.EQUIPMENT_MANAGE)
+    @Operation(summary = "Change the status of equipment by hand",
+            description = "Sets RUNNING, STOPPED or UNDER_MAINTENANCE (US-04.4). Every change is audited with who "
+                    + "made it and the reason. Retired equipment cannot change; retiring has its own action.")
+    EquipmentResponse changeStatus(@PathVariable UUID id, @Valid @RequestBody ChangeStatusRequest request) {
+        return EquipmentResponse.of(equipment.changeStatus(id, request.version(), request.status(),
+                request.reason()));
     }
 
     /** Criticality is stored as text; its database rank sorts it Low, Medium, High, Critical instead of A to Z. */
