@@ -25,6 +25,7 @@ import { useState, type ReactNode } from 'react'
 import { ignoreShownError } from '../format'
 import { applyFieldErrors } from '../../api/formErrors'
 import { toApiError } from '../../api/errors'
+import { clickableRow } from '../ui/clickableRow'
 import { IconChip } from '../ui/IconChip'
 import { ListCard } from '../ui/ListCard'
 import { PageHeader } from '../ui/PageHeader'
@@ -58,12 +59,22 @@ type FormTarget =
 /** The tree as table rows: Ant Design expands rows that have a `children` array, so leaves have none. */
 interface LocationRow extends Omit<LocationNode, 'children'> {
   children?: LocationRow[]
+  /** Set in a list of one type, where the parents are not shown: "Main plant / Press shop". */
+  within?: string
 }
 
 function toRows(nodes: LocationNode[]): LocationRow[] {
   return nodes.map(({ children, ...node }) =>
     children.length > 0 ? { ...node, children: toRows(children) } : node,
   )
+}
+
+/** Every location of one type, without the rows under it, each with the names of what it stands in. */
+function ofType(nodes: LocationNode[], type: LocationType, within: string[] = []): LocationRow[] {
+  return nodes.flatMap(({ children, ...node }) => [
+    ...(node.type === type ? [{ ...node, within: within.join(' / ') }] : []),
+    ...ofType(children, type, [...within, node.name]),
+  ])
 }
 
 function allIds(nodes: LocationNode[]): string[] {
@@ -193,6 +204,8 @@ export function LocationsPage() {
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set())
   const tree = useQuery({ queryKey: ['locations', 'tree'], queryFn: locationsApi.tree })
 
+  /** A tile narrows the list to one kind of location; none shows the whole tree. */
+  const [only, setOnly] = useState<LocationType | null>(null)
   const nodes = tree.data ?? []
   const counts = tree.data ? countByType(nodes) : undefined
 
@@ -232,6 +245,11 @@ export function LocationsPage() {
           />
           <Flex vertical style={{ minWidth: 0 }}>
             <Typography.Text strong>{name}</Typography.Text>
+            {row.within && (
+              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
+                In {row.within}
+              </Typography.Text>
+            )}
             {row.description && (
               <Typography.Text type="secondary" style={{ fontSize: 13 }}>
                 {row.description}
@@ -329,7 +347,18 @@ export function LocationsPage() {
 
       <StatRow>
         <StatTile
+          label="All locations"
+          value={counts && counts.SITE + counts.AREA + counts.PRODUCTION_LINE}
+          icon={<EnvironmentOutlined />}
+          tone="accent"
+          hint="The whole tree"
+          active={only === null}
+          onClick={() => setOnly(null)}
+        />
+        <StatTile
           label="Sites"
+          active={only === 'SITE'}
+          onClick={() => setOnly('SITE')}
           value={counts?.SITE}
           icon={<BankOutlined />}
           tone="accent"
@@ -337,6 +366,8 @@ export function LocationsPage() {
         />
         <StatTile
           label="Areas"
+          active={only === 'AREA'}
+          onClick={() => setOnly('AREA')}
           value={counts?.AREA}
           icon={<ApartmentOutlined />}
           tone="accent"
@@ -344,6 +375,8 @@ export function LocationsPage() {
         />
         <StatTile
           label="Production lines"
+          active={only === 'PRODUCTION_LINE'}
+          onClick={() => setOnly('PRODUCTION_LINE')}
           value={counts?.PRODUCTION_LINE}
           icon={<NodeIndexOutlined />}
           tone="accent"
@@ -366,9 +399,11 @@ export function LocationsPage() {
           toolbar={
             <Flex gap={8} wrap justify="space-between" align="center">
               <Typography.Text type="secondary">
-                Open a site to see its areas, and an area to see its production lines.
+                {only
+                  ? `Showing ${LOCATION_TYPE_LABELS[only].toLowerCase()}s only.`
+                  : 'Open a site to see its areas, and an area to see its production lines.'}
               </Typography.Text>
-              <Flex gap={8}>
+              <Flex gap={8} style={{ visibility: only ? 'hidden' : 'visible' }}>
                 <Button size="small" onClick={() => setCollapsed(new Set())}>
                   Expand all
                 </Button>
@@ -381,8 +416,14 @@ export function LocationsPage() {
         >
           <Table<LocationRow>
             rowKey="id"
+            onRow={clickableRow<LocationRow>((row) => {
+              const node = findNode(row.id)
+              if (node) {
+                setTarget({ mode: 'edit', location: node })
+              }
+            })}
             columns={columns}
-            dataSource={toRows(nodes)}
+            dataSource={only ? ofType(nodes, only) : toRows(nodes)}
             loading={tree.isFetching}
             pagination={false}
             scroll={{ x: 'max-content' }}

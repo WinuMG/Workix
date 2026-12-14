@@ -16,6 +16,23 @@ body {
   margin-bottom: 16px;
 }
 
+/* Side menu: small spaced-out group titles, and a thin accent bar on the page you are on. */
+.workix-sider .ant-menu-item-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.workix-sider .ant-menu-item-selected {
+  font-weight: 600;
+  box-shadow: inset 3px 0 0 #1f6f8b;
+}
+
+/* Table rows that open when clicked. */
+.workix-clickable-row:hover > td {
+  background: rgba(31, 111, 139, 0.06) !important;
+}
+
 /* Detail cards: a quiet header without a rule, a soft lift, so the cards read as panels rather than boxes. */
 .workix-detail-card {
   box-shadow:

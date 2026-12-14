@@ -56,6 +56,19 @@ describe('locations page', () => {
     expect(screen.getByText('Production line')).toBeInTheDocument()
   })
 
+  it('narrows the list to one kind of location from the tiles', async () => {
+    renderRoutes(routes, '/admin/locations')
+    expect(await screen.findByText('Main plant')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /^areas/i }))
+
+    expect(screen.getByText('Packaging')).toBeInTheDocument()
+    expect(screen.queryByText('Line 2')).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /all locations/i }))
+    expect(screen.getByText('Line 2')).toBeInTheDocument()
+  })
+
   it('offers only the next level down', async () => {
     renderRoutes(routes, '/admin/locations')
 

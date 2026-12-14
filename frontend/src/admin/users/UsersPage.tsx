@@ -24,6 +24,7 @@ import { useState } from 'react'
 import { useAuth } from '../../auth/useAuth'
 import { formatDateTime, sortParam, ignoreShownError } from '../format'
 import { rolesApi } from '../roles/rolesApi'
+import { clickableRow } from '../ui/clickableRow'
 import { EntityAvatar } from '../ui/EntityAvatar'
 import { ListCard } from '../ui/ListCard'
 import { PageHeader } from '../ui/PageHeader'
@@ -250,6 +251,7 @@ export function UsersPage() {
       >
         <Table<User>
           rowKey="id"
+          onRow={clickableRow<User>((user) => openForm(user))}
           columns={columns}
           dataSource={users.data?.content}
           loading={users.isFetching}
