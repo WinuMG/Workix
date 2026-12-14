@@ -68,6 +68,11 @@ workix:
       # ShedLock durations (ISO-8601): at most for a crashed instance, at least to absorb clock differences.
       lock-at-most-for: PT10M
       lock-at-least-for: PT30S
+  # Priority recalculation as due dates come close or pass (US-07.1). Hourly, because each organization's day
+  # starts at its own midnight; a run that finds nothing changed stores nothing.
+  priority:
+    recalculation:
+      cron: "0 5 * * * *"
   # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
   identity:
     jwt:

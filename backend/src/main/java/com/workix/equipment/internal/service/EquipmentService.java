@@ -1,6 +1,7 @@
 package com.workix.equipment.internal.service;
 
 import com.workix.equipment.Criticality;
+import com.workix.equipment.EquipmentCriticalityChanged;
 import com.workix.equipment.EquipmentDowntimeCost;
 import com.workix.equipment.EquipmentErrorCode;
 import com.workix.equipment.EquipmentStatus;
@@ -129,15 +130,27 @@ public class EquipmentService implements EquipmentDowntimeCost {
         return view(save(new Equipment(details, input.initialMeterReading())));
     }
 
-    /** @throws com.workix.shared.error.StaleVersionException when {@code version} is not the current one */
+    /**
+     * A changed criticality publishes {@link EquipmentCriticalityChanged}, so the priorities of the equipment's
+     * unfinished work orders are recalculated.
+     *
+     * @throws com.workix.shared.error.StaleVersionException when {@code version} is not the current one
+     */
     @Transactional
     public EquipmentView update(UUID id, long version, EquipmentInput input) {
         Equipment existing = load(id);
         existing.checkVersion(version);
         EquipmentDetails details = details(input, existing);
         requireAssetCodeFree(details.assetCode(), id);
+        Criticality previousCriticality = existing.getCriticality();
         existing.change(details);
-        return view(save(existing));
+        Equipment saved = save(existing);
+        if (saved.getCriticality() != previousCriticality) {
+            events.publishEvent(new EquipmentCriticalityChanged(UUID.randomUUID(), saved.getOrganizationId(),
+                    saved.getId(), saved.getAssetCode(), previousCriticality, saved.getCriticality(),
+                    currentUser.require().userId()));
+        }
+        return view(saved);
     }
 
     /** Retired equipment keeps its history, becomes read-only and gets no new work orders or schedules. */
