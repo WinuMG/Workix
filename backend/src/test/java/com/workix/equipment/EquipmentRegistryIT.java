@@ -62,6 +62,21 @@ class EquipmentRegistryIT {
         return OrganizationTestSupport.as(mvc, organization.token(), request, body);
     }
 
+    /** A new user with the technician role, logged in: may look and report breakdowns, not change equipment. */
+    String loggedInTechnician() throws Exception {
+        String roles = call(get("/api/v1/roles"), null).andReturn().getResponse().getContentAsString();
+        List<String> technician = JsonPath.read(roles,
+                "$.content[?(@.code == 'MAINTENANCE_TECHNICIAN')].id");
+        String email = "tech-" + UUID.randomUUID() + "@example.com";
+        call(post("/api/v1/users"), """
+                {"email":"%s","fullName":"Tess Technician","password":"%s","roleIds":["%s"]}"""
+                .formatted(email, IdentityTestSupport.PASSWORD, technician.getFirst()))
+                .andExpect(status().isCreated());
+        String login = IdentityTestSupport.login(mvc, email, IdentityTestSupport.PASSWORD)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        return JsonPath.read(login, "$.accessToken");
+    }
+
     String department(String name, String downtimeCostPerHour) throws Exception {
         return id(call(post("/api/v1/departments"),
                 "{\"name\":\"%s\",\"downtimeCostPerHour\":%s}".formatted(name, downtimeCostPerHour))
@@ -313,20 +328,6 @@ class EquipmentRegistryIT {
             OrganizationTestSupport.as(mvc, token, get("/api/v1/equipment-components?equipmentId=" + id), null)
                     .andExpect(status().isOk());
         }
-
-        private String loggedInTechnician() throws Exception {
-            String roles = call(get("/api/v1/roles"), null).andReturn().getResponse().getContentAsString();
-            List<String> technician = JsonPath.read(roles,
-                    "$.content[?(@.code == 'MAINTENANCE_TECHNICIAN')].id");
-            String email = "tech-" + UUID.randomUUID() + "@example.com";
-            call(post("/api/v1/users"), """
-                    {"email":"%s","fullName":"Tess Technician","password":"%s","roleIds":["%s"]}"""
-                    .formatted(email, IdentityTestSupport.PASSWORD, technician.getFirst()))
-                    .andExpect(status().isCreated());
-            String login = IdentityTestSupport.login(mvc, email, IdentityTestSupport.PASSWORD)
-                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
-            return JsonPath.read(login, "$.accessToken");
-        }
     }
 
     @Nested
@@ -550,7 +551,8 @@ class EquipmentRegistryIT {
                     .andExpect(jsonPath("$.content[0].active").value(false));
             call(get("/api/v1/equipment-components?equipmentId=" + press + "&active=true"), null)
                     .andExpect(jsonPath("$.totalElements").value(0));
-            call(post("/api/v1/failures"), """
+            // Breakdowns are reported by the floor, not by the administrator who set up the equipment.
+            OrganizationTestSupport.as(mvc, loggedInTechnician(), post("/api/v1/failures"), """
                     {"equipmentId":"%s","componentId":"%s","failedAt":"%s","symptoms":"Leaking oil",\
                     "equipmentStopped":true,"category":"HYDRAULIC","severity":3,"productionImpact":3,"safetyRisk":2}"""
                     .formatted(press, pump, T0.minusSeconds(60)))
