@@ -111,6 +111,10 @@ class PriorityRecalculationJobIT {
                 WorkOrderType.PREVENTIVE, LocalDate.of(2026, 11, 19))));
 
         job.recalculateApproachingDueDates();
+        // The next hourly run. The lock is held for at least a minute, so two servers never both run the job;
+        // ending it stands for the hour going by. ShedLock keeps its times in UTC.
+        jdbc.update("update shedlock set lock_until = timezone('utc', now()) - interval '1 hour' where name = ?",
+                PriorityRecalculationJob.LOCK_NAME);
         job.recalculateApproachingDueDates();
 
         then(unfinished).should(times(2)).dueOnOrBefore(LocalDate.of(2026, 11, 27));

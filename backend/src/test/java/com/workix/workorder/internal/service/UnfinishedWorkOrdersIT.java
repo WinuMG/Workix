@@ -75,9 +75,10 @@ class UnfinishedWorkOrdersIT {
         UUID id = UUID.randomUUID();
         jdbc.update("""
                 insert into work_order (id, created_at, updated_at, organization_id, number, title, type, source,
-                                        equipment_id, priority, status, due_date)
-                values (?, now(), now(), ?, ?, 'Work', ?, 'MANUAL', ?, 'LOW', ?, ?)""",
-                id, owner, ++number, type, equipmentId, status, dueDate);
+                                        equipment_id, priority, status, due_date, cancelled_at, cancellation_reason)
+                values (?, now(), now(), ?, ?, 'Work', ?, 'MANUAL', ?, 'LOW', ?, ?,
+                        case when ? = 'CANCELLED' then now() end, case when ? = 'CANCELLED' then 'Not needed' end)""",
+                id, owner, ++number, type, equipmentId, status, dueDate, status, status);
         return id;
     }
 

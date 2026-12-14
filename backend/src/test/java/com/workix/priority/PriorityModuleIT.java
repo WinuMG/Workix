@@ -4,6 +4,7 @@ import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCriticalityChanged;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.organization.OrganizationDirectory;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.organization.OrganizationSettingsLookup.PriorityWeights;
 import com.workix.priority.PriorityEngine.AssessmentCause;
@@ -45,6 +46,10 @@ class PriorityModuleIT {
 
     @MockitoBean
     OrganizationSettingsLookup settings;
+
+    /** The due-date job lists the organizations through it; this test does not run the job. */
+    @MockitoBean
+    OrganizationDirectory organizations;
 
     @MockitoBean
     WorkOrderPriorities workOrders;
