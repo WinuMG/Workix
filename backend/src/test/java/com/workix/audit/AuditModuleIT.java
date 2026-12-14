@@ -22,6 +22,7 @@ import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.context.request.RequestContextHolder;
 
 import java.math.BigDecimal;
 import java.util.EnumSet;
@@ -79,6 +80,9 @@ class AuditModuleIT {
     @Test
     void recordsAStatusChangeWithWhoBeforeAndAfter() {
         UUID press = UUID.randomUUID();
+        // A change made outside any web request (a scheduled job, say) has no IP address. Spring's test support
+        // binds a fake request from 127.0.0.1 to every test, so this test removes it.
+        RequestContextHolder.resetRequestAttributes();
         publish(new EquipmentStatusChanged(UUID.randomUUID(), organization, press, "PRS-01", EquipmentStatus.RUNNING,
                 EquipmentStatus.STOPPED, user, "Hydraulic leak"));
 
@@ -157,11 +161,13 @@ class AuditModuleIT {
     void entriesCannotBeChangedOrRemoved() {
         publish(new UserLoggedIn(UUID.randomUUID(), organization, user));
 
+        // The database's own refusal is the root cause; Spring wraps it.
         assertThatThrownBy(() -> jdbc.update("update audit_log set action = 'NOTHING' where organization_id = ?",
-                organization)).isInstanceOf(DataAccessException.class).hasMessageContaining("append-only");
+                organization)).isInstanceOf(DataAccessException.class).rootCause().hasMessageContaining("append-only");
         assertThatThrownBy(() -> jdbc.update("delete from audit_log where organization_id = ?", organization))
-                .isInstanceOf(DataAccessException.class);
-        assertThatThrownBy(() -> jdbc.execute("truncate audit_log")).isInstanceOf(DataAccessException.class);
+                .isInstanceOf(DataAccessException.class).rootCause().hasMessageContaining("append-only");
+        assertThatThrownBy(() -> jdbc.execute("truncate audit_log")).isInstanceOf(DataAccessException.class)
+                .rootCause().hasMessageContaining("append-only");
 
         assertThat(entries()).singleElement()
                 .satisfies(entry -> assertThat(entry.get("action")).isEqualTo("LOGIN_SUCCEEDED"));
