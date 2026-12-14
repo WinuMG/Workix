@@ -1,5 +1,6 @@
 package com.workix.equipment;
 
+import com.workix.equipment.internal.domain.Equipment;
 import com.workix.equipment.internal.service.EquipmentCategoryService;
 import com.workix.equipment.internal.service.EquipmentService;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentInput;
@@ -30,8 +31,8 @@ import static org.mockito.BDDMockito.given;
 
 /**
  * Module test of equipment (sub-task 01.3.4): the module starts on its own (identity and organization are replaced
- * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired, and
- * nothing when the change is refused. The detailed rules are in {@code EquipmentRegistryIT}.
+ * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired or its
+ * status is changed by hand (US-04.4), and nothing when the change is refused. The detailed rules are in {@code EquipmentRegistryIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -89,11 +90,61 @@ class EquipmentModuleIT {
     }
 
     @Test
+    void changingTheStatusByHandPublishesEquipmentStatusChanged(Scenario scenario) {
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> equipment.changeStatus(press.equipment().getId(),
+                            press.equipment().getVersion(), EquipmentStatus.STOPPED, "Hydraulic leak"));
+                })
+                .andWaitForEventOfType(EquipmentStatusChanged.class)
+                .matching(event -> event.equipmentId().equals(press.equipment().getId()))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.previousStatus()).isEqualTo(EquipmentStatus.RUNNING);
+                    assertThat(event.newStatus()).isEqualTo(EquipmentStatus.STOPPED);
+                    assertThat(event.changedBy()).isEqualTo(manager);
+                    assertThat(event.reason()).isEqualTo("Hydraulic leak");
+                });
+    }
+
+    @Test
     void refusedChangePublishesNothing(ApplicationEvents events) {
         assertThatThrownBy(() -> TenantContext.runAs(organization, () -> equipment.retire(
                 press.equipment().getId(), press.equipment().getVersion() + 1, "Replaced")))
                 .isInstanceOf(StaleVersionException.class);
 
         assertThat(events.stream(EquipmentStatusChanged.class)).isEmpty();
+    }
+
+    // US-07.1: editing the criticality publishes EquipmentCriticalityChanged, and other edits do not.
+
+    EquipmentInput edited(Criticality criticality, String name) {
+        Equipment item = press.equipment();
+        return new EquipmentInput(item.getAssetCode(), name, null, item.getCategory().getId(), null, null, null, null,
+                null, null, null, null, criticality, null, null);
+    }
+
+    @Test
+    void changingTheCriticalityPublishesEquipmentCriticalityChanged(Scenario scenario) {
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> equipment.update(press.equipment().getId(),
+                            press.equipment().getVersion(), edited(Criticality.CRITICAL, "Hydraulic press")));
+                })
+                .andWaitForEventOfType(EquipmentCriticalityChanged.class)
+                .matching(event -> event.equipmentId().equals(press.equipment().getId()))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.eventId()).isNotNull();
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.previousCriticality()).isEqualTo(Criticality.HIGH);
+                    assertThat(event.newCriticality()).isEqualTo(Criticality.CRITICAL);
+                    assertThat(event.changedBy()).isEqualTo(manager);
+                });
+    }
+
+    @Test
+    void otherEditsPublishNoCriticalityChange(ApplicationEvents events) {
+        TenantContext.runAs(organization, () -> equipment.update(press.equipment().getId(),
+                press.equipment().getVersion(), edited(Criticality.HIGH, "Renamed press")));
+
+        assertThat(events.stream(EquipmentCriticalityChanged.class)).isEmpty();
     }
 }

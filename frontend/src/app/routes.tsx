@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { RouteObject } from 'react-router'
+import { AuditLogPage } from '../audit/AuditLogPage'
 import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
 import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
@@ -7,6 +8,7 @@ import { RoleDetailPage } from '../admin/roles/RoleDetailPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { Permission } from '../auth/permissions'
+import { EquipmentCategoriesPage } from '../equipment/EquipmentCategoriesPage'
 import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
 import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
 import { EquipmentListPage } from '../equipment/EquipmentListPage'
@@ -69,6 +71,7 @@ export const routes: RouteObject[] = [
           page('breakdowns/new', Permission.BREAKDOWN_REPORT, <ReportBreakdownPage />),
           page('equipment', Permission.EQUIPMENT_READ, <EquipmentListPage />),
           page('equipment/new', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
+          page('equipment/categories', Permission.EQUIPMENT_READ, <EquipmentCategoriesPage />),
           page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),
           page('equipment/:id/edit', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
           placeholder('maintenance-plans', 'Maintenance plans', Permission.MAINTENANCE_PLAN_MANAGE),
@@ -81,6 +84,7 @@ export const routes: RouteObject[] = [
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
+          page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),
           { path: '*', element: <NotFoundPage /> },
         ],
       },

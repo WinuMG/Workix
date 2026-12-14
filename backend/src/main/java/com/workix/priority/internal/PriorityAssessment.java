@@ -1,6 +1,7 @@
 package com.workix.priority.internal;
 
 import com.workix.priority.PriorityCalculation;
+import com.workix.priority.PriorityFactors;
 import com.workix.priority.PriorityEngine.AssessmentCause;
 import com.workix.shared.tenant.OrganizationOwnedRecord;
 import com.workix.workorder.WorkOrderPriority;
@@ -106,7 +107,12 @@ class PriorityAssessment extends OrganizationOwnedRecord {
         return workOrderId;
     }
 
-    WorkOrderPriority getPriority() {
+    /** The five ratings this calculation used. */
+    PriorityFactors factors() {
+        return new PriorityFactors(ratingCriticality, ratingSeverity, ratingImpact, ratingSafety, ratingUrgency);
+    }
+
+        WorkOrderPriority getPriority() {
         return priority;
     }
 

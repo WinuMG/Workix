@@ -32,3 +32,48 @@ body {
 .workix-clickable-row:hover > td {
   background: rgba(31, 111, 139, 0.06) !important;
 }
+
+/* Detail cards: a quiet header without a rule, a soft lift, so the cards read as panels rather than boxes. */
+.workix-detail-card {
+  box-shadow:
+    0 1px 2px rgba(16, 42, 56, 0.04),
+    0 4px 16px rgba(16, 42, 56, 0.05);
+}
+.workix-detail-card > .ant-card-head {
+  border-bottom: none;
+  min-height: 56px;
+}
+.workix-detail-card > .ant-card-body {
+  padding-top: 4px;
+}
+
+/* Field grids: a small label over a stronger value, so values are what the eye lands on. */
+.workix-fields .ant-descriptions-item-label {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(0, 0, 0, 0.45);
+  padding-bottom: 2px !important;
+}
+.workix-fields .ant-descriptions-item-content {
+  font-size: 15px;
+  font-weight: 500;
+  padding-bottom: 18px !important;
+}
+
+/* List tables: a light, small-caps header and a tinted hover, so the rows carry the weight. */
+.workix-list-table .ant-table-thead > tr > th {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: rgba(0, 0, 0, 0.5);
+  background: #f7f9fb;
+}
+.workix-list-table .ant-table-tbody > tr > td {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+.workix-list-table .ant-table-tbody > tr:hover > td {
+  background: rgba(31, 111, 139, 0.05) !important;
+}

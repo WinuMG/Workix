@@ -1,4 +1,5 @@
 import {
+  AuditOutlined,
   AlertOutlined,
   ApartmentOutlined,
   AppstoreOutlined,
@@ -118,6 +119,12 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Organization',
         icon: <SettingOutlined />,
         permission: Permission.ORGANIZATION_MANAGE,
+      },
+      {
+        path: '/admin/audit-log',
+        label: 'Audit log',
+        icon: <AuditOutlined />,
+        permission: Permission.AUDIT_READ,
       },
     ],
   },

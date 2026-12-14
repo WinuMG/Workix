@@ -26,5 +26,11 @@ public enum EquipmentErrorCode implements ErrorCode {
     /** 422: new equipment cannot be placed in a deactivated location. */
     LOCATION_INACTIVE,
     /** 422: the installation date is before the purchase date. */
-    INSTALLED_BEFORE_PURCHASE
+    INSTALLED_BEFORE_PURCHASE,
+    /** 409: the equipment already has a component with this name. */
+    COMPONENT_NAME_TAKEN,
+    /** 422: the equipment does not exist in the organization (when adding a component to it). */
+    UNKNOWN_EQUIPMENT,
+    /** 422: this status cannot be set by hand; {@code RETIRED} has its own action. */
+    STATUS_NOT_SETTABLE
 }

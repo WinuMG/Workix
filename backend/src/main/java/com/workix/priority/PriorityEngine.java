@@ -25,6 +25,12 @@ public interface PriorityEngine {
         /** The order was just created (a breakdown report). */
         WORK_ORDER_CREATED,
         /** The maintenance manager corrected the reported severity, impact or safety risk. */
-        ASSESSMENT_CORRECTED
+        ASSESSMENT_CORRECTED,
+        /** The equipment stopped or restarted, which changes the urgency (US-07.1, sub-task 07.1.4). */
+        EQUIPMENT_STATUS_CHANGED,
+        /** The equipment's criticality was edited. */
+        CRITICALITY_CHANGED,
+        /** The daily check found that the due date came closer or passed, which changes the urgency. */
+        DUE_DATE_APPROACHED
     }
 }

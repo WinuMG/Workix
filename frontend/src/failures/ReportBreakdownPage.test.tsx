@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { routes } from '../app/routes'
 import { Permission } from '../auth/permissions'
+import { equipmentApi } from '../equipment/equipmentApi'
 import { apiProblem, renderRoutes, signIn } from '../test/utils'
 import { mockWorkOrderPages, pickOption, workOrder } from '../workorders/testData'
 import { workOrdersApi } from '../workorders/workOrdersApi'
@@ -46,6 +47,7 @@ function report(overrides: Partial<FailureReport> = {}): FailureReport {
 
 beforeEach(() => {
   mockWorkOrderPages()
+  vi.spyOn(equipmentApi, 'components').mockResolvedValue([])
 })
 
 describe('reporting a breakdown', () => {
@@ -97,6 +99,67 @@ describe('reporting a breakdown', () => {
     expect(await screen.findByText('Breakdown FR-000007 reported')).toBeInTheDocument()
     expect(screen.getByText('Repair work order WO-000009 was created.')).toBeInTheDocument()
     expect(screen.getByText('High · 4.05')).toBeInTheDocument()
+  })
+
+  it('names the failed component when the machine has components', async () => {
+    const components = vi.mocked(equipmentApi.components).mockResolvedValue([
+      {
+        id: 'cmp-1',
+        equipmentId: 'eq-1',
+        name: 'Main hydraulic pump',
+        active: true,
+        createdAt: '2026-11-01T00:00:00Z',
+        updatedAt: '2026-11-01T00:00:00Z',
+        version: 0,
+      },
+    ])
+    const send = vi.spyOn(failuresApi, 'report').mockResolvedValue(report())
+    await signIn([Permission.BREAKDOWN_REPORT, Permission.EQUIPMENT_READ])
+    renderRoutes(routes, '/breakdowns/new')
+
+    await userEvent.click(await screen.findByLabelText('Which machine?'))
+    await pickOption('PRS-01 · 200 t hydraulic press')
+    await userEvent.click(await screen.findByText('Main hydraulic pump'))
+    expect(components).toHaveBeenCalledWith('eq-1', true)
+    await userEvent.click(screen.getByText('Yes, it stopped'))
+    await userEvent.click(screen.getByRole('button', { name: /next/i }))
+    await userEvent.click(await screen.findByText('Hydraulic'))
+    await userEvent.type(screen.getByLabelText('What do you see, hear or smell?'), 'Oil leak')
+    await userEvent.click(screen.getByRole('button', { name: /next/i }))
+    for (const name of [/how badly/i, /how much production/i, /is anyone at risk/i]) {
+      await userEvent.click(
+        within(await screen.findByRole('radiogroup', { name })).getAllByRole('radio')[0],
+      )
+    }
+    await userEvent.click(screen.getByRole('button', { name: /send report/i }))
+
+    await waitFor(() =>
+      expect(send).toHaveBeenCalledWith(expect.objectContaining({ componentId: 'cmp-1' })),
+    )
+  })
+
+  it('clears the chosen part when it is tapped again', async () => {
+    vi.mocked(equipmentApi.components).mockResolvedValue([
+      {
+        id: 'cmp-1',
+        equipmentId: 'eq-1',
+        name: 'Main hydraulic pump',
+        active: true,
+        createdAt: '2026-11-01T00:00:00Z',
+        updatedAt: '2026-11-01T00:00:00Z',
+        version: 0,
+      },
+    ])
+    await signIn([Permission.BREAKDOWN_REPORT, Permission.EQUIPMENT_READ])
+    renderRoutes(routes, '/breakdowns/new')
+
+    await userEvent.click(await screen.findByLabelText('Which machine?'))
+    await pickOption('PRS-01 · 200 t hydraulic press')
+    const part = await screen.findByRole('radio', { name: 'Main hydraulic pump' })
+    await userEvent.click(screen.getByText('Main hydraulic pump'))
+    expect(part).toBeChecked()
+    await userEvent.click(screen.getByText('Main hydraulic pump'))
+    await waitFor(() => expect(part).not.toBeChecked())
   })
 
   it('goes back to the screen of a field the server rejected', async () => {
