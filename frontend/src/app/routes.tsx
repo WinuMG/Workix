@@ -3,6 +3,7 @@ import type { RouteObject } from 'react-router'
 import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
 import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
+import { RoleDetailPage } from '../admin/roles/RoleDetailPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { Permission } from '../auth/permissions'
@@ -76,6 +77,7 @@ export const routes: RouteObject[] = [
           placeholder('analytics', 'Reports', Permission.REPORT_VIEW),
           page('admin/users', Permission.USER_MANAGE, <UsersPage />),
           page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
+          page('admin/roles/:id', Permission.ROLE_MANAGE, <RoleDetailPage />),
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),

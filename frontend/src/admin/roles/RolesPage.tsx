@@ -12,10 +12,12 @@ import {
   type TableColumnsType,
 } from 'antd'
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router'
 import { ignoreShownError } from '../format'
 import { Permission } from '../../auth/permissions'
 import { PermissionButton } from '../../auth/PermissionButton'
 import { usePermission } from '../../auth/useAuth'
+import { clickableRow } from '../ui/clickableRow'
 import { IconChip } from '../ui/IconChip'
 import { ListCard } from '../ui/ListCard'
 import { Meter } from '../ui/Meter'
@@ -27,6 +29,16 @@ import { rolesApi, type Role } from './rolesApi'
 /** How many permissions a role could hold at most, for the "12 of 26" meter. */
 const ALL_PERMISSIONS = Object.keys(Permission).length
 
+/** What the tiles above the list narrow it to. */
+type RoleView = 'all' | 'standard' | 'added' | 'assigned'
+
+const IN_VIEW: Record<RoleView, (role: Role) => boolean> = {
+  all: () => true,
+  standard: (role) => role.standard,
+  added: (role) => !role.standard,
+  assigned: (role) => role.userCount > 0,
+}
+
 /** Role management (US-03.4): the organization's roles and the permissions they grant. */
 export function RolesPage() {
   const { message } = App.useApp()
@@ -34,6 +46,8 @@ export function RolesPage() {
   const canManage = usePermission(Permission.ROLE_MANAGE)
   const [editing, setEditing] = useState<Role | null>(null)
   const [formOpen, setFormOpen] = useState(false)
+  const [view, setView] = useState<RoleView>('all')
+  const navigate = useNavigate()
   const roles = useQuery({ queryKey: ['roles'], queryFn: rolesApi.list })
 
   const remove = useMutation({
@@ -72,7 +86,9 @@ export function RolesPage() {
           <IconChip icon={<SafetyOutlined />} tone={role.standard ? 'accent' : 'neutral'} />
           <Flex vertical style={{ minWidth: 0 }}>
             <Flex gap={8} align="center" wrap>
-              <Typography.Text strong>{role.name}</Typography.Text>
+              <Link to={`/admin/roles/${role.id}`}>
+                <Typography.Text strong>{role.name}</Typography.Text>
+              </Link>
               {role.standard && <Tag>Standard</Tag>}
             </Flex>
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
@@ -163,6 +179,8 @@ export function RolesPage() {
       <StatRow>
         <StatTile
           label="Roles"
+          active={view === 'all'}
+          onClick={() => setView('all')}
           value={all?.length}
           icon={<SafetyOutlined />}
           tone="accent"
@@ -170,6 +188,8 @@ export function RolesPage() {
         />
         <StatTile
           label="Standard roles"
+          active={view === 'standard'}
+          onClick={() => setView('standard')}
           value={standardCount}
           icon={<KeyOutlined />}
           tone="neutral"
@@ -177,6 +197,8 @@ export function RolesPage() {
         />
         <StatTile
           label="Roles you added"
+          active={view === 'added'}
+          onClick={() => setView('added')}
           value={
             all === undefined || standardCount === undefined
               ? undefined
@@ -188,6 +210,8 @@ export function RolesPage() {
         />
         <StatTile
           label="Role assignments"
+          active={view === 'assigned'}
+          onClick={() => setView('assigned')}
           value={assignments}
           icon={<TeamOutlined />}
           tone="accent"
@@ -198,8 +222,9 @@ export function RolesPage() {
       <ListCard>
         <Table<Role>
           rowKey="id"
+          onRow={clickableRow<Role>((role) => navigate(`/admin/roles/${role.id}`))}
           columns={columns}
-          dataSource={all}
+          dataSource={all?.filter(IN_VIEW[view])}
           loading={roles.isFetching}
           pagination={false}
           scroll={{ x: 'max-content' }}
