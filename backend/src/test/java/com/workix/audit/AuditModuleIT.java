@@ -10,6 +10,7 @@ import com.workix.identity.RefreshTokenReuseDetected;
 import com.workix.identity.RoleChanged;
 import com.workix.identity.UserLoggedIn;
 import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
@@ -135,6 +136,26 @@ class AuditModuleIT {
                         + "\"before\": [\"WORK_ORDER_READ\"]}}",
                 "SETTINGS_CHANGED {\"currency\": {\"after\": \"USD\", \"before\": \"LKR\"}}",
                 "PRIORITY_CALCULATED {\"priority\": {\"after\": \"CRITICAL\", \"before\": \"MEDIUM\"}}");
+    }
+
+    @Test
+    void recordsPriorityOverridesWithTheirReason() {
+        UUID workOrder = UUID.randomUUID();
+        publish(new PriorityOverridden(UUID.randomUUID(), organization, workOrder, UUID.randomUUID(),
+                WorkOrderPriority.MEDIUM, WorkOrderPriority.HIGH, WorkOrderPriority.MEDIUM, new BigDecimal("3.10"),
+                false, "Customer audit next week", user));
+        publish(new PriorityOverridden(UUID.randomUUID(), organization, workOrder, UUID.randomUUID(),
+                WorkOrderPriority.HIGH, WorkOrderPriority.MEDIUM, WorkOrderPriority.MEDIUM, new BigDecimal("3.10"),
+                true, null, user));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("action") + " " + entry.get("actor_id") + " " + entry.get("changes")
+                        + " " + entry.get("details").toString().contains("Customer audit next week"))
+                .containsExactly(
+                        "PRIORITY_OVERRIDDEN " + user + " {\"priority\": {\"after\": \"HIGH\", \"before\": "
+                                + "\"MEDIUM\"}} true",
+                        "PRIORITY_OVERRIDE_REMOVED " + user + " {\"priority\": {\"after\": \"MEDIUM\", "
+                                + "\"before\": \"HIGH\"}} false");
     }
 
     @Test

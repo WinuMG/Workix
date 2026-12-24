@@ -1,5 +1,7 @@
 package com.workix.priority.internal;
 
+import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.UserDirectory;
 import com.workix.organization.OrganizationDirectory;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.organization.OrganizationSettingsLookup.PriorityWeights;
@@ -64,6 +66,13 @@ class PriorityRecalculationJobIT {
 
     @MockitoBean
     UnfinishedWorkOrders unfinished;
+
+    /** Overrides (US-07.2) name who made them; these tests make none. */
+    @MockitoBean
+    CurrentUserProvider currentUser;
+
+    @MockitoBean
+    UserDirectory users;
 
     @Autowired
     PriorityRecalculationJob job;

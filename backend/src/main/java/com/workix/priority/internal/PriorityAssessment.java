@@ -1,6 +1,7 @@
 package com.workix.priority.internal;
 
 import com.workix.priority.PriorityCalculation;
+import com.workix.priority.PriorityCalculation.Contributions;
 import com.workix.priority.PriorityFactors;
 import com.workix.priority.PriorityEngine.AssessmentCause;
 import com.workix.shared.tenant.OrganizationOwnedRecord;
@@ -112,11 +113,26 @@ class PriorityAssessment extends OrganizationOwnedRecord {
         return new PriorityFactors(ratingCriticality, ratingSeverity, ratingImpact, ratingSafety, ratingUrgency);
     }
 
-        WorkOrderPriority getPriority() {
+    WorkOrderPriority getPriority() {
         return priority;
     }
 
     BigDecimal getScore() {
         return score;
+    }
+
+    PriorityWeightSet getWeightSet() {
+        return weightSet;
+    }
+
+    AssessmentCause getCause() {
+        return cause;
+    }
+
+    /** The calculation as it was stored, with the weights and algorithm version it used. */
+    PriorityCalculation calculation() {
+        return new PriorityCalculation(factors(), new Contributions(contributionCriticality, contributionSeverity,
+                contributionImpact, contributionSafety, contributionUrgency), score, scorePriority, safetyMinimum,
+                priority, weightSet.getAlgorithmVersion());
     }
 }
