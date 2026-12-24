@@ -9,6 +9,7 @@ import com.workix.identity.PermissionDenied;
 import com.workix.identity.RefreshTokenReuseDetected;
 import com.workix.identity.RoleChanged;
 import com.workix.identity.UserLoggedIn;
+import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
 import com.workix.priority.PriorityUpdated;
 import com.workix.shared.tenant.TenantContext;
@@ -25,6 +26,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
@@ -135,6 +137,26 @@ class AuditModuleIT {
                         + "\"before\": [\"WORK_ORDER_READ\"]}}",
                 "SETTINGS_CHANGED {\"currency\": {\"after\": \"USD\", \"before\": \"LKR\"}}",
                 "PRIORITY_CALCULATED {\"priority\": {\"after\": \"CRITICAL\", \"before\": \"MEDIUM\"}}");
+    }
+
+    @Test
+    void recordsScheduleChangesWithTheNextDueDate() {
+        UUID schedule = UUID.randomUUID();
+        publish(new MaintenanceScheduleChanged(UUID.randomUUID(), organization, schedule, UUID.randomUUID(),
+                "Lubricate bearings", MaintenanceScheduleChanged.Change.CREATED, null, LocalDate.of(2026, 11, 20),
+                null, user));
+        publish(new MaintenanceScheduleChanged(UUID.randomUUID(), organization, schedule, UUID.randomUUID(),
+                "Lubricate bearings", MaintenanceScheduleChanged.Change.COMPLETED, LocalDate.of(2026, 11, 20),
+                LocalDate.of(2026, 12, 20), UUID.randomUUID(), null));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("entity_type") + " " + entry.get("action") + " " + entry.get("actor_id")
+                        + " " + entry.get("changes"))
+                .containsExactly(
+                        "MAINTENANCE_SCHEDULE SCHEDULE_CREATED " + user
+                                + " {\"nextDueDate\": {\"after\": \"2026-11-20\", \"before\": null}}",
+                        "MAINTENANCE_SCHEDULE SCHEDULE_COMPLETED null {\"nextDueDate\": {\"after\": "
+                                + "\"2026-12-20\", \"before\": \"2026-11-20\"}}");
     }
 
     @Test

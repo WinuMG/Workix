@@ -10,6 +10,7 @@ import com.workix.identity.UserActivated;
 import com.workix.identity.UserDeactivated;
 import com.workix.identity.UserLoggedIn;
 import com.workix.identity.UserRolesChanged;
+import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
 import com.workix.priority.PriorityUpdated;
 import com.workix.workorder.WorkOrderAssigned;
@@ -40,6 +41,7 @@ class AuditEventListeners {
     static final String EQUIPMENT = "EQUIPMENT";
     static final String WORK_ORDER = "WORK_ORDER";
     static final String FAILURE_REPORT = "FAILURE_REPORT";
+    static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
 
     private final AuditLog log;
 
@@ -189,6 +191,21 @@ class AuditEventListeners {
                 .detail("algorithmVersion", event.algorithmVersion())
                 .detail("assessmentId", event.assessmentId())
                 .detail("applied", event.applied())
+                .build());
+    }
+
+    // --- Maintenance ------------------------------------------------------------------------------------------------
+
+    /** Created, changed, paused, resumed, or moved to its next due date when its work order was closed (US-08). */
+    @EventListener
+    void on(MaintenanceScheduleChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), MAINTENANCE_SCHEDULE, event.scheduleId(),
+                        "SCHEDULE_" + event.change().name())
+                .actor(event.changedBy())
+                .change("nextDueDate", event.previousDueDate(), event.nextDueDate())
+                .detail("title", event.title())
+                .detail("equipmentId", event.equipmentId())
+                .detail("workOrderId", event.workOrderId())
                 .build());
     }
 
