@@ -4,6 +4,7 @@ import com.workix.workorder.WorkOrderDirectory;
 import com.workix.workorder.internal.domain.WorkOrder;
 import com.workix.workorder.internal.domain.WorkOrderRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collection;
@@ -37,8 +38,15 @@ class WorkOrderDirectoryService implements WorkOrderDirectory {
                 .collect(Collectors.toMap(WorkOrderSummary::id, Function.identity()));
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<WorkOrderSummary> lockShared(UUID id) {
+        return id == null ? Optional.empty() : workOrders.findSharedById(id).map(WorkOrderDirectoryService::summary);
+    }
+
     private static WorkOrderSummary summary(WorkOrder order) {
         return new WorkOrderSummary(order.getId(), order.getNumber(), WorkOrder.formatNumber(order.getNumber()),
-                order.getStatus(), order.getPriority(), order.getPriorityScore());
+                order.getStatus(), order.getPriority(), order.getPriorityScore(), order.getEquipmentId(),
+                order.getLeadTechnicianId());
     }
 }

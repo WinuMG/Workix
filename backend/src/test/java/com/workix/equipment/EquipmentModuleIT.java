@@ -27,12 +27,14 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.BDDMockito.given;
 
 /**
  * Module test of equipment (sub-task 01.3.4): the module starts on its own (identity and organization are replaced
- * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired or its
- * status is changed by hand (US-04.4), and nothing when the change is refused. The detailed rules are in {@code EquipmentRegistryIT}.
+ * by mocks of their public interfaces) and publishes {@link EquipmentStatusChanged} when equipment is retired, its
+ * status is changed by hand (US-04.4), or it is stopped or restarted by downtime, and nothing when the change is
+ * refused. The detailed rules are in {@code EquipmentRegistryIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -49,6 +51,9 @@ class EquipmentModuleIT {
 
     @Autowired
     EquipmentCategoryService categories;
+
+    @Autowired
+    EquipmentMaintenance maintenance;
 
     UUID organization;
     UUID manager;
@@ -104,6 +109,37 @@ class EquipmentModuleIT {
                     assertThat(event.changedBy()).isEqualTo(manager);
                     assertThat(event.reason()).isEqualTo("Hydraulic leak");
                 });
+    }
+
+    @Test
+    void downtimeStopsAndRestartsEquipment(ApplicationEvents events) {
+        UUID id = press.equipment().getId();
+
+        assertThat(TenantContext.callAs(organization, () -> maintenance.stop(id, "Breakdown FR-000001"))).isTrue();
+        assertThat(TenantContext.callAs(organization, () -> maintenance.stop(id, "Again"))).isFalse();
+        assertThat(TenantContext.callAs(organization, () -> maintenance.startMaintenance(id, "WO-000001 started")))
+                .isTrue();
+        assertThat(TenantContext.callAs(organization, () -> maintenance.resume(id, "Downtime ended"))).isTrue();
+        assertThat(TenantContext.callAs(organization, () -> maintenance.resume(id, "Again"))).isFalse();
+
+        assertThat(events.stream(EquipmentStatusChanged.class))
+                .extracting(EquipmentStatusChanged::previousStatus, EquipmentStatusChanged::newStatus,
+                        EquipmentStatusChanged::reason)
+                .containsExactly(
+                        tuple(EquipmentStatus.RUNNING, EquipmentStatus.STOPPED, "Breakdown FR-000001"),
+                        tuple(EquipmentStatus.STOPPED, EquipmentStatus.UNDER_MAINTENANCE, "WO-000001 started"),
+                        tuple(EquipmentStatus.UNDER_MAINTENANCE, EquipmentStatus.RUNNING, "Downtime ended"));
+        assertThat(TenantContext.callAs(organization, () -> equipment.get(id).equipment().getStatus()))
+                .isEqualTo(EquipmentStatus.RUNNING);
+    }
+
+    @Test
+    void retiredEquipmentNeitherStopsNorRestarts() {
+        UUID id = press.equipment().getId();
+        TenantContext.runAs(organization, () -> equipment.retire(id, press.equipment().getVersion(), "Scrapped"));
+
+        assertThat(TenantContext.callAs(organization, () -> maintenance.stop(id, "Breakdown"))).isFalse();
+        assertThat(TenantContext.callAs(organization, () -> maintenance.resume(id, "Downtime ended"))).isFalse();
     }
 
     @Test

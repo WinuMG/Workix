@@ -3,8 +3,10 @@ package com.workix.failureanalysis;
 import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
+import com.workix.equipment.EquipmentMaintenance;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
+import com.workix.failureanalysis.internal.service.DowntimeService;
 import com.workix.failureanalysis.internal.service.FailureReportService;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportInput;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportView;
@@ -23,6 +25,8 @@ import com.workix.workorder.WorkOrderDirectory;
 import com.workix.workorder.WorkOrderIntake;
 import com.workix.workorder.WorkOrderIntake.BreakdownOrder;
 import com.workix.workorder.WorkOrderPriority;
+import com.workix.workorder.WorkOrderStatus;
+import com.workix.workorder.WorkOrderStatusChanged;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -34,6 +38,7 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.math.BigDecimal;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
@@ -51,9 +56,11 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 /**
- * Module test of failure analysis (US-06.1): reporting a breakdown creates its corrective work order with the priority
- * the engine calculated and publishes {@link FailureReported}; correcting the ratings recalculates the priority. The
- * other modules are mocks of their public interfaces. The API rules are in {@code BreakdownReportIT}.
+ * Module test of failure analysis (US-06.1, US-06.2): reporting a breakdown creates its corrective work order with the
+ * priority the engine calculated and publishes {@link FailureReported}; correcting the ratings recalculates the
+ * priority. A breakdown that stopped the equipment opens downtime, and completing the work order behind it ends it.
+ * The other modules are mocks of their public interfaces. The API rules are in {@code BreakdownReportIT} and
+ * {@code DowntimeIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -79,6 +86,12 @@ class FailureAnalysisModuleIT {
 
     @MockitoBean
     OrganizationSettingsLookup settings;
+
+    @MockitoBean
+    EquipmentMaintenance maintenance;
+
+    @Autowired
+    DowntimeService downtime;
 
     @Autowired
     FailureReportService reports;
@@ -196,5 +209,52 @@ class FailureAnalysisModuleIT {
         then(engine).should().assessWorkOrder(workOrder, new PriorityFactors(5, 4, 4, 5, 3),
                 AssessmentCause.ASSESSMENT_CORRECTED);
         assertThat(events.stream(FailureReported.class)).hasSize(1);
+    }
+
+    long downtimeOf(UUID equipmentId) {
+        return jdbc.queryForObject("select count(*) from downtime_event where equipment_id = ?", Long.class,
+                equipmentId);
+    }
+
+    @Test
+    void aBreakdownThatStoppedTheEquipmentOpensDowntimeOnce(Scenario scenario, ApplicationEvents events) {
+        scenario.stimulate((tx, published) -> {
+                    return TenantContext.callAs(organization, () -> reports.report(breakdown(true)));
+                })
+                .andWaitForStateChange(() -> downtimeOf(press), count -> count > 0)
+                .andVerify(count -> assertThat(count).isOne());
+
+        then(maintenance).should().stop(press, "Breakdown FR-000001");
+        Map<String, Object> row = jdbc.queryForMap("""
+                select reason, production_impact, source, work_order_id, ended_at from downtime_event
+                where equipment_id = ?""", press);
+        assertThat(row).containsEntry("reason", "BREAKDOWN").containsEntry("production_impact", "STOPPED")
+                .containsEntry("source", "BREAKDOWN").containsEntry("work_order_id", workOrder)
+                .containsEntry("ended_at", null);
+
+        // Delivered again (after a failure or a restart): nothing new.
+        FailureReported reported = events.stream(FailureReported.class).findFirst().orElseThrow();
+        TenantContext.runAs(organization, () -> downtime.openForBreakdown(reported));
+        assertThat(downtimeOf(press)).isOne();
+    }
+
+    @Test
+    void completingTheWorkOrderEndsItsDowntime(Scenario scenario) {
+        Instant completedAt = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        jdbc.update("""
+                insert into downtime_event (id, created_at, updated_at, organization_id, equipment_id, started_at,
+                                            reason, production_impact, source, work_order_id)
+                values (?, now(), now(), ?, ?, ?, 'BREAKDOWN', 'STOPPED', 'MANUAL', ?)""",
+                UUID.randomUUID(), organization, press, Timestamp.from(completedAt.minusSeconds(3600)),
+                workOrder);
+
+        scenario.publish(new WorkOrderStatusChanged(UUID.randomUUID(), organization, workOrder,
+                        WorkOrderStatus.IN_PROGRESS, WorkOrderStatus.COMPLETED, supervisor, null, completedAt))
+                .andWaitForStateChange(() -> jdbc.queryForObject(
+                        "select ended_at from downtime_event where work_order_id = ?", Timestamp.class,
+                        workOrder), endedAt -> endedAt != null)
+                .andVerify(endedAt -> assertThat(endedAt.toInstant()).isEqualTo(completedAt));
+
+        then(maintenance).should().resume(press, "Repair completed");
     }
 }

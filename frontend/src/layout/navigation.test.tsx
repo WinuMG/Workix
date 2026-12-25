@@ -26,6 +26,18 @@ describe('visibleNavigation', () => {
     expect(paths(groups)).toEqual(['/', '/breakdowns/new', '/my-work-orders', '/work-orders'])
   })
 
+  it('gives production supervisors the breakdown form and the downtime list', () => {
+    const allowed = new Set<Permission>([
+      Permission.BREAKDOWN_REPORT,
+      Permission.DOWNTIME_READ,
+      Permission.DOWNTIME_MANAGE,
+    ])
+
+    const groups = visibleNavigation(NAVIGATION, (p) => allowed.has(p))
+
+    expect(paths(groups)).toEqual(['/', '/breakdowns/new', '/downtime'])
+  })
+
   it('removes groups that end up empty', () => {
     const groups = visibleNavigation(NAVIGATION, () => false)
 
@@ -45,6 +57,7 @@ describe('selectedNavKey', () => {
     expect(selectedNavKey(NAVIGATION, '/')).toBe('/')
     expect(selectedNavKey(NAVIGATION, '/equipment')).toBe('/equipment')
     expect(selectedNavKey(NAVIGATION, '/equipment/42')).toBe('/equipment')
+    expect(selectedNavKey(NAVIGATION, '/inventory/parts/7')).toBe('/inventory')
     expect(selectedNavKey(NAVIGATION, '/unknown')).toBeUndefined()
   })
 })

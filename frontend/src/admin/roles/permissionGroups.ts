@@ -34,7 +34,12 @@ export const PERMISSION_GROUPS: { label: string; permissions: Permission[] }[] =
   },
   {
     label: 'Failure analysis',
-    permissions: [Permission.FAILURE_READ, Permission.FAILURE_INVESTIGATE],
+    permissions: [
+      Permission.FAILURE_READ,
+      Permission.FAILURE_INVESTIGATE,
+      Permission.DOWNTIME_READ,
+      Permission.DOWNTIME_MANAGE,
+    ],
   },
   {
     label: 'Inventory and purchasing',

@@ -4,9 +4,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public interface FailureReportRepository extends JpaRepository<FailureReport, UUID> {
+
+    /** The report a corrective work order was created for. */
+    Optional<FailureReport> findByWorkOrderId(UUID workOrderId);
 
     /** The organization's highest failure report number, 0 when it has none. */
     @Query("select coalesce(max(f.number), 0) from FailureReport f")

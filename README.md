@@ -187,9 +187,10 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - "Technicians execute their **own** work orders" (access matrix) means the **lead** technician; helpers log hours and notes.
 - **Actual duration** (`execution.workedMinutes`) is the time spent IN_PROGRESS, holds excluded; rework after a rejection adds to it.
 - **Concurrency** (05.2.4): status and checklist changes carry the `version` and lock the order, so of two changes at the same moment exactly one succeeds and the other gets 409 `STALE_VERSION`. Labor and notes do not make other people's copies stale.
-- **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`. Until inventory exists none is registered.
+- **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`.
 - A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); a manager overrides it instead (US-07.2, below).
-- Not here yet: notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
+- Not here yet: notifications (US-11.1).
+- `WorkOrderStatusChanged` carries `changedAt`: completing an order ends the downtime linked to it at that moment (US-06.2), and cancelling it releases its reserved parts (US-09.2).
 
 ### Priority engine (US-07.1)
 
@@ -262,6 +263,55 @@ Under `/api/v1`; every endpoint needs `MAINTENANCE_PLAN_MANAGE`.
 - Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
 - `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
 - The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.
+
+### Downtime events (US-06.2)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /downtime`, `GET /downtime/{id}` | `DOWNTIME_READ` | Latest first; filters `equipmentId`, `open`, `reason` (repeatable), `from`/`to` (events overlapping the period), `failureReportId`, `workOrderId`. Open events show their duration so far. |
+| `POST /downtime` | `DOWNTIME_MANAGE` | Records downtime by hand. Without `endedAt` it is open and the equipment is set to Stopped. |
+| `PUT /downtime/{id}` | `DOWNTIME_MANAGE` | Corrects the period, reason, production impact, lost production, notes and links (`version` required). An open event stays open. |
+| `POST /downtime/{id}/close` | `DOWNTIME_MANAGE` | Ends an open event (`endedAt`, default now) and sets the equipment to Running. |
+| `POST /downtime/{id}/split` | `DOWNTIME_MANAGE` | Ends the event at `at` and starts a second one there with its own reason and impact: no gap, no overlap. |
+
+- **No overlaps, enforced by the database**: `ex_downtime_event_no_overlap` is a GiST exclusion constraint on `(organization_id, equipment_id, tstzrange(started_at, ended_at, '[)'))` (`btree_gist`, V1). Periods are half-open, so the two parts of a split touch; an open period runs to infinity, so a machine has at most one open event. The service checks first to name the clashing period (422 `DOWNTIME_OVERLAP`); the constraint catches two requests at the same moment. Start and end may not be in the future (5 minutes' clock tolerance).
+- **Automatic**: a `FailureReported` with `equipmentStopped` opens unplanned downtime (reason BREAKDOWN, impact from the I rating: 1 none, 2-3 reduced, 4-5 stopped) at the failure time, linked to the report and its work order, and stops the equipment. If the machine is already down, the open event goes on (and is linked if it had no link); if a recorded period reaches past the failure time, the new one starts where it ends. A redelivered event opens nothing (`source_event_id`). When the linked work order is completed (`WorkOrderStatusChanged` to COMPLETED) its open downtime ends at the completion time and the equipment runs again.
+- **Equipment status** follows through `EquipmentMaintenance.stop/resume` (equipment module; RUNNING to STOPPED and back, UNDER_MAINTENANCE to RUNNING), each publishing `EquipmentStatusChanged`.
+- Reasons (`DowntimeReason`) carry `planned()`: planned maintenance and changeovers are planned, the rest is unplanned and counts against reliability. Reason OTHER needs a note (422 `DOWNTIME_NOTE_REQUIRED`).
+- Links must be about the same equipment (422 `LINK_TO_OTHER_EQUIPMENT`). A breakdown report brings its work order along and the other way round.
+- Frontend: `/downtime` lists the events with close, split and correct dialogs.
+
+### Spare parts and stock (US-09.1)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /parts`, `GET /parts/{id}`, `GET /parts/summary` | `INVENTORY_READ` | Search (`q`, `category`, `active`, `lowStock=true`); the summary counts active, low and out-of-stock parts and values the stock. |
+| `GET /parts/{id}/movements` | `INVENTORY_READ` | Every stock movement, newest first, with the balance and average cost after it. |
+| `POST /parts`, `PUT /parts/{id}` | `INVENTORY_MANAGE` | Register (with an optional opening quantity, recorded as the first receipt) or edit a part. Part numbers are unique per organization, upper case (409 `PART_NUMBER_TAKEN`). |
+| `POST /parts/{id}/receipts` | `INVENTORY_MANAGE` | Stock received at a unit cost; the moving weighted average becomes `(onHand * average + quantity * unitCost) / (onHand + quantity)`. |
+| `POST /parts/{id}/adjustments` | `INVENTORY_MANAGE` | Signed change with a reason (count, damaged, expired, lost, found, other + note); valued at the average cost. Reserved stock cannot be adjusted away. |
+
+- **Stock never goes negative**: `ck_spare_part_on_hand` (`quantity_on_hand >= 0`) and `ck_spare_part_reserved` (`0 <= reserved <= on hand`) reject it in the database, whatever the application does. Available = on hand - reserved; a part is low on stock when it is active and available <= `minimumStock`.
+- Every write to a part locks its row (`SparePartRepository.findLockedById`, `SELECT ... FOR UPDATE`). The stock columns are `@OptimisticLock(excluded = true)`, so a receipt does not make someone's open edit form stale; edits still check `version`.
+- Unit costs have four decimals (`NUMERIC(14,4)`) so the moving average does not drift on cheap parts; amounts (stock value, an order's parts cost) are rounded to two.
+- Frontend: `/inventory` (tiles, search, low-stock filter) and `/inventory/parts/{id}` (stock, movement history, the work orders using the part) with register, edit, receive and adjust dialogs.
+
+### Parts on work orders (US-09.2)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /work-order-parts`, `GET /work-order-parts/{id}` | `INVENTORY_READ` | Lines by `workOrderId` or `partId`, each with the part's current stock (09.2.3). |
+| `POST /work-order-parts` | `WORK_ORDER_EXECUTE` | Adds a part the job needs to an unfinished order; reserves it at once unless `reserve` is false. |
+| `POST /work-order-parts/{id}/reserve` | `WORK_ORDER_EXECUTE` | Holds more for the order (unfinished orders); 422 `STOCK_INSUFFICIENT` when not enough is available. |
+| `POST /work-order-parts/{id}/issue` | `WORK_ORDER_EXECUTE` | Takes stock out (ASSIGNED, IN_PROGRESS or ON_HOLD): the order's reservation first, then free stock. Recorded as an ISSUE movement at the average cost. |
+| `POST /work-order-parts/{id}/return`, `/release` | `WORK_ORDER_EXECUTE` | Gives unused parts back at the cost they were issued at, or releases a reservation (until the order is closed or cancelled). |
+| `DELETE /work-order-parts/{id}` | `WORK_ORDER_EXECUTE` | Removes a line added by mistake and releases its reservation; not once parts were issued (422 `PART_ALREADY_ISSUED`). |
+
+- Only the lead technician or a manager (`WORK_ORDER_MANAGE`) changes an order's parts, like executing it.
+- **Two people cannot take the last item**: locks are always taken in the same order: a share lock on the work order (`WorkOrderDirectory.lockShared`, `FOR SHARE`, so it cannot be cancelled meanwhile), then the part's row lock, then the line is loaded. `WorkOrderPartsIT` fires simultaneous requests at the last units and checks that exactly as many succeed as were in stock.
+- Closing (`MaintenanceCompleted`) or cancelling (`WorkOrderStatusChanged` to CANCELLED) an order releases what is still reserved for it; idempotent. Completed orders keep their reservation until verified, in case of rework.
+- `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
+- Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
 
 ### Events between modules
 

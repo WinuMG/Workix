@@ -151,6 +151,33 @@ public class Equipment extends OrganizationOwnedEntity {
         status = target;
     }
 
+    /**
+     * Downtime began (US-06.2): running equipment is now stopped. Equipment already stopped or under maintenance
+     * stays as it is.
+     *
+     * @return {@code false} when the equipment was not running and nothing changed
+     */
+    public boolean stop() {
+        if (status != EquipmentStatus.RUNNING) {
+            return false;
+        }
+        status = EquipmentStatus.STOPPED;
+        return true;
+    }
+
+    /**
+     * Downtime ended (US-06.2): stopped equipment, or equipment under maintenance, runs again.
+     *
+     * @return {@code false} when the equipment was running or retired and nothing changed
+     */
+    public boolean resume() {
+        if (status != EquipmentStatus.STOPPED && status != EquipmentStatus.UNDER_MAINTENANCE) {
+            return false;
+        }
+        status = EquipmentStatus.RUNNING;
+        return true;
+    }
+
     public boolean isRetired() {
         return status == EquipmentStatus.RETIRED;
     }

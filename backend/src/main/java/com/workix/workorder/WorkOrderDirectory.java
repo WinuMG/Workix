@@ -18,10 +18,19 @@ public interface WorkOrderDirectory {
     Map<UUID, WorkOrderSummary> findAll(Collection<UUID> ids);
 
     /**
-     * @param numberLabel   for example {@code WO-000042}
-     * @param priorityScore empty until the priority engine scored the order
+     * Like {@link #find(UUID)}, and holds a share lock on the order until the caller's transaction ends
+     * ({@code SELECT ... FOR SHARE}): its status cannot change meanwhile, while other readers holding the same lock
+     * are not blocked. Inventory takes it before issuing parts, so an order cannot be cancelled at the same moment
+     * (cancelling checks the issued parts under the row lock). Needs a transaction.
+     */
+    Optional<WorkOrderSummary> lockShared(UUID id);
+
+    /**
+     * @param numberLabel      for example {@code WO-000042}
+     * @param priorityScore    empty until the priority engine scored the order
+     * @param leadTechnicianId empty until the order is assigned
      */
     record WorkOrderSummary(UUID id, long number, String numberLabel, WorkOrderStatus status,
-            WorkOrderPriority priority, BigDecimal priorityScore) {
+            WorkOrderPriority priority, BigDecimal priorityScore, UUID equipmentId, UUID leadTechnicianId) {
     }
 }

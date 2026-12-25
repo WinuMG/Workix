@@ -1,0 +1,120 @@
+package com.workix.inventory;
+
+import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.UserDirectory;
+import com.workix.shared.tenant.TenantContext;
+import com.workix.testsupport.WorkixModuleTest;
+import com.workix.workorder.IssuedParts;
+import com.workix.workorder.IssuedParts.OutstandingPart;
+import com.workix.workorder.MaintenanceCompleted;
+import com.workix.workorder.WorkOrderDirectory;
+import com.workix.workorder.WorkOrderSource;
+import com.workix.workorder.WorkOrderStatus;
+import com.workix.workorder.WorkOrderStatusChanged;
+import com.workix.workorder.WorkOrderType;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.modulith.test.Scenario;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Locale;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Module test of inventory (US-09.2): when a work order is closed or cancelled, what is still reserved for it becomes
+ * available again, and the work order module learns which issued parts are still out. The other modules are mocks of
+ * their public interfaces; the API rules are in {@code SparePartsIT} and {@code WorkOrderPartsIT}.
+ */
+@WorkixModuleTest
+class InventoryModuleIT {
+
+    @MockitoBean
+    CurrentUserProvider currentUser;
+
+    @MockitoBean
+    UserDirectory users;
+
+    @MockitoBean
+    WorkOrderDirectory workOrders;
+
+    @Autowired
+    IssuedParts issuedParts;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    UUID organization;
+    UUID workOrder;
+    UUID part;
+    UUID line;
+
+    /** A part with 5 on hand, 2 of them reserved for a work order that also has 1 issued. */
+    @BeforeEach
+    void setUp() {
+        organization = UUID.randomUUID();
+        UUID equipment = UUID.randomUUID();
+        jdbc.update("""
+                insert into equipment (id, created_at, updated_at, organization_id, asset_code, name, criticality)
+                values (?, now(), now(), ?, ?, 'Press', 'HIGH')""", equipment, organization,
+                "PRS-" + equipment.toString().substring(0, 8).toUpperCase(Locale.ROOT));
+        workOrder = UUID.randomUUID();
+        jdbc.update("""
+                insert into work_order (id, created_at, updated_at, organization_id, number, title, type, source,
+                                        equipment_id, priority)
+                values (?, now(), now(), ?, 1, 'Repair', 'CORRECTIVE', 'MANUAL', ?, 'HIGH')""",
+                workOrder, organization, equipment);
+        part = UUID.randomUUID();
+        jdbc.update("""
+                insert into spare_part (id, created_at, updated_at, organization_id, part_number, name, unit,
+                                        quantity_on_hand, quantity_reserved, average_unit_cost)
+                values (?, now(), now(), ?, 'BRG-6204', 'Ball bearing', 'EA', 5, 2, 10)""", part, organization);
+        line = UUID.randomUUID();
+        jdbc.update("""
+                insert into work_order_part (id, created_at, updated_at, organization_id, work_order_id, part_id,
+                                             quantity_required, quantity_reserved, quantity_issued, issued_cost)
+                values (?, now(), now(), ?, ?, ?, 3, 2, 1, 10)""", line, organization, workOrder, part);
+    }
+
+    BigDecimal reserved() {
+        return jdbc.queryForObject("""
+                select l.quantity_reserved + p.quantity_reserved from work_order_part l
+                join spare_part p on p.id = l.part_id where l.id = ?""", BigDecimal.class, line);
+    }
+
+    @Test
+    void closingAWorkOrderReleasesWhatIsStillReserved(Scenario scenario) {
+        Instant now = Instant.now();
+        scenario.publish(new MaintenanceCompleted(UUID.randomUUID(), organization, workOrder, 1,
+                        WorkOrderType.CORRECTIVE, WorkOrderSource.MANUAL, UUID.randomUUID(), null, null, now, now,
+                        UUID.randomUUID()))
+                .andWaitForStateChange(this::reserved, total -> total.signum() == 0)
+                .andVerify(total -> assertThat(total).isZero());
+    }
+
+    @Test
+    void cancellingAWorkOrderReleasesWhatIsStillReserved(Scenario scenario) {
+        scenario.publish(new WorkOrderStatusChanged(UUID.randomUUID(), organization, workOrder,
+                        WorkOrderStatus.ON_HOLD, WorkOrderStatus.CANCELLED, UUID.randomUUID(), "Not needed",
+                        Instant.now()))
+                .andWaitForStateChange(this::reserved, total -> total.signum() == 0)
+                .andVerify(total -> assertThat(total).isZero());
+        // Released once: a redelivered event finds nothing left to release.
+        assertThat(jdbc.queryForObject("select quantity_on_hand from spare_part where id = ?", BigDecimal.class,
+                part)).isEqualByComparingTo("5");
+    }
+
+    @Test
+    void issuedPartsThatAreStillOutAreReported() {
+        assertThat(TenantContext.callAs(organization, () -> issuedParts.outstanding(workOrder)))
+                .containsExactly(new OutstandingPart("BRG-6204", "Ball bearing", new BigDecimal("1.000"), "EA"));
+
+        jdbc.update("update work_order_part set quantity_returned = 1 where id = ?", line);
+        assertThat(TenantContext.callAs(organization, () -> issuedParts.outstanding(workOrder))).isEmpty();
+    }
+}

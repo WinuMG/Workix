@@ -57,6 +57,10 @@ public enum Permission {
     FAILURE_READ,
     /** Run failure investigations and CAPA. */
     FAILURE_INVESTIGATE,
+    /** View equipment downtime (US-06.2). */
+    DOWNTIME_READ,
+    /** Record, close, split and correct equipment downtime (US-06.2). */
+    DOWNTIME_MANAGE,
 
     /** View spare parts and stock. */
     INVENTORY_READ,
