@@ -330,6 +330,29 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
 - Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
 
+### Failure investigations and CAPA (US-10.1 to US-10.4)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /investigations`, `GET /investigations/{id}` | `FAILURE_READ` | Still to be done by default; filters `status`, `overdue`, `equipmentId`, `investigatorId`. Technicians see only those they investigate or own an action in. |
+| `GET /investigations/summary` | `FAILURE_READ` | Active, overdue and due-this-week counts (the manager dashboard's panel). |
+| `POST /investigations` | `FAILURE_INVESTIGATE` | Opens one by hand for a failure report, optionally assigned at once (409 `ALREADY_INVESTIGATED` when one covers it). |
+| `PUT /investigations/{id}/assignment` | `FAILURE_INVESTIGATE` | Investigator (active, with `FAILURE_READ`) and due date (not in the past). |
+| `POST /investigations/{id}/findings`, `PUT /investigations/{id}/whys`, `POST /investigations/{id}/complete` | `FAILURE_READ` | The investigator or a manager: findings, the 5 Whys chain (1 to 7 steps, at most one root cause, replaced as a whole), completing. |
+| `POST /investigations/{id}/reopen`, `/cancel` | `FAILURE_INVESTIGATE` | Reason required; only manual investigations can be cancelled (422 `INVESTIGATION_REQUIRED`). |
+| `POST /capa-actions`, `PUT /capa-actions/{id}` | `FAILURE_READ` | The investigator or a manager plans or changes an action: corrective or preventive, owner (default: the caller), due date. |
+| `GET /capa-actions` | `FAILURE_READ` | Filters `investigationId`, `mine`, `overdue`. |
+| `POST /capa-actions/{id}/start`, `/done` | `FAILURE_READ` | The owner or a manager. |
+| `POST /capa-actions/{id}/verify` | `FAILURE_INVESTIGATE` | `effective: true` → VERIFIED; `false` → the action is OPEN again and a completed investigation is reopened. |
+
+- **Opened automatically** inside the reporting transaction: a breakdown with severity or safety risk 4 or more (FR-05) opens a SEVERITY investigation due 14 days after the failure; correcting the ratings later opens one, or withdraws a severity investigation that covered only that report.
+- **Repeat failures (US-10.1)**: on every new report, the failures of the same equipment and category in the last `repeatFailureWindowDays` (organization settings, default 30) are counted, this one included. At `repeatFailureThreshold` (default 3) a `repeat_failure_alert` is saved, a REPEAT_FAILURE investigation covering every counted failure is opened and `RepeatFailureDetected` is published. **No second alert while an investigation of that kind is open**: the new failure joins it. Decided under an advisory lock per kind of failure, so two reports at once cannot both open one.
+- **Coverage**: an investigation covers one or more failure reports (`investigation_failure`, a report at most once). A covered report cannot close while its investigation is OPEN or IN_PROGRESS, whatever opened it; this replaces the `NoInvestigationsYet` placeholder of US-06.3 (`Investigations` in `failureanalysis.internal.service`). Completing, reopening or cancelling moves the reports at once (`FailureReportService.refreshStatus`).
+- **Completing** needs a marked root cause, its 6M category (machine, method, material, people, measurement, environment), at least one action and every action done or verified (422 `INVESTIGATION_INCOMPLETE`). The summary defaults to the root cause's answer.
+- Changes carry `version` and take a row lock with a new version (like work orders), so of two changes at once the second gets 409 `STALE_VERSION`; findings and new actions lock without a version.
+- Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
+- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
+
 ### Events between modules
 
 Specification 8.3. Modules publish application events and listen with `@ApplicationModuleListener` (asynchronous, after the publishing transaction commits). The event registry saves each event in the same transaction as the business change (`event_publication`), so an event is never lost, and none is left behind when the change rolls back.
