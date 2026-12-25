@@ -26,6 +26,8 @@ import { RegisterPage } from '../registration/RegisterPage'
 import { DowntimeListPage } from '../downtime/DowntimeListPage'
 import { FailureDetailPage } from '../failures/FailureDetailPage'
 import { FailureListPage } from '../failures/FailureListPage'
+import { InvestigationDetailPage } from '../investigations/InvestigationDetailPage'
+import { InvestigationListPage } from '../investigations/InvestigationListPage'
 import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
 import { PartDetailPage } from '../inventory/PartDetailPage'
 import { PartsListPage } from '../inventory/PartsListPage'
@@ -104,6 +106,8 @@ export const routes: RouteObject[] = [
           ),
           page('failures', Permission.FAILURE_READ, <FailureListPage />),
           page('failures/:id', Permission.FAILURE_READ, <FailureDetailPage />),
+          page('investigations', Permission.FAILURE_READ, <InvestigationListPage />),
+          page('investigations/:id', Permission.FAILURE_READ, <InvestigationDetailPage />),
           page('downtime', Permission.DOWNTIME_READ, <DowntimeListPage />),
           page('inventory', Permission.INVENTORY_READ, <PartsListPage />),
           page('inventory/parts/:id', Permission.INVENTORY_READ, <PartDetailPage />),

@@ -8,6 +8,7 @@ import {
   CarryOutOutlined,
   DashboardOutlined,
   FieldTimeOutlined,
+  FileSearchOutlined,
   EnvironmentOutlined,
   InboxOutlined,
   SafetyOutlined,
@@ -72,6 +73,12 @@ export const NAVIGATION: NavGroup[] = [
         path: '/failures',
         label: 'Failures',
         icon: <AlertOutlined />,
+        permission: Permission.FAILURE_READ,
+      },
+      {
+        path: '/investigations',
+        label: 'Investigations',
+        icon: <FileSearchOutlined />,
         permission: Permission.FAILURE_READ,
       },
       {
