@@ -2,6 +2,7 @@ package com.workix.workorder.internal.domain;
 
 import com.workix.workorder.WorkOrderStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -9,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -31,6 +33,13 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, Jpa
     @Lock(LockModeType.PESSIMISTIC_READ)
     @Query("select w from WorkOrder w where w.id = :id")
     Optional<WorkOrder> findSharedById(@Param("id") UUID id);
+
+    long countByEquipmentId(UUID equipmentId);
+
+    /** The equipment's latest orders by when work started, or by creation while it has not (US-04.2). */
+    @Query("select w from WorkOrder w where w.equipmentId = :equipmentId "
+            + "order by coalesce(w.startedAt, w.createdAt) desc, w.id desc")
+    List<WorkOrder> findNewestOfEquipment(@Param("equipmentId") UUID equipmentId, Limit limit);
 
     Optional<WorkOrder> findFirstByScheduleIdAndStatusIn(UUID scheduleId, Collection<WorkOrderStatus> statuses);
 

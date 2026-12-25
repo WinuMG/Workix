@@ -105,6 +105,24 @@ export interface EquipmentCategory {
   version: number
 }
 
+export type HistoryKind = 'WORK_ORDER' | 'BREAKDOWN' | 'DOWNTIME' | 'INVESTIGATION'
+
+/** One record in a machine's history (US-04.2). */
+export interface HistoryEntry {
+  kind: HistoryKind
+  /** The work order, breakdown report or downtime event. */
+  id: string
+  /** For example `WO-000042`; downtime has none. */
+  reference: string | null
+  title: string | null
+  /** Work order type, failure category or downtime reason. */
+  category: string
+  /** Work order status, failure report status, or OPEN or CLOSED for downtime. */
+  status: string
+  at: string
+  until: string | null
+}
+
 /** Repeated parameters as `status=A&status=B`, the way the API reads lists. */
 const repeatLists = { indexes: null }
 
@@ -124,6 +142,19 @@ export const equipmentApi = {
 
   async get(id: string): Promise<Equipment> {
     return (await apiClient.get<Equipment>(`/equipment/${id}`)).data
+  },
+
+  /** Newest first. */
+  async history(
+    id: string,
+    filter: PageParams & { kind?: HistoryKind[] },
+  ): Promise<PageResponse<HistoryEntry>> {
+    return (
+      await apiClient.get<PageResponse<HistoryEntry>>(`/equipment/${id}/history`, {
+        params: filter,
+        paramsSerializer: repeatLists,
+      })
+    ).data
   },
 
   async create(

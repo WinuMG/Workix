@@ -24,6 +24,7 @@ import {
   Result,
   Row,
   Skeleton,
+  Tabs,
   Typography,
   theme,
 } from 'antd'
@@ -40,6 +41,7 @@ import { TONES } from '../admin/ui/tones'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
+import { EquipmentHistoryTab } from './EquipmentHistoryTab'
 import { COST_SOURCE, equipmentApi, type DowntimeCostSource, type Equipment } from './equipmentApi'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -79,7 +81,10 @@ function warranty(expiry?: string): {
   }
 }
 
-/** One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies. */
+/**
+ * One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies; its
+ * history (US-04.2).
+ */
 export function EquipmentDetailPage() {
   const { id } = useParams()
   const equipment = useQuery({
@@ -230,82 +235,104 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         />
       </StatRow>
 
-      <Row gutter={[16, 16]}>
-        <Col xs={24} lg={14}>
-          <Flex vertical gap={16}>
-            <DetailCard icon={<IdcardOutlined />} title="Identification">
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-                <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
-                <Descriptions.Item label="Category">{item.category?.name ?? '–'}</Descriptions.Item>
-                <Descriptions.Item label="Manufacturer">
-                  {item.manufacturer ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Model number">
-                  {item.modelNumber ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Serial number">
-                  {item.serialNumber ?? '–'}
-                </Descriptions.Item>
-                <Descriptions.Item label="Criticality">
-                  <CriticalityBadge criticality={item.criticality} />
-                </Descriptions.Item>
-                {item.description && (
-                  <Descriptions.Item label="Description" span="filled">
-                    {item.description}
-                  </Descriptions.Item>
-                )}
-              </Descriptions>
-            </DetailCard>
+      <Tabs
+        defaultActiveKey="overview"
+        items={[
+          {
+            key: 'overview',
+            label: 'Overview',
+            children: (
+              <Row gutter={[16, 16]}>
+                <Col xs={24} lg={14}>
+                  <Flex vertical gap={16}>
+                    <DetailCard icon={<IdcardOutlined />} title="Identification">
+                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                        <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
+                        <Descriptions.Item label="Category">
+                          {item.category?.name ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Manufacturer">
+                          {item.manufacturer ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Model number">
+                          {item.modelNumber ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Serial number">
+                          {item.serialNumber ?? '–'}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Criticality">
+                          <CriticalityBadge criticality={item.criticality} />
+                        </Descriptions.Item>
+                        {item.description && (
+                          <Descriptions.Item label="Description" span="filled">
+                            {item.description}
+                          </Descriptions.Item>
+                        )}
+                      </Descriptions>
+                    </DetailCard>
 
-            <DetailCard icon={<EnvironmentOutlined />} title="Placement">
-              <Descriptions column={1} size="small">
-                <Descriptions.Item label="Department">
-                  {item.department ? (
-                    <>
-                      {item.department.name}
-                      {!item.department.active && (
-                        <Typography.Text type="secondary"> (deactivated)</Typography.Text>
-                      )}
-                    </>
-                  ) : (
-                    '–'
-                  )}
-                </Descriptions.Item>
-                <Descriptions.Item label="Location">
-                  {item.location ? <LocationPath path={item.location.path} /> : 'Not placed'}
-                </Descriptions.Item>
-              </Descriptions>
-            </DetailCard>
+                    <DetailCard icon={<EnvironmentOutlined />} title="Placement">
+                      <Descriptions column={1} size="small">
+                        <Descriptions.Item label="Department">
+                          {item.department ? (
+                            <>
+                              {item.department.name}
+                              {!item.department.active && (
+                                <Typography.Text type="secondary"> (deactivated)</Typography.Text>
+                              )}
+                            </>
+                          ) : (
+                            '–'
+                          )}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Location">
+                          {item.location ? (
+                            <LocationPath path={item.location.path} />
+                          ) : (
+                            'Not placed'
+                          )}
+                        </Descriptions.Item>
+                      </Descriptions>
+                    </DetailCard>
 
-            <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
-              <Descriptions column={{ xs: 1, sm: 2 }} size="small">
-                <Descriptions.Item label="Purchased">
-                  {formatDate(item.purchaseDate)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Installed">
-                  {formatDate(item.installationDate)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Warranty until">
-                  {formatDate(item.warrantyExpiry)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Registered">
-                  {formatDateTime(item.createdAt)}
-                </Descriptions.Item>
-                <Descriptions.Item label="Last changed">
-                  {formatDateTime(item.updatedAt)}
-                </Descriptions.Item>
-              </Descriptions>
-            </DetailCard>
-          </Flex>
-        </Col>
-        <Col xs={24} lg={10}>
-          <DowntimeCostCard
-            item={item}
-            currency={currency}
-            defaultRate={settings.data?.settings.defaultDowntimeCostPerHour}
-          />
-        </Col>
-      </Row>
+                    <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
+                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                        <Descriptions.Item label="Purchased">
+                          {formatDate(item.purchaseDate)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Installed">
+                          {formatDate(item.installationDate)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Warranty until">
+                          {formatDate(item.warrantyExpiry)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Registered">
+                          {formatDateTime(item.createdAt)}
+                        </Descriptions.Item>
+                        <Descriptions.Item label="Last changed">
+                          {formatDateTime(item.updatedAt)}
+                        </Descriptions.Item>
+                      </Descriptions>
+                    </DetailCard>
+                  </Flex>
+                </Col>
+                <Col xs={24} lg={10}>
+                  <DowntimeCostCard
+                    item={item}
+                    currency={currency}
+                    defaultRate={settings.data?.settings.defaultDowntimeCostPerHour}
+                  />
+                </Col>
+              </Row>
+            ),
+          },
+          {
+            key: 'history',
+            label: 'History',
+            children: <EquipmentHistoryTab equipmentId={item.id} />,
+          },
+        ]}
+      />
 
       <RetireModal item={item} open={retiring} onClose={() => setRetiring(false)} />
     </Flex>
