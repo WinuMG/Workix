@@ -2,6 +2,7 @@ import { CheckOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Descriptions, Flex, Form, Modal, Select, Skeleton, Typography } from 'antd'
 import { useState } from 'react'
+import { Link } from 'react-router'
 import { toApiError } from '../api/errors'
 import { formatDateTime } from '../admin/format'
 import { Permission } from '../auth/permissions'
@@ -30,8 +31,16 @@ function rating(key: keyof Ratings, value: Rating) {
 /**
  * The breakdown report behind a corrective work order (US-06.1). The maintenance manager confirms the reported
  * ratings or corrects them (06.1.5); a correction recalculates the work order's priority.
+ *
+ * @param linked whether the report's number opens its page; off on that page itself
  */
-export function BreakdownReportPanel({ reportId }: { reportId: string }) {
+export function BreakdownReportPanel({
+  reportId,
+  linked = true,
+}: {
+  reportId: string
+  linked?: boolean
+}) {
   const report = useQuery({
     queryKey: ['failures', reportId],
     queryFn: () => failuresApi.get(reportId),
@@ -52,7 +61,9 @@ export function BreakdownReportPanel({ reportId }: { reportId: string }) {
   return (
     <Flex vertical gap={12}>
       <Descriptions column={1} size="small">
-        <Descriptions.Item label="Report">{item.numberLabel}</Descriptions.Item>
+        <Descriptions.Item label="Report">
+          {linked ? <Link to={`/failures/${item.id}`}>{item.numberLabel}</Link> : item.numberLabel}
+        </Descriptions.Item>
         <Descriptions.Item label="Failed at">{formatDateTime(item.failedAt)}</Descriptions.Item>
         <Descriptions.Item label="Equipment stopped">
           {item.equipmentStopped ? 'Yes' : 'No'}
@@ -114,7 +125,13 @@ function AssessmentModal({
     meta: { silent: true },
     onSuccess: async (saved) => {
       queryClient.setQueryData(['failures', report.id], saved)
-      await queryClient.invalidateQueries({ queryKey: ['work-orders'] })
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['work-orders'] }),
+        queryClient.invalidateQueries({
+          queryKey: ['failures'],
+          predicate: (query) => query.queryKey[1] !== report.id,
+        }),
+      ])
       void message.success(
         saved.workOrder
           ? `Ratings saved. ${saved.workOrder.numberLabel} is now ${saved.workOrder.priority.toLowerCase()} priority.`

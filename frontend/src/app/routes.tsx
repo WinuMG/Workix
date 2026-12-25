@@ -24,6 +24,8 @@ import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
 import { RegisterPage } from '../registration/RegisterPage'
 import { DowntimeListPage } from '../downtime/DowntimeListPage'
+import { FailureDetailPage } from '../failures/FailureDetailPage'
+import { FailureListPage } from '../failures/FailureListPage'
 import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
 import { PartDetailPage } from '../inventory/PartDetailPage'
 import { PartsListPage } from '../inventory/PartsListPage'
@@ -100,7 +102,8 @@ export const routes: RouteObject[] = [
             Permission.MAINTENANCE_PLAN_MANAGE,
             <MaintenanceScheduleFormPage />,
           ),
-          placeholder('failures', 'Failures', Permission.FAILURE_READ),
+          page('failures', Permission.FAILURE_READ, <FailureListPage />),
+          page('failures/:id', Permission.FAILURE_READ, <FailureDetailPage />),
           page('downtime', Permission.DOWNTIME_READ, <DowntimeListPage />),
           page('inventory', Permission.INVENTORY_READ, <PartsListPage />),
           page('inventory/parts/:id', Permission.INVENTORY_READ, <PartDetailPage />),

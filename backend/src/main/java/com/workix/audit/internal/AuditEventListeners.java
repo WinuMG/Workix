@@ -1,6 +1,7 @@
 package com.workix.audit.internal;
 
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.identity.LoginFailed;
 import com.workix.identity.PermissionDenied;
@@ -239,6 +240,17 @@ class AuditEventListeners {
                 .detail("productionImpact", event.productionImpact())
                 .detail("safetyRisk", event.safetyRisk())
                 .detail("equipmentStopped", event.equipmentStopped())
+                .detail("workOrderId", event.workOrderId())
+                .build());
+    }
+
+    @EventListener
+    void on(FailureReportStatusChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), FAILURE_REPORT, event.failureReportId(),
+                        "STATUS_CHANGED")
+                .actor(event.changedBy())
+                .change("status", event.previousStatus(), event.newStatus())
+                .detail("number", event.number())
                 .detail("workOrderId", event.workOrderId())
                 .build());
     }

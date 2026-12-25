@@ -5,10 +5,13 @@ import com.workix.equipment.EquipmentCatalog.ComponentSummary;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.failureanalysis.FailureAnalysisErrorCode;
 import com.workix.failureanalysis.FailureCategory;
+import com.workix.failureanalysis.FailureReportStatus;
+import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.failureanalysis.internal.domain.FailureReport;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
 import com.workix.failureanalysis.internal.domain.FailureReportRepository;
+import com.workix.failureanalysis.internal.domain.InvestigationState;
 import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.UserDirectory;
@@ -30,6 +33,7 @@ import com.workix.workorder.WorkOrderType;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -47,7 +51,7 @@ import java.util.UUID;
 /**
  * Breakdown reports (US-06.1, FR-05). Reporting one creates its corrective work order with the priority calculated
  * (FR-07), all in one transaction; the maintenance manager then confirms or corrects the ratings, which recalculates
- * the priority when they change.
+ * the priority when they change. From then on the report's status follows the work order (US-06.3).
  */
 @Service
 public class FailureReportService {
@@ -59,6 +63,7 @@ public class FailureReportService {
     private final EquipmentCatalog equipment;
     private final WorkOrderIntake intake;
     private final WorkOrderDirectory workOrders;
+    private final Investigations investigations;
     private final PriorityEngine priorityEngine;
     private final OrganizationSettingsLookup settings;
     private final UserDirectory users;
@@ -67,12 +72,13 @@ public class FailureReportService {
     private final Clock clock;
 
     FailureReportService(FailureReportRepository reports, EquipmentCatalog equipment, WorkOrderIntake intake,
-            WorkOrderDirectory workOrders, PriorityEngine priorityEngine, OrganizationSettingsLookup settings,
-            UserDirectory users, CurrentUserProvider currentUser, ApplicationEventPublisher events, Clock clock) {
+            WorkOrderDirectory workOrders, Investigations investigations, PriorityEngine priorityEngine,
+            OrganizationSettingsLookup settings, UserDirectory users, CurrentUserProvider currentUser, ApplicationEventPublisher events, Clock clock) {
         this.reports = reports;
         this.equipment = equipment;
         this.intake = intake;
         this.workOrders = workOrders;
+        this.investigations = investigations;
         this.priorityEngine = priorityEngine;
         this.settings = settings;
         this.users = users;
@@ -86,19 +92,25 @@ public class FailureReportService {
             boolean equipmentStopped, FailureCategory category, Ratings ratings) {
     }
 
+    /** Filters for the list; empty or {@code null} means "any". */
+    public record ReportFilter(Set<FailureReportStatus> statuses, Set<FailureCategory> categories,
+            UUID equipmentId) {
+    }
+
     /**
      * A report with what it refers to.
      *
-     * @param equipment {@code null} only if the equipment can no longer be found
-     * @param workOrder its corrective work order
+     * @param equipment     {@code null} only if the equipment can no longer be found
+     * @param workOrder     its corrective work order
+     * @param investigation whether an investigation still keeps the report from closing
      */
     public record ReportView(FailureReport report, EquipmentSummary equipment, ComponentSummary component,
-            WorkOrderSummary workOrder, Map<UUID, UserSummary> people) {
+            WorkOrderSummary workOrder, InvestigationState investigation, Map<UUID, UserSummary> people) {
     }
 
     @Transactional(readOnly = true)
-    public Page<ReportView> list(Pageable pageable) {
-        Page<FailureReport> page = reports.findAll(pageable);
+    public Page<ReportView> list(ReportFilter filter, Pageable pageable) {
+        Page<FailureReport> page = reports.findAll(matching(filter), pageable);
         List<FailureReport> content = page.getContent();
         Map<UUID, EquipmentSummary> equipmentById =
                 equipment.findAll(content.stream().map(FailureReport::getEquipmentId).toList());
@@ -106,8 +118,9 @@ public class FailureReportService {
                 content.stream().map(FailureReport::getWorkOrderId).filter(Objects::nonNull).toList());
         Map<UUID, UserSummary> reporters =
                 users.findUsers(content.stream().map(FailureReport::getReportedBy).toList());
+        Set<UUID> investigated = investigations.completed(content.stream().map(FailureReport::getId).toList());
         return page.map(report -> new ReportView(report, equipmentById.get(report.getEquipmentId()), null,
-                ordersById.get(report.getWorkOrderId()), reporters));
+                ordersById.get(report.getWorkOrderId()), investigation(report, investigated), reporters));
     }
 
     @Transactional(readOnly = true)
@@ -157,7 +170,7 @@ public class FailureReportService {
     /**
      * The maintenance manager confirms or corrects severity, production impact and safety risk (US-06.1, 06.1.5).
      * A change recalculates the work order's priority; a finished order keeps its priority, but the calculation is
-     * stored.
+     * stored. Ratings also decide whether an investigation is required, so the report's status is checked again.
      *
      * @throws com.workix.shared.error.StaleVersionException when {@code version} is not the current one
      */
@@ -173,8 +186,59 @@ public class FailureReportService {
                     () -> NotFoundException.of("Equipment", report.getEquipmentId()));
             priorityEngine.assessWorkOrder(report.getWorkOrderId(), factors(machine, report),
                     AssessmentCause.ASSESSMENT_CORRECTED);
+            updateStatus(report, user.userId());
         }
         return view(report);
+    }
+
+    /**
+     * The corrective work order moved on: its report follows (US-06.3). Reads the order's current status instead of
+     * the one in the event, under a lock on the report, so events that arrive twice or in another order still end in
+     * the right status. Work orders without a failure report change nothing.
+     *
+     * @param changedBy who changed the work order; {@code null} for the system
+     */
+    @Transactional
+    public void followWorkOrder(UUID workOrderId, UUID changedBy) {
+        reports.findLockedByWorkOrderId(workOrderId).ifPresent(report -> updateStatus(report, changedBy));
+    }
+
+    private void updateStatus(FailureReport report, UUID changedBy) {
+        WorkOrderSummary order = workOrders.find(report.getWorkOrderId()).orElse(null);
+        if (order == null) {
+            return;
+        }
+        FailureReportStatus previous = report.getStatus();
+        if (report.follow(order.status(), investigation(report))) {
+            reports.flush();
+            events.publishEvent(new FailureReportStatusChanged(UUID.randomUUID(), report.getOrganizationId(),
+                    report.getId(), report.getNumber(), previous, report.getStatus(), order.id(), changedBy));
+        }
+    }
+
+    private InvestigationState investigation(FailureReport report) {
+        return investigation(report, investigations.completed(List.of(report.getId())));
+    }
+
+    private static InvestigationState investigation(FailureReport report, Set<UUID> investigated) {
+        if (investigated.contains(report.getId())) {
+            return InvestigationState.COMPLETE;
+        }
+        return report.requiresInvestigation() ? InvestigationState.OPEN : InvestigationState.NOT_REQUIRED;
+    }
+
+    private static Specification<FailureReport> matching(ReportFilter filter) {
+        Specification<FailureReport> spec = Specification.unrestricted();
+        if (filter.statuses() != null && !filter.statuses().isEmpty()) {
+            spec = spec.and((root, query, cb) -> root.get("status").in(filter.statuses()));
+        }
+        if (filter.categories() != null && !filter.categories().isEmpty()) {
+            spec = spec.and((root, query, cb) -> root.get("category").in(filter.categories()));
+        }
+        if (filter.equipmentId() != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("equipmentId"), filter.equipmentId()));
+        }
+        return spec;
     }
 
     private FailureReport load(UUID id) {
@@ -235,6 +299,6 @@ public class FailureReportService {
         people.remove(null);
         return new ReportView(report, equipment.find(report.getEquipmentId()).orElse(null),
                 equipment.findComponent(report.getComponentId()).orElse(null),
-                workOrders.find(report.getWorkOrderId()).orElse(null), users.findUsers(people));
+                workOrders.find(report.getWorkOrderId()).orElse(null), investigation(report), users.findUsers(people));
     }
 }

@@ -1,4 +1,6 @@
+import type { Tone } from '../admin/ui/tones'
 import { apiClient } from '../api/client'
+import type { PageParams, PageResponse } from '../api/types'
 import type { EquipmentStatus } from '../equipment/equipmentApi'
 import type {
   PersonReference,
@@ -65,6 +67,32 @@ export interface Ratings {
   safetyRisk: Rating
 }
 
+export type FailureReportStatus = 'REPORTED' | 'IN_REPAIR' | 'RESOLVED' | 'CLOSED'
+
+/** In lifecycle order (US-06.3). */
+export const REPORT_STATUSES: FailureReportStatus[] = [
+  'REPORTED',
+  'IN_REPAIR',
+  'RESOLVED',
+  'CLOSED',
+]
+
+export const REPORT_STATUS: Record<
+  FailureReportStatus,
+  { label: string; tone: Tone; hint: string }
+> = {
+  REPORTED: { label: 'Reported', tone: 'critical', hint: 'Waiting for repair' },
+  IN_REPAIR: { label: 'In repair', tone: 'warning', hint: 'Being worked on' },
+  RESOLVED: { label: 'Resolved', tone: 'good', hint: 'Repaired, not closed yet' },
+  CLOSED: { label: 'Closed', tone: 'neutral', hint: 'Verified and finished' },
+}
+
+export interface FailureFilter extends PageParams {
+  status?: FailureReportStatus[]
+  category?: FailureCategory[]
+  equipmentId?: string
+}
+
 export interface FailureReport {
   id: string
   number: number
@@ -76,7 +104,10 @@ export interface FailureReport {
   symptoms: string
   equipmentStopped: boolean
   category: FailureCategory
-  status: 'REPORTED' | 'IN_REPAIR' | 'RESOLVED' | 'CLOSED'
+  /** Follows the work order. */
+  status: FailureReportStatus
+  /** `OPEN`: a required investigation still keeps the report from closing. */
+  investigation: 'NOT_REQUIRED' | 'OPEN' | 'COMPLETE'
   /** As the reporter entered them. */
   reported: Ratings
   /** As they apply: reported, or corrected by the maintenance manager. */
@@ -105,9 +136,21 @@ export interface ReportBreakdownRequest extends Ratings {
   category: FailureCategory
 }
 
+/** `status=REPORTED&status=IN_REPAIR`, the way the API reads lists. */
+const repeatLists = { indexes: null }
+
 export const failuresApi = {
   async report(request: ReportBreakdownRequest): Promise<FailureReport> {
     return (await apiClient.post<FailureReport>('/failures', request)).data
+  },
+
+  async list(filter: FailureFilter = {}): Promise<PageResponse<FailureReport>> {
+    return (
+      await apiClient.get<PageResponse<FailureReport>>('/failures', {
+        params: filter,
+        paramsSerializer: repeatLists,
+      })
+    ).data
   },
 
   async get(id: string): Promise<FailureReport> {

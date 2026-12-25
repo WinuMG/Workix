@@ -22,6 +22,7 @@ import com.workix.priority.PriorityFactors;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
 import com.workix.workorder.WorkOrderDirectory;
+import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
 import com.workix.workorder.WorkOrderIntake;
 import com.workix.workorder.WorkOrderIntake.BreakdownOrder;
 import com.workix.workorder.WorkOrderPriority;
@@ -56,11 +57,11 @@ import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.never;
 
 /**
- * Module test of failure analysis (US-06.1, US-06.2): reporting a breakdown creates its corrective work order with the
- * priority the engine calculated and publishes {@link FailureReported}; correcting the ratings recalculates the
- * priority. A breakdown that stopped the equipment opens downtime, and completing the work order behind it ends it.
- * The other modules are mocks of their public interfaces. The API rules are in {@code BreakdownReportIT} and
- * {@code DowntimeIT}.
+ * Module test of failure analysis (US-06.1, US-06.2, US-06.3): reporting a breakdown creates its corrective work order
+ * with the priority the engine calculated and publishes {@link FailureReported}; correcting the ratings recalculates the
+ * priority, and the report follows its work order. A breakdown that stopped the equipment opens downtime, and
+ * completing the work order behind it ends it. The other modules are mocks of their public interfaces. The API rules
+ * are in {@code BreakdownReportIT}, {@code FailureReportLifecycleIT} and {@code DowntimeIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -174,6 +175,58 @@ class FailureAnalysisModuleIT {
                     assertThat(event.workOrderId()).isEqualTo(workOrder);
                     assertThat(event.reportedBy()).isEqualTo(supervisor);
                 });
+    }
+
+    /** The corrective work order is now in this status, as its directory would answer. */
+    void workOrderIs(WorkOrderStatus status) {
+        given(workOrders.find(workOrder)).willReturn(Optional.of(
+                new WorkOrderSummary(workOrder, 1, "WO-000001", status, WorkOrderPriority.HIGH, null, press,
+                        null)));
+    }
+
+    WorkOrderStatusChanged moved(WorkOrderStatus from, WorkOrderStatus to) {
+        return new WorkOrderStatusChanged(UUID.randomUUID(), organization, workOrder, from, to, supervisor, null,
+                Instant.now());
+    }
+
+    @Test
+    void theReportFollowsItsWorkOrderAndAnnouncesIt(Scenario scenario) {
+        UUID report = TenantContext.callAs(organization, () -> reports.report(breakdown(true))).report().getId();
+        workOrderIs(WorkOrderStatus.IN_PROGRESS);
+
+        scenario.publish(moved(WorkOrderStatus.ASSIGNED, WorkOrderStatus.IN_PROGRESS))
+                .andWaitForEventOfType(FailureReportStatusChanged.class)
+                .matching(event -> event.failureReportId().equals(report))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.number()).isEqualTo(1);
+                    assertThat(event.previousStatus()).isEqualTo(FailureReportStatus.REPORTED);
+                    assertThat(event.newStatus()).isEqualTo(FailureReportStatus.IN_REPAIR);
+                    assertThat(event.workOrderId()).isEqualTo(workOrder);
+                    assertThat(event.changedBy()).isEqualTo(supervisor);
+                });
+    }
+
+    @Test
+    void eventsThatArriveTwiceOrLateDoNotMoveTheReportBack(ApplicationEvents events) {
+        UUID report = TenantContext.callAs(organization, () -> reports.report(breakdown(true))).report().getId();
+        workOrderIs(WorkOrderStatus.COMPLETED);
+
+        // Completed, delivered twice; then "started", which happened before it.
+        for (int delivery = 0; delivery < 3; delivery++) {
+            TenantContext.runAs(organization, () -> reports.followWorkOrder(workOrder, supervisor));
+        }
+
+        assertThat(TenantContext.callAs(organization, () -> reports.get(report)).report().getStatus())
+                .isEqualTo(FailureReportStatus.RESOLVED);
+        assertThat(events.stream(FailureReportStatusChanged.class)).hasSize(1);
+    }
+
+    @Test
+    void workOrdersWithoutAFailureReportAreIgnored(ApplicationEvents events) {
+        TenantContext.runAs(organization, () -> reports.followWorkOrder(UUID.randomUUID(), supervisor));
+
+        assertThat(events.stream(FailureReportStatusChanged.class)).isEmpty();
     }
 
     @Test
