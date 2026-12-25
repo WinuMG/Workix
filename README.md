@@ -247,18 +247,35 @@ Under `/api/v1`; every endpoint needs `MAINTENANCE_PLAN_MANAGE`.
 | Endpoint | Permission | What it does |
 | --- | --- | --- |
 | `POST /failures` | `BREAKDOWN_REPORT` | Reports a breakdown: equipment (not retired), optional component of that equipment, failure time (not in the future), symptoms, stopped or not, category (FR-05) and severity, production impact and safety risk (1–5). |
-| `GET /failures`, `GET /failures/{id}` | `FAILURE_READ` | Breakdown reports with their work order. List and detail pages come with US-06.3. |
+| `GET /failures`, `GET /failures/{id}` | `FAILURE_READ` | Breakdown reports with their work order, newest first; filters `status`, `category` (both repeatable) and `equipmentId`. |
 | `PUT /failures/{id}/assessment` | `FAILURE_INVESTIGATE` | The maintenance manager confirms or corrects the three ratings (`version` required); a change recalculates the priority. |
 
 - Reporting is one transaction: the report (`FR-000001`, …), its corrective work order (`source` BREAKDOWN, created by the system) with the priority calculated (C from the equipment's criticality, S/I/R from the report, U = 5 if stopped else 3), the stored calculation, and `FailureReported` (downtime, US-06.2, opens on it).
 - The reported ratings are kept as entered; the ones that apply are shown next to them.
+
+#### Failure report lifecycle (US-06.3)
+
+Nobody sets a report's status. It follows the corrective work order, so there is no endpoint for it:
+
+| Work order | Failure report |
+| --- | --- |
+| Open, Assigned, Cancelled | `REPORTED` |
+| In progress, On hold | `IN_REPAIR` (also after a rejected verification) |
+| Completed | `RESOLVED` |
+| Closed | `CLOSED`, or still `RESOLVED` while a required investigation is open |
+
+- `FailureReportListener` reacts to `WorkOrderStatusChanged`. It reads the order's current status under a lock on the report instead of trusting the event, so an event that arrives twice or late cannot move the report back.
+- An investigation is required when the severity or safety risk that applies is 4 or more (FR-05). `investigation` in the response is `NOT_REQUIRED`, `OPEN` or `COMPLETE`. Correcting the ratings checks the status again: lowering them can close a waiting report, raising them on a closed report takes it back to `RESOLVED`.
+- **Until US-10.2 records investigations, none can be complete, so a report that requires one stays `RESOLVED`.** US-10.2 implements `Investigations` (replacing `NoInvestigationsYet`) and updates the report when an investigation completes. Repeat failures (US-10.1) also require an investigation and belong in `FailureReport.requiresInvestigation`.
+- Every change publishes `FailureReportStatusChanged`, which the audit trail records. `V26` gives reports made before this story the status their work order had reached.
+- Frontend: **Failures** (`/failures`) lists the reports with a tile per status; `/failures/:id` shows the progress, what still blocks closing, the ratings and the work order.
 
 ### Audit trail (US-14.1)
 
 - `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
 - Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
 - Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
-- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
+- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports with their status changes, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
 - Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
 - `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
 - The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.

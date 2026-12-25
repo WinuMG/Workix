@@ -7,6 +7,7 @@ import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.FailureReportStatus;
 import com.workix.failureanalysis.internal.domain.FailureReport;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
+import com.workix.failureanalysis.internal.domain.InvestigationState;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportInput;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportView;
 import com.workix.identity.UserDirectory.UserSummary;
@@ -119,6 +120,8 @@ final class FailureReportDtos {
      * One breakdown report.
      *
      * @param numberLabel  for example {@code FR-000042}
+     * @param status       follows the work order (US-06.3)
+     * @param investigation OPEN when a required investigation still keeps the report from closing (FR-05)
      * @param reported     the ratings as the reporter entered them
      * @param ratings      the ratings that apply: as reported, or as the maintenance manager corrected them
      * @param confirmedBy  the maintenance manager who last confirmed or corrected the ratings; empty until then
@@ -126,7 +129,8 @@ final class FailureReportDtos {
      */
     record FailureReportResponse(UUID id, long number, String numberLabel, EquipmentReference equipment,
             ComponentReference component, Instant failedAt, String symptoms, boolean equipmentStopped,
-            FailureCategory category, FailureReportStatus status, RatingsResponse reported, RatingsResponse ratings,
+            FailureCategory category, FailureReportStatus status, InvestigationState investigation,
+            RatingsResponse reported, RatingsResponse ratings,
             PersonReference reportedBy, PersonReference confirmedBy, Instant confirmedAt,
             WorkOrderReference workOrder, Instant createdAt, Instant updatedAt, long version) {
 
@@ -135,7 +139,7 @@ final class FailureReportDtos {
             return new FailureReportResponse(report.getId(), report.getNumber(),
                     FailureReport.formatNumber(report.getNumber()), EquipmentReference.of(view.equipment()),
                     ComponentReference.of(view.component()), report.getFailedAt(), report.getSymptoms(),
-                    report.isEquipmentStopped(), report.getCategory(), report.getStatus(),
+                    report.isEquipmentStopped(), report.getCategory(), report.getStatus(), view.investigation(),
                     RatingsResponse.of(report.reportedRatings()), RatingsResponse.of(report.ratings()),
                     PersonReference.of(report.getReportedBy(), view.people()),
                     PersonReference.of(report.getAssessmentConfirmedBy(), view.people()),

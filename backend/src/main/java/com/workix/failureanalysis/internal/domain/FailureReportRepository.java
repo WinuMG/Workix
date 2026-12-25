@@ -1,12 +1,25 @@
 package com.workix.failureanalysis.internal.domain;
 
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Optional;
 import java.util.UUID;
 
-public interface FailureReportRepository extends JpaRepository<FailureReport, UUID> {
+public interface FailureReportRepository extends JpaRepository<FailureReport, UUID>,
+        JpaSpecificationExecutor<FailureReport> {
+
+    /**
+     * Loads the report of a corrective work order and locks its row until the transaction ends, so work order changes
+     * that arrive at the same moment update the status one after the other.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select f from FailureReport f where f.workOrderId = :workOrderId")
+    Optional<FailureReport> findLockedByWorkOrderId(@Param("workOrderId") UUID workOrderId);
 
     /** The organization's highest failure report number, 0 when it has none. */
     @Query("select coalesce(max(f.number), 0) from FailureReport f")

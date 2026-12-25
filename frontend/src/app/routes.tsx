@@ -23,6 +23,8 @@ import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
 import { RegisterPage } from '../registration/RegisterPage'
+import { FailureDetailPage } from '../failures/FailureDetailPage'
+import { FailureListPage } from '../failures/FailureListPage'
 import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
 import { MyWorkOrdersPage } from '../workorders/MyWorkOrdersPage'
 import { WorkOrderCompletePage } from '../workorders/WorkOrderCompletePage'
@@ -97,7 +99,8 @@ export const routes: RouteObject[] = [
             Permission.MAINTENANCE_PLAN_MANAGE,
             <MaintenanceScheduleFormPage />,
           ),
-          placeholder('failures', 'Failures', Permission.FAILURE_READ),
+          page('failures', Permission.FAILURE_READ, <FailureListPage />),
+          page('failures/:id', Permission.FAILURE_READ, <FailureDetailPage />),
           placeholder('inventory', 'Inventory', Permission.INVENTORY_READ),
           placeholder('analytics', 'Reports', Permission.REPORT_VIEW),
           page('admin/users', Permission.USER_MANAGE, <UsersPage />),
