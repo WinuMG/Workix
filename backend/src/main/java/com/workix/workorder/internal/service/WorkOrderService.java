@@ -14,6 +14,7 @@ import com.workix.workorder.WorkOrderErrorCode;
 import com.workix.workorder.WorkOrderIntake;
 import com.workix.workorder.WorkOrderPriorities;
 import com.workix.workorder.WorkOrderPriority;
+import com.workix.workorder.WorkOrderPriorityChanged;
 import com.workix.workorder.WorkOrderSource;
 import com.workix.workorder.WorkOrderStatus;
 import com.workix.workorder.WorkOrderStatusChanged;
@@ -171,8 +172,14 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
     @Transactional
     public WorkOrderView update(UUID id, long version, WorkOrderPlan plan) {
         WorkOrder order = access.loadForChange(id, version);
+        WorkOrderPriority previousPriority = order.getPriority();
         order.changePlan(plan);
         access.flush();
+        if (order.getPriority() != previousPriority) {
+            events.publishEvent(new WorkOrderPriorityChanged(UUID.randomUUID(), order.getOrganizationId(),
+                    order.getId(), previousPriority, order.getPriority(),
+                    currentUser.current().map(CurrentUser::userId).orElse(null)));
+        }
         return access.detail(order);
     }
 

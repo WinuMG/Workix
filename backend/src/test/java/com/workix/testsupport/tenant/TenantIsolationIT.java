@@ -60,6 +60,16 @@ class TenantIsolationIT {
                     "counts and stock value of the caller's own organization only; no id to ask for (SparePartsIT)"),
             Map.entry("GET /api/v1/work-orders/technicians",
                     "users of the caller's own organization only; no id to ask for (WorkOrderIT)"),
+            Map.entry("GET /api/v1/notifications", "only the caller's own; written from events, so there is no "
+                    + "create endpoint (NotificationsIT checks other users and organizations)"),
+            Map.entry("GET /api/v1/notifications/unread-count",
+                    "counts the caller's own notifications; no id to ask for (NotificationsIT)"),
+            Map.entry("POST /api/v1/notifications/{id}/read", "written from events, so there is no create endpoint; "
+                    + "another organization's notification is checked to be 404 in NotificationsIT"),
+            Map.entry("POST /api/v1/notifications/read-all",
+                    "changes only the caller's own notifications; no id to ask for (NotificationsIT)"),
+            Map.entry("GET /api/v1/notifications/preferences", "the caller's own choices; no id to ask for"),
+            Map.entry("PUT /api/v1/notifications/preferences", "the caller's own choices; no id to ask for"),
             Map.entry("GET /api/v1/test/permission-probe/", "test-only permission probes, no records"),
             Map.entry("GET " + TenantFixtureApi.LEAKY_PATH + "/{id}",
                     "deliberately leaky test fixture; the suite's self-test proves it is caught"));
