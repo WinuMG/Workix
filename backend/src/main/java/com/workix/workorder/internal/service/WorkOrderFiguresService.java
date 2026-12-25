@@ -1,0 +1,75 @@
+package com.workix.workorder.internal.service;
+
+import com.workix.workorder.WorkOrderFigures;
+import com.workix.workorder.WorkOrderPriority;
+import com.workix.workorder.WorkOrderStatus;
+import com.workix.workorder.internal.domain.WorkOrder;
+import com.workix.workorder.internal.domain.WorkOrderFiguresRepository;
+import com.workix.workorder.internal.domain.WorkOrderFiguresRepository.LaborRow;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+@Service
+class WorkOrderFiguresService implements WorkOrderFigures {
+
+    /** Stands in for "no equipment chosen": PostgreSQL cannot tell the type of a bare null parameter. */
+    private static final UUID NONE = new UUID(0, 0);
+
+    private final WorkOrderFiguresRepository figures;
+
+    WorkOrderFiguresService(WorkOrderFiguresRepository figures) {
+        this.figures = figures;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<WorkOrderPriority, Long> openByPriority() {
+        Map<WorkOrderPriority, Long> counts = new LinkedHashMap<>();
+        Stream.of(WorkOrderPriority.values())
+                .sorted(Comparator.comparingInt(WorkOrderPriority::rank).reversed())
+                .forEach(priority -> counts.put(priority, 0L));
+        figures.countByPriority(WorkOrderStatus.UNFINISHED)
+                .forEach(row -> counts.put(row.getPriority(), row.getCount()));
+        return counts;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<DueOrder> preventiveDue(LocalDate from, LocalDate to) {
+        return figures.findPreventiveDue(from, to).stream()
+                .map(row -> new DueOrder(row.getId(), row.getDueDate(), row.getCompletedAt()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<OrderLabor> completed(Instant from, Instant to, UUID equipmentId) {
+        return figures.findCompleted(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId)
+                .stream()
+                .map(WorkOrderFiguresService::labor)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<OrderLabor> labor(UUID workOrderId) {
+        return figures.findLabor(workOrderId).map(WorkOrderFiguresService::labor);
+    }
+
+    private static OrderLabor labor(LaborRow row) {
+        return new OrderLabor(row.getId(), WorkOrder.formatNumber(row.getNumber()), row.getTitle(), row.getType(),
+                row.getStatus(), row.getEquipmentId(), row.getCompletedAt(),
+                row.getLaborHours() == null ? BigDecimal.ZERO : row.getLaborHours());
+    }
+}

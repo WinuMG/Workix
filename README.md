@@ -284,6 +284,29 @@ Every `@Scheduled` method also needs `@SchedulerLock(name = "...", lockAtMostFor
   ```
 - Tests run with `workix.scheduling.enabled=false` and call job methods directly.
 
+### Reliability, maintenance cost and the management dashboard (US-12.1, US-12.2)
+
+Under `/api/v1/analytics`, all `REPORT_VIEW`. `from` and `to` are days in the factory's time zone, both inclusive (without them the last 30 days; at most five years; 422 `INVALID_PERIOD`). Every report except the dashboard takes `equipmentId`.
+
+| Endpoint | What it answers |
+| --- | --- |
+| `GET /mttr`, `/mtbf`, `/availability` | The figure for all equipment together, what it was calculated from, and the same per equipment. |
+| `GET /downtime-cost` | Planned and unplanned hours, the cost, the trend and the equipment behind it. |
+| `GET /maintenance-cost` | Work completed in the period, in total and per equipment. |
+| `GET /maintenance-cost/work-orders/{id}` | One work order, whatever its status. |
+| `GET /dashboard` | Everything the management dashboard shows, in one answer. |
+
+The definitions are those of FR-09 and live in `Reliability` and `ReliabilityCalculator`, which need no database; `ReliabilityCalculatorTest` checks them against numbers worked out by hand.
+
+- **Scheduled time** follows the organization's working hours, for the time the equipment was in service (from its installation date until it was retired; without an installation date, the whole period). The settings say how many hours a weekday has, not which ones, so a part of a day counts for the same part of its hours.
+- **Operating time** = scheduled time − planned downtime − unplanned downtime, never below zero. **MTBF** = operating time ÷ failures (breakdown reports with the equipment stopped); without failures it is `null` with `noFailuresInPeriod`. **MTTR** = repair time ÷ repairs (closed unplanned downtime linked to a breakdown report; the two parts of a split event are two). **Availability** = operating time ÷ (operating time + unplanned downtime) × 100.
+- **Downtime** is cut off at the edges of the period, and open events count up to now. **Cost** = unplanned hours × the cost per hour of the equipment, otherwise its department, otherwise the organization.
+- Figures for several machines are the sums of their hours and events, divided once; they are not averages of averages.
+- **Maintenance cost** = parts issued at weighted average cost, less returns, + labor hours × the labor rate. Work orders do not keep the rate of the day, so the current one applies to all.
+- **Compliance** = preventive orders completed by their due date ÷ preventive orders due × 100. Cancelled orders are left out, and an unfinished order due today counts from tomorrow. **Overdue** uses the organization's `pmGracePeriodDays`; the grace period of a single schedule (US-08.1) is not taken into account yet.
+- Analytics reads the other modules only through `DowntimeHistory`, `EquipmentFleet`, `WorkOrderFigures`, `OverdueMaintenance` and `InventoryFigures`.
+- Frontend: `/management`. The texts behind the info icons are in `definitions.ts`; the trend has a table view with the exact numbers. Reports (US-12.3, US-12.4) stay a placeholder.
+
 ### Module tests
 
 Each module has a `<Module>ModuleIT` annotated with `@WorkixModuleTest`. It starts only that module (plus `shared`) against PostgreSQL, and uses a `Scenario` parameter to check the events the module publishes (`stimulate(...).andWaitForEventOfType(...)`) and consumes (`publish(...).andWaitForStateChange(...)`). See `EquipmentModuleIT` (and `SharedEventsModuleIT`) and the Javadoc of `WorkixModuleTest`. Replace other modules with `@MockitoBean`s of their public interfaces (for example `CurrentUserProvider`, `OrganizationStructure`), so the test also proves the module needs nothing else. `ModuleEventTestCoverageTest` fails while an event in a module's API, or an event a module listens to, is not used by that module's `@WorkixModuleTest`. `EventDeliveryAcrossRestartsIT` and `ScheduledJobRunsOnceIT` check, across real application restarts, that events are not lost and that a job runs only once.
