@@ -6,7 +6,12 @@ import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.equipment.EquipmentMaintenance;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
+import com.workix.failureanalysis.internal.domain.Investigation.Why;
+import com.workix.failureanalysis.internal.service.CapaService;
+import com.workix.failureanalysis.internal.service.CapaService.ActionInput;
 import com.workix.failureanalysis.internal.service.DowntimeService;
+import com.workix.failureanalysis.internal.service.InvestigationService;
+import com.workix.failureanalysis.internal.service.InvestigationService.InvestigationView;
 import com.workix.failureanalysis.internal.service.FailureReportService;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportInput;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportView;
@@ -14,6 +19,7 @@ import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
+import com.workix.identity.UserDirectory.UserSummary;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.priority.PriorityCalculation;
 import com.workix.priority.PriorityEngine;
@@ -41,9 +47,11 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -62,6 +70,10 @@ import static org.mockito.Mockito.never;
  * priority, and the report follows its work order. A breakdown that stopped the equipment opens downtime, and
  * completing the work order behind it ends it. The other modules are mocks of their public interfaces. The API rules
  * are in {@code BreakdownReportIT}, {@code FailureReportLifecycleIT} and {@code DowntimeIT}.
+ * <p>
+ * Failure investigations (US-10.1 to US-10.4): a repeat failure opens an investigation and publishes
+ * {@link RepeatFailureDetected}; assigning, completing and reopening an investigation and assigning and verifying its
+ * actions publish their events. The rules are in {@code InvestigationIT}, {@code RepeatFailureIT} and {@code CapaIT}.
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -98,6 +110,12 @@ class FailureAnalysisModuleIT {
     FailureReportService reports;
 
     @Autowired
+    InvestigationService investigations;
+
+    @Autowired
+    CapaService actions;
+
+    @Autowired
     JdbcTemplate jdbc;
 
     UUID organization;
@@ -129,6 +147,8 @@ class FailureAnalysisModuleIT {
         given(equipment.find(press)).willReturn(Optional.of(
                 new EquipmentSummary(press, "PRS-01", "Press", EquipmentStatus.RUNNING, Criticality.CRITICAL)));
         given(settings.timeZone()).willReturn(ZoneOffset.UTC);
+        given(settings.repeatFailureThreshold()).willReturn(3);
+        given(settings.repeatFailureWindowDays()).willReturn(30);
         given(engine.calculate(any())).willAnswer(call -> calculation(call.getArgument(0)));
         given(engine.assessWorkOrder(any(), any(), any())).willAnswer(call -> calculation(call.getArgument(1)));
         given(intake.createCorrective(any())).willReturn(workOrder);
@@ -309,5 +329,79 @@ class FailureAnalysisModuleIT {
                 .andVerify(endedAt -> assertThat(endedAt.toInstant()).isEqualTo(completedAt));
 
         then(maintenance).should().resume(press, "Repair completed");
+    }
+
+    /** Each report gets a corrective work order of its own, as the work order module would create. */
+    void newWorkOrderPerReport() {
+        given(intake.createCorrective(any())).willAnswer(call -> {
+            UUID id = UUID.randomUUID();
+            jdbc.update("""
+                    insert into work_order (id, created_at, updated_at, organization_id, number, title, type, source,
+                                            equipment_id, priority)
+                    values (?, now(), now(), ?, (select coalesce(max(number), 0) + 1 from work_order
+                                                 where organization_id = ?), 'Repair', 'CORRECTIVE', 'MANUAL', ?,
+                            'HIGH')""", id, organization, organization, press);
+            return id;
+        });
+    }
+
+    ReportInput minorBreakdown() {
+        return new ReportInput(press, null, Instant.now().minus(10, ChronoUnit.MINUTES), "Belt slipping", false,
+                FailureCategory.MECHANICAL, new Ratings(2, 2, 2));
+    }
+
+    @Test
+    void theThirdFailureOfAKindRaisesARepeatFailure(Scenario scenario) {
+        newWorkOrderPerReport();
+        TenantContext.runAs(organization, () -> reports.report(minorBreakdown()));
+        TenantContext.runAs(organization, () -> reports.report(minorBreakdown()));
+
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> reports.report(minorBreakdown()));
+                })
+                .andWaitForEventOfType(RepeatFailureDetected.class)
+                .matching(event -> event.organizationId().equals(organization))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.eventId()).isNotNull();
+                    assertThat(event.investigationId()).isNotNull();
+                    assertThat(event.equipmentId()).isEqualTo(press);
+                    assertThat(event.category()).isEqualTo(FailureCategory.MECHANICAL);
+                    assertThat(event.failureCount()).isEqualTo(3);
+                    assertThat(event.threshold()).isEqualTo(3);
+                    assertThat(event.windowDays()).isEqualTo(30);
+                });
+    }
+
+    @Test
+    void anInvestigationAnnouncesEachStepOfItsLife(ApplicationEvents events) {
+        given(users.findUsers(anyCollection())).willReturn(Map.of(supervisor, new UserSummary(supervisor,
+                "Sam Supervisor", "sam@example.com", true, EnumSet.of(Permission.FAILURE_READ))));
+        UUID report = TenantContext.callAs(organization, () -> reports.report(breakdown(false))).report().getId();
+        UUID id = jdbc.queryForObject("select id from investigation where failure_report_id = ?", UUID.class, report);
+        LocalDate due = LocalDate.now(ZoneOffset.UTC).plusDays(7);
+
+        InvestigationView assigned = TenantContext.callAs(organization,
+                () -> investigations.assign(id, 0, supervisor, due));
+        UUID action = TenantContext.callAs(organization, () -> actions.add(id,
+                new ActionInput(CapaActionType.CORRECTIVE, "Replace the gearbox seal", supervisor, due)))
+                .action().getId();
+        InvestigationView chained = TenantContext.callAs(organization, () -> investigations.saveWhys(id,
+                assigned.investigation().getVersion(), List.of(new Why("Why did it knock?", "Worn bearing")), 0));
+        TenantContext.runAs(organization, () -> actions.done(action, 0, "Seal replaced"));
+        TenantContext.runAs(organization, () -> investigations.complete(id, chained.investigation().getVersion(),
+                RootCauseCategory.MACHINE, null));
+        TenantContext.runAs(organization, () -> actions.verify(action, 1, false, "Leaks again"));
+
+        assertThat(assigned.investigation().getInvestigatorId()).isEqualTo(supervisor);
+        assertThat(events.stream(InvestigationAssigned.class)).singleElement()
+                .satisfies(event -> assertThat(event.investigatorId()).isEqualTo(supervisor));
+        assertThat(events.stream(CapaActionAssigned.class)).singleElement()
+                .satisfies(event -> assertThat(event.ownerId()).isEqualTo(supervisor));
+        assertThat(events.stream(InvestigationCompleted.class)).singleElement()
+                .satisfies(event -> assertThat(event.failureReportIds()).containsExactly(report));
+        assertThat(events.stream(CapaActionVerified.class)).singleElement()
+                .satisfies(event -> assertThat(event.effective()).isFalse());
+        assertThat(events.stream(InvestigationReopened.class)).singleElement()
+                .satisfies(event -> assertThat(event.capaActionId()).isEqualTo(action));
     }
 }

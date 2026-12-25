@@ -8,6 +8,7 @@ import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.FailureReportStatus;
 import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
+import com.workix.failureanalysis.InvestigationStatus;
 import com.workix.failureanalysis.internal.domain.FailureReport;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
 import com.workix.failureanalysis.internal.domain.FailureReportRepository;
@@ -103,9 +104,11 @@ public class FailureReportService {
      * @param equipment     {@code null} only if the equipment can no longer be found
      * @param workOrder     its corrective work order
      * @param investigation whether an investigation still keeps the report from closing
+     * @param coverage      the investigation covering the report; {@code null} when none does
      */
     public record ReportView(FailureReport report, EquipmentSummary equipment, ComponentSummary component,
-            WorkOrderSummary workOrder, InvestigationState investigation, Map<UUID, UserSummary> people) {
+            WorkOrderSummary workOrder, InvestigationState investigation, Investigations.Coverage coverage,
+            Map<UUID, UserSummary> people) {
     }
 
     @Transactional(readOnly = true)
@@ -118,9 +121,11 @@ public class FailureReportService {
                 content.stream().map(FailureReport::getWorkOrderId).filter(Objects::nonNull).toList());
         Map<UUID, UserSummary> reporters =
                 users.findUsers(content.stream().map(FailureReport::getReportedBy).toList());
-        Set<UUID> investigated = investigations.completed(content.stream().map(FailureReport::getId).toList());
+        Map<UUID, Investigations.Coverage> coverage =
+                investigations.coverage(content.stream().map(FailureReport::getId).toList());
         return page.map(report -> new ReportView(report, equipmentById.get(report.getEquipmentId()), null,
-                ordersById.get(report.getWorkOrderId()), investigation(report, investigated), reporters));
+                ordersById.get(report.getWorkOrderId()), investigation(report, coverage.get(report.getId())),
+                coverage.get(report.getId()), reporters));
     }
 
     @Transactional(readOnly = true)
@@ -131,7 +136,8 @@ public class FailureReportService {
     /**
      * Saves the report, creates its corrective work order with the priority calculated from the equipment's
      * criticality, the reported ratings and the urgency (5 when the equipment stopped, 3 when it still runs), stores
-     * the calculation and announces {@link FailureReported}.
+     * the calculation and announces {@link FailureReported}. A report that needs an investigation gets one, or joins
+     * the open investigation of the same kind of failure (US-10.1, US-10.2).
      */
     @Transactional
     public ReportView report(ReportInput input) {
@@ -158,6 +164,7 @@ public class FailureReportService {
         report.linkWorkOrder(workOrderId);
         reports.flush();
         priorityEngine.assessWorkOrder(workOrderId, factors, AssessmentCause.WORK_ORDER_CREATED);
+        investigations.reportFiled(report);
 
         Ratings reported = report.reportedRatings();
         events.publishEvent(new FailureReported(UUID.randomUUID(), report.getOrganizationId(), report.getId(),
@@ -186,6 +193,7 @@ public class FailureReportService {
                     () -> NotFoundException.of("Equipment", report.getEquipmentId()));
             priorityEngine.assessWorkOrder(report.getWorkOrderId(), factors(machine, report),
                     AssessmentCause.ASSESSMENT_CORRECTED);
+            investigations.ratingsChanged(report);
             updateStatus(report, user.userId());
         }
         return view(report);
@@ -203,6 +211,17 @@ public class FailureReportService {
         reports.findLockedByWorkOrderId(workOrderId).ifPresent(report -> updateStatus(report, changedBy));
     }
 
+    /**
+     * An investigation covering the report was completed, reopened, opened or cancelled (US-10.2): the report moves to
+     * the status that now fits, for example from RESOLVED to CLOSED. Locks the report like {@link #followWorkOrder}.
+     *
+     * @param changedBy who changed the investigation
+     */
+    @Transactional
+    public void refreshStatus(UUID reportId, UUID changedBy) {
+        reports.findLockedById(reportId).ifPresent(report -> updateStatus(report, changedBy));
+    }
+
     private void updateStatus(FailureReport report, UUID changedBy) {
         WorkOrderSummary order = workOrders.find(report.getWorkOrderId()).orElse(null);
         if (order == null) {
@@ -217,11 +236,18 @@ public class FailureReportService {
     }
 
     private InvestigationState investigation(FailureReport report) {
-        return investigation(report, investigations.completed(List.of(report.getId())));
+        return investigation(report, investigations.coverage(List.of(report.getId())).get(report.getId()));
     }
 
-    private static InvestigationState investigation(FailureReport report, Set<UUID> investigated) {
-        if (investigated.contains(report.getId())) {
+    /**
+     * An investigation that covers the report and is still to be done keeps it from closing, whatever started it
+     * (US-10.2); a required one that does not exist yet does too (FR-05).
+     */
+    private static InvestigationState investigation(FailureReport report, Investigations.Coverage coverage) {
+        if (coverage != null && coverage.status().isActive()) {
+            return InvestigationState.OPEN;
+        }
+        if (coverage != null && coverage.status() == InvestigationStatus.COMPLETED) {
             return InvestigationState.COMPLETE;
         }
         return report.requiresInvestigation() ? InvestigationState.OPEN : InvestigationState.NOT_REQUIRED;
@@ -297,8 +323,10 @@ public class FailureReportService {
         people.add(report.getReportedBy());
         people.add(report.getAssessmentConfirmedBy());
         people.remove(null);
+        Investigations.Coverage coverage = investigations.coverage(List.of(report.getId())).get(report.getId());
         return new ReportView(report, equipment.find(report.getEquipmentId()).orElse(null),
                 equipment.findComponent(report.getComponentId()).orElse(null),
-                workOrders.find(report.getWorkOrderId()).orElse(null), investigation(report), users.findUsers(people));
+                workOrders.find(report.getWorkOrderId()).orElse(null), investigation(report, coverage), coverage,
+                users.findUsers(people));
     }
 }
