@@ -12,6 +12,7 @@ import com.workix.identity.UserLoggedIn;
 import com.workix.identity.UserRolesChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
 import com.workix.workorder.WorkOrderAssigned;
 import com.workix.workorder.WorkOrderCreated;
@@ -206,6 +207,20 @@ class AuditEventListeners {
                 .detail("title", event.title())
                 .detail("equipmentId", event.equipmentId())
                 .detail("workOrderId", event.workOrderId())
+                .build());
+    }
+
+    /** A manager's override of the calculated priority (US-07.2), or its removal, with the reason. */
+    @EventListener
+    void on(PriorityOverridden event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), WORK_ORDER, event.workOrderId(),
+                        event.removed() ? "PRIORITY_OVERRIDE_REMOVED" : "PRIORITY_OVERRIDDEN")
+                .actor(event.overriddenBy())
+                .change("priority", event.previousPriority(), event.priority())
+                .detail("reason", event.reason())
+                .detail("calculatedPriority", event.calculatedPriority())
+                .detail("score", event.score())
+                .detail("overrideId", event.overrideId())
                 .build());
     }
 

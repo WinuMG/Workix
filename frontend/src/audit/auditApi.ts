@@ -61,6 +61,8 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   ASSIGNED: { label: 'Assigned', tone: 'accent' },
   REASSIGNED: { label: 'Reassigned', tone: 'accent' },
   PRIORITY_CALCULATED: { label: 'Priority calculated', tone: 'accent' },
+  PRIORITY_OVERRIDDEN: { label: 'Priority overridden', tone: 'warning' },
+  PRIORITY_OVERRIDE_REMOVED: { label: 'Priority override removed', tone: 'neutral' },
   REPORTED: { label: 'Breakdown reported', tone: 'serious' },
   SCHEDULE_CREATED: { label: 'Schedule created', tone: 'good' },
   SCHEDULE_UPDATED: { label: 'Schedule changed', tone: 'accent' },

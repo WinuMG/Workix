@@ -11,6 +11,7 @@ import com.workix.identity.RoleChanged;
 import com.workix.identity.UserLoggedIn;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
@@ -157,6 +158,26 @@ class AuditModuleIT {
                                 + " {\"nextDueDate\": {\"after\": \"2026-11-20\", \"before\": null}}",
                         "MAINTENANCE_SCHEDULE SCHEDULE_COMPLETED null {\"nextDueDate\": {\"after\": "
                                 + "\"2026-12-20\", \"before\": \"2026-11-20\"}}");
+    }
+
+    @Test
+    void recordsPriorityOverridesWithTheirReason() {
+        UUID workOrder = UUID.randomUUID();
+        publish(new PriorityOverridden(UUID.randomUUID(), organization, workOrder, UUID.randomUUID(),
+                WorkOrderPriority.MEDIUM, WorkOrderPriority.HIGH, WorkOrderPriority.MEDIUM, new BigDecimal("3.10"),
+                false, "Customer audit next week", user));
+        publish(new PriorityOverridden(UUID.randomUUID(), organization, workOrder, UUID.randomUUID(),
+                WorkOrderPriority.HIGH, WorkOrderPriority.MEDIUM, WorkOrderPriority.MEDIUM, new BigDecimal("3.10"),
+                true, null, user));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("action") + " " + entry.get("actor_id") + " " + entry.get("changes")
+                        + " " + entry.get("details").toString().contains("Customer audit next week"))
+                .containsExactly(
+                        "PRIORITY_OVERRIDDEN " + user + " {\"priority\": {\"after\": \"HIGH\", \"before\": "
+                                + "\"MEDIUM\"}} true",
+                        "PRIORITY_OVERRIDE_REMOVED " + user + " {\"priority\": {\"after\": \"MEDIUM\", "
+                                + "\"before\": \"HIGH\"}} false");
     }
 
     @Test
