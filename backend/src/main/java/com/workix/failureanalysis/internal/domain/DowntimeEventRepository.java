@@ -1,10 +1,12 @@
 package com.workix.failureanalysis.internal.domain;
 
+import com.workix.failureanalysis.DowntimeRecords.DowntimeRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,4 +18,23 @@ public interface DowntimeEventRepository extends JpaRepository<DowntimeEvent, UU
     /** The open downtime linked to a work order (at most one: an order is about one piece of equipment). */
     @Query("select d from DowntimeEvent d where d.workOrderId = :workOrderId and d.endedAt is null")
     List<DowntimeEvent> findOpenByWorkOrderId(@Param("workOrderId") UUID workOrderId);
+
+    /**
+     * Downtime overlapping {@code [from, to)} with the category of its breakdown report, for analytics. Reads only the
+     * needed columns, because a period can hold thousands of events.
+     */
+    @Query("""
+            select new com.workix.failureanalysis.DowntimeRecords$DowntimeRecord(
+                d.id, d.equipmentId, d.startedAt, d.endedAt, d.reason, f.category)
+            from DowntimeEvent d left join FailureReport f on f.id = d.failureReportId
+            where d.startedAt < :to and (d.endedAt is null or d.endedAt > :from)""")
+    List<DowntimeRecord> findRecordsOverlapping(@Param("from") Instant from, @Param("to") Instant to);
+
+    @Query("""
+            select new com.workix.failureanalysis.DowntimeRecords$DowntimeRecord(
+                d.id, d.equipmentId, d.startedAt, d.endedAt, d.reason, f.category)
+            from DowntimeEvent d left join FailureReport f on f.id = d.failureReportId
+            where d.startedAt < :to and (d.endedAt is null or d.endedAt > :from) and d.equipmentId = :equipmentId""")
+    List<DowntimeRecord> findRecordsOverlapping(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("equipmentId") UUID equipmentId);
 }

@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import type { RouteObject } from 'react-router'
+import { Navigate, type RouteObject } from 'react-router'
 import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
 import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
+import { DowntimeAnalyticsPage } from '../analytics/DowntimeAnalyticsPage'
 import { Permission } from '../auth/permissions'
 import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
 import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
@@ -78,7 +79,9 @@ export const routes: RouteObject[] = [
           page('downtime', Permission.DOWNTIME_READ, <DowntimeListPage />),
           page('inventory', Permission.INVENTORY_READ, <PartsListPage />),
           page('inventory/parts/:id', Permission.INVENTORY_READ, <PartDetailPage />),
-          placeholder('analytics', 'Reports', Permission.REPORT_VIEW),
+          // Downtime is the first report; the others get a path of their own next to it.
+          { path: 'analytics', element: <Navigate to="/analytics/downtime" replace /> },
+          page('analytics/downtime', Permission.REPORT_VIEW, <DowntimeAnalyticsPage />),
           page('admin/users', Permission.USER_MANAGE, <UsersPage />),
           page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
