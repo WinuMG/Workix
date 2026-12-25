@@ -1,13 +1,15 @@
 import {
   AlertOutlined,
   ArrowLeftOutlined,
+  FileSearchOutlined,
   FileTextOutlined,
   ProfileOutlined,
   ToolOutlined,
 } from '@ant-design/icons'
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
+  Button,
   Card,
   Col,
   Descriptions,
@@ -20,12 +22,13 @@ import {
   theme,
 } from 'antd'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { formatDateTime } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
 import { Permission } from '../auth/permissions'
 import { usePermission } from '../auth/useAuth'
 import { AssetCode } from '../equipment/badges'
+import { investigationsApi } from '../investigations/investigationsApi'
 import { PriorityBadge, WorkOrderNumber, WorkOrderStatusBadge } from '../workorders/badges'
 import { FailureStatusBadge } from './badges'
 import { BreakdownReportPanel } from './BreakdownReportPanel'
@@ -139,6 +142,18 @@ function FailureDetail({ report }: { report: FailureReport }) {
 
 /** What a report still needs, when the steps alone do not explain it. */
 function NextStep({ report }: { report: FailureReport }) {
+  const investigation = report.investigationRef
+  if (report.investigation === 'OPEN' && investigation) {
+    return (
+      <Alert
+        type="warning"
+        showIcon
+        title={`Under investigation in ${investigation.numberLabel}`}
+        description="The report closes when its work order is closed and the investigation is complete."
+        action={<Link to={`/investigations/${investigation.id}`}>Open the investigation</Link>}
+      />
+    )
+  }
   if (report.investigation === 'OPEN') {
     return (
       <Alert
@@ -146,6 +161,16 @@ function NextStep({ report }: { report: FailureReport }) {
         showIcon
         title="This breakdown needs an investigation"
         description="Its severity or safety risk is 4 or more. The report closes when its work order is closed and the investigation is complete."
+      />
+    )
+  }
+  if (investigation?.status === 'COMPLETED') {
+    return (
+      <Alert
+        type="success"
+        showIcon
+        title={`Investigated in ${investigation.numberLabel}`}
+        action={<Link to={`/investigations/${investigation.id}`}>See the root cause</Link>}
       />
     )
   }
@@ -159,7 +184,35 @@ function NextStep({ report }: { report: FailureReport }) {
       />
     )
   }
+  if (!investigation) {
+    return <OpenInvestigation report={report} />
+  }
   return null
+}
+
+/** A maintenance manager may investigate any breakdown, also one that did not require it (US-10.2). */
+function OpenInvestigation({ report }: { report: FailureReport }) {
+  const canInvestigate = usePermission(Permission.FAILURE_INVESTIGATE)
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
+  const open = useMutation({
+    mutationFn: () =>
+      investigationsApi.open({ failureReportId: report.id, investigatorId: null, dueDate: null }),
+    onSuccess: async (investigation) => {
+      await queryClient.invalidateQueries({ queryKey: ['failures'] })
+      void navigate(`/investigations/${investigation.id}`)
+    },
+  })
+  if (!canInvestigate) {
+    return null
+  }
+  return (
+    <div>
+      <Button icon={<FileSearchOutlined />} loading={open.isPending} onClick={() => open.mutate()}>
+        Investigate this breakdown
+      </Button>
+    </div>
+  )
 }
 
 function RepairCard({ report }: { report: FailureReport }) {

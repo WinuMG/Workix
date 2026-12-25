@@ -106,8 +106,14 @@ export interface FailureReport {
   category: FailureCategory
   /** Follows the work order. */
   status: FailureReportStatus
-  /** `OPEN`: a required investigation still keeps the report from closing. */
+  /** `OPEN`: an investigation still keeps the report from closing. */
   investigation: 'NOT_REQUIRED' | 'OPEN' | 'COMPLETE'
+  /** The investigation covering the report (US-10.2); missing when none does. */
+  investigationRef?: {
+    id: string
+    numberLabel: string
+    status: 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
+  } | null
   /** As the reporter entered them. */
   reported: Ratings
   /** As they apply: reported, or corrected by the maintenance manager. */
