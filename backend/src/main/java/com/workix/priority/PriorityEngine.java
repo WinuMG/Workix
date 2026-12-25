@@ -14,7 +14,8 @@ public interface PriorityEngine {
     /**
      * Calculates the priority of a work order, stores the calculation (never changed afterwards), sets the class and
      * score on the order and announces {@link PriorityUpdated}. A finished order keeps its priority; the calculation
-     * is still stored.
+     * is still stored. An order whose priority a manager overrode (US-07.2) gets the new score but keeps the
+     * overridden class, raised to the safety minimum when the new calculation has a higher one.
      *
      * @throws com.workix.shared.error.NotFoundException when the order does not exist in the organization
      */

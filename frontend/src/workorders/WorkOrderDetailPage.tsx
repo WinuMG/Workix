@@ -8,6 +8,7 @@ import {
   HistoryOutlined,
   MessageOutlined,
   TeamOutlined,
+  ThunderboltOutlined,
   ToolOutlined,
   UserAddOutlined,
 } from '@ant-design/icons'
@@ -41,7 +42,8 @@ import { LaborPanel, NotesPanel } from './LaborAndNotes'
 import { LifecycleActions } from './LifecycleActions'
 import { AssetCode } from '../equipment/badges'
 import { AssignTechniciansModal } from './AssignTechniciansModal'
-import { PriorityBadge, WorkOrderNumber, WorkOrderStatusBadge } from './badges'
+import { WorkOrderNumber, WorkOrderStatusBadge } from './badges'
+import { PriorityBreakdownBadge, PriorityPanel } from './PriorityBreakdown'
 import {
   ACTION,
   ASSIGNABLE,
@@ -130,7 +132,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
               </Typography.Title>
               <Flex gap={8} wrap>
                 <WorkOrderStatusBadge status={order.status} />
-                <PriorityBadge priority={order.priority} score={order.priorityScore} />
+                <PriorityBreakdownBadge order={order} />
               </Flex>
             </Flex>
           </Flex>
@@ -276,6 +278,10 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                     : '–'}
                 </Descriptions.Item>
               </Descriptions>
+            </DetailCard>
+
+            <DetailCard icon={<ThunderboltOutlined />} title="Priority">
+              <PriorityPanel order={order} />
             </DetailCard>
 
             {order.failureReportId && canReadFailures && (

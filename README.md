@@ -188,7 +188,7 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - **Actual duration** (`execution.workedMinutes`) is the time spent IN_PROGRESS, holds excluded; rework after a rejection adds to it.
 - **Concurrency** (05.2.4): status and checklist changes carry the `version` and lock the order, so of two changes at the same moment exactly one succeeds and the other gets 409 `STALE_VERSION`. Labor and notes do not make other people's copies stale.
 - **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`. Until inventory exists none is registered.
-- A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); overrides come with US-07.2.
+- A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); a manager overrides it instead (US-07.2, below).
 - Not here yet: notifications (US-11.1), equipment back to RUNNING (downtime, US-06.2).
 
 ### Priority engine (US-07.1)
@@ -202,8 +202,20 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
   - `DUE_DATE_APPROACHED`: `PriorityRecalculationJob`, hourly (`workix.priority.recalculation.cron`, default minute 5) because each organization's day starts at its own midnight; it looks at orders due within 7 days or overdue, in the organization's time zone.
   - Outside an equipment status change, "stopped" is kept from the latest calculation (U = 5), because a breakdown report can say the machine stopped before the equipment record does (until downtime tracking, US-06.2, sets the status).
 - Work orders give the engine their unfinished orders through `UnfinishedWorkOrders` (by equipment, or due on or before a date).
-- Not here yet: manual override and the badge breakdown (US-07.2).
 - FR-07's second worked example (C3 S2 I2 R5 U3) prints 3.00; the weights give 3.05. The result, Critical by safety override, is the same.
+
+### Priority override and breakdown (US-07.2)
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| `GET /work-orders/{id}/priority` | `WORK_ORDER_READ` | The latest calculation factor by factor (rating, weight, contribution), score, band, safety minimum, algorithm version and cause, plus the override that applies. `calculation` is empty when the priority was set by hand. |
+| `PUT /work-orders/{id}/priority-override` | `PRIORITY_OVERRIDE` | `{priority, reason, version}`: sets the class. Reason required (400). Never below the safety minimum (422 `OVERRIDE_BELOW_SAFETY_MINIMUM`); only calculated orders (422 `PRIORITY_NOT_CALCULATED`); not on finished orders (409). |
+| `DELETE /work-orders/{id}/priority-override?version=` | `PRIORITY_OVERRIDE` | The latest calculated priority applies again (422 `PRIORITY_NOT_OVERRIDDEN` when there is none). |
+
+- Every override and removal is a row of `priority_override` (never changed); the latest row of an order says whether an override applies. Each one publishes `PriorityOverridden`, which the audit trail records as `PRIORITY_OVERRIDDEN` / `PRIORITY_OVERRIDE_REMOVED` with the reason.
+- **Overrides survive recalculation**: the engine still stores every calculation and sets the new score on the order, but the order keeps the overridden class, raised to the new safety minimum if one comes (an R = 5 correction still makes it Critical).
+- An override and a recalculation of the same order take a transaction-scoped advisory lock on the order, so neither works from a stale view; the override also carries the order's `version` (409 `STALE_VERSION`).
+- Frontend: the priority badge on the work order opens the factor breakdown; the work order's *Priority* card shows the breakdown, the override with reason and author, and the *Override priority* dialog (classes below the safety minimum cannot be chosen).
 
 ### Breakdown reports (US-06.1)
 
