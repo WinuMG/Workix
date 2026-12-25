@@ -204,6 +204,31 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - Work orders give the engine their unfinished orders through `UnfinishedWorkOrders` (by equipment, or due on or before a date).
 - FR-07's second worked example (C3 S2 I2 R5 U3) prints 3.00; the weights give 3.05. The result, Critical by safety override, is the same.
 
+### Preventive maintenance (US-08.1, US-08.2)
+
+Under `/api/v1`; every endpoint needs `MAINTENANCE_PLAN_MANAGE`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /maintenance-schedules` | Lists schedules by next due date. Filters: `q` (title), `equipmentId`, `active`. |
+| `GET /maintenance-schedules/due?days=30` | Active schedules due within `days` (0–365), and every overdue one. |
+| `GET /maintenance-schedules/{id}` | One schedule with its checklist template and the work order of the current cycle. |
+| `POST /maintenance-schedules` | Creates a schedule: equipment (not retired), title, instructions, interval (every n `DAYS`, `WEEKS` or `MONTHS`), due basis, first due date, lead time, grace period, "needs line shutdown" and checklist. |
+| `PUT /maintenance-schedules/{id}` | Changes the plan (`version` required). The equipment cannot change; an existing work order keeps its plan. |
+| `POST /maintenance-schedules/{id}/pause`, `/resume` | A paused schedule creates no work orders. Resuming checks the equipment again. |
+| `POST /maintenance-schedules/{id}/work-order` | "Create work order now" (08.1.3): this cycle's order, without waiting for the daily run. |
+
+- **Due basis**: `FLOATING` (the default) sets the next due date to the completion date plus the interval; `FIXED` sets it to the previous due date plus the interval, however late the work was. Months keep the day of the month and clamp at the month end (31 January + 1 month = 28 or 29 February). `DueDates` holds the rules and `DueDatesTest` covers them.
+- **Lead time and grace period**: empty in a request means the organization's defaults (`pmLeadTimeDays`, 7, and `pmGracePeriodDays`, 0). The work order is created lead-time days before the due date and is due on the due date. A schedule is **overdue** once the due date plus the grace period has passed and the work is not completed; the response says so in `dueState` (`UPCOMING`, `DUE_SOON`, `DUE`, `OVERDUE`, `PAUSED`) and `overdueDays`.
+- **Daily job** (08.2.1): `PreventiveWorkOrderJob` (lock `preventive-work-orders`) runs hourly (`workix.maintenance.preventive.cron`) and does the work for each organization once its local time has reached `workix.maintenance.preventive.run-at` (01:00), so every factory gets its run at 01:00 in its own time zone. It is idempotent: a schedule whose cycle already has an order is skipped, each schedule is locked and handled in its own transaction, and one schedule's failure is logged without stopping the others.
+- **One open order per schedule**: enforced twice, by the schedule (it remembers the current order; a cancelled order frees the cycle) and by the partial unique index `uk_work_order_open_per_schedule` on `work_order`. "Create work order now" on a cycle that has one is 422 `WORK_ORDER_ALREADY_OPEN`; on a paused schedule 422 `SCHEDULE_INACTIVE`.
+- **The order** is created through `WorkOrderIntake.createPreventive` with the instructions and checklist copied, and scored by the priority engine with C from the equipment's criticality, S = 1, I = 2 (4 when the work needs a line shutdown), R = 1 and U from the due date (08.2.3).
+- **Closing the order** (`MaintenanceCompleted` from the work order module) records the completion date in the organization's time zone and moves the schedule to its next due date. The listener acts only for the schedule's current order, so a repeated event changes nothing.
+- **Retired equipment** cannot be scheduled (422 `EQUIPMENT_RETIRED`, unknown equipment 422 `UNKNOWN_EQUIPMENT`); retiring equipment pauses its schedules.
+- `maintenance_schedule.current_work_order_id` has no foreign key on purpose: the work order module owns that table, and the module reads orders through its API only.
+- Every change publishes `MaintenanceScheduleChanged` (`CREATED`, `UPDATED`, `PAUSED`, `RESUMED`, `COMPLETED`); the audit trail records it with the next due date before and after.
+- The **Maintenance plans** page (`/maintenance-plans`) shows "Upcoming and overdue" (7, 30 or 90 days ahead) and "All schedules", a form with the checklist template, and a detail page with "Create work order now", Edit, and Pause or Resume.
+
 ### Priority override and breakdown (US-07.2)
 
 | Endpoint | Permission | What it does |
@@ -233,7 +258,7 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
 - Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
 - Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
-- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, and breakdown reports. A new state change is audited by publishing an event and adding a listener method.
+- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
 - Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
 - `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
 - The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.

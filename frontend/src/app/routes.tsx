@@ -15,6 +15,9 @@ import { EquipmentListPage } from '../equipment/EquipmentListPage'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
 import { AppLayout } from '../layout/AppLayout'
 import { DashboardPage } from '../pages/DashboardPage'
+import { MaintenanceScheduleDetailPage } from '../maintenance/MaintenanceScheduleDetailPage'
+import { MaintenanceScheduleFormPage } from '../maintenance/MaintenanceScheduleFormPage'
+import { MaintenanceSchedulesPage } from '../maintenance/MaintenanceSchedulesPage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { PlaceholderPage } from '../pages/PlaceholderPage'
@@ -74,7 +77,26 @@ export const routes: RouteObject[] = [
           page('equipment/categories', Permission.EQUIPMENT_READ, <EquipmentCategoriesPage />),
           page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),
           page('equipment/:id/edit', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
-          placeholder('maintenance-plans', 'Maintenance plans', Permission.MAINTENANCE_PLAN_MANAGE),
+          page(
+            'maintenance-plans',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceSchedulesPage />,
+          ),
+          page(
+            'maintenance-plans/new',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleFormPage />,
+          ),
+          page(
+            'maintenance-plans/:id',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleDetailPage />,
+          ),
+          page(
+            'maintenance-plans/:id/edit',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleFormPage />,
+          ),
           placeholder('failures', 'Failures', Permission.FAILURE_READ),
           placeholder('inventory', 'Inventory', Permission.INVENTORY_READ),
           placeholder('analytics', 'Reports', Permission.REPORT_VIEW),

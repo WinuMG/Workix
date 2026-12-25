@@ -15,6 +15,12 @@ public interface OrganizationSettingsLookup {
     /** The weights of the priority score (FR-07); they add up to exactly 1.00. */
     PriorityWeights priorityWeights();
 
+    /** How many days before its due date a preventive work order is created (FR-03, default 7). */
+    int pmLeadTimeDays();
+
+    /** How many days after its due date preventive maintenance counts as overdue (FR-03, default 0). */
+    int pmGracePeriodDays();
+
     /** Weights of the five priority factors (FR-07): equipment criticality, severity, impact, safety, urgency. */
     record PriorityWeights(BigDecimal criticality, BigDecimal severity, BigDecimal impact, BigDecimal safety,
             BigDecimal urgency) {

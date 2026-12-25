@@ -39,6 +39,7 @@ export const ENTITY_TYPE: Record<string, string> = {
   EQUIPMENT: 'Equipment',
   WORK_ORDER: 'Work order',
   FAILURE_REPORT: 'Breakdown report',
+  MAINTENANCE_SCHEDULE: 'Maintenance schedule',
 }
 
 /** Every action the audit trail records, with its words and color. */
@@ -63,6 +64,11 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   PRIORITY_OVERRIDDEN: { label: 'Priority overridden', tone: 'warning' },
   PRIORITY_OVERRIDE_REMOVED: { label: 'Priority override removed', tone: 'neutral' },
   REPORTED: { label: 'Breakdown reported', tone: 'serious' },
+  SCHEDULE_CREATED: { label: 'Schedule created', tone: 'good' },
+  SCHEDULE_UPDATED: { label: 'Schedule changed', tone: 'accent' },
+  SCHEDULE_PAUSED: { label: 'Schedule paused', tone: 'neutral' },
+  SCHEDULE_RESUMED: { label: 'Schedule resumed', tone: 'good' },
+  SCHEDULE_COMPLETED: { label: 'Preventive work done, next due date set', tone: 'good' },
 }
 
 /** "SOME_NEW_ACTION" becomes "Some new action", for actions added after this list. */

@@ -73,6 +73,12 @@ workix:
   priority:
     recalculation:
       cron: "0 5 * * * *"
+  # Preventive work orders (US-08.2): created lead-time days before the due date, at 01:00 factory time. Hourly,
+  # because each organization's 01:00 comes at its own hour; a run that finds every order created creates nothing.
+  maintenance:
+    preventive:
+      cron: "0 0 * * * *"
+      run-at: "01:00"
   # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
   identity:
     jwt:
