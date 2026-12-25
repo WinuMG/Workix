@@ -4,6 +4,7 @@ import {
   ArrowRightOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  FileSearchOutlined,
   FireOutlined,
   PauseCircleOutlined,
   PlusOutlined,
@@ -26,6 +27,7 @@ import {
   equipmentApi,
   type EquipmentStatus,
 } from '../equipment/equipmentApi'
+import { OverdueInvestigationsPanel } from '../investigations/OverdueInvestigationsPanel'
 import { NAVIGATION } from '../layout/navigation'
 import { PriorityBadge, WorkOrderNumber } from '../workorders/badges'
 import {
@@ -88,6 +90,7 @@ export function DashboardPage() {
   const can = usePermissionCheck()
   const seesWork = can(Permission.WORK_ORDER_READ)
   const seesEquipment = can(Permission.EQUIPMENT_READ)
+  const managesInvestigations = can(Permission.FAILURE_INVESTIGATE)
 
   return (
     <Flex vertical gap={20}>
@@ -106,6 +109,19 @@ export function DashboardPage() {
             </Col>
           )}
         </Row>
+      )}
+      {managesInvestigations && (
+        <OverdueInvestigationsPanel
+          style={PANEL}
+          styles={PANEL_STYLES}
+          title={
+            <PanelTitle
+              icon={<FileSearchOutlined />}
+              tone="critical"
+              title="Overdue investigations"
+            />
+          }
+        />
       )}
       <Shortcuts />
     </Flex>
