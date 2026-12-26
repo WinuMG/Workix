@@ -1,5 +1,6 @@
 package com.workix.equipment.internal.domain;
 
+import com.workix.shared.error.InvalidStateTransitionException;
 import com.workix.shared.tenant.OrganizationOwnedEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,6 +31,33 @@ public class EquipmentCategory extends OrganizationOwnedEntity {
     public EquipmentCategory(String name, String description) {
         this.name = Objects.requireNonNull(name, "name").trim();
         this.description = Text.blankToNull(description);
+    }
+
+    /** Renames it or changes its description; equipment already in it keeps it. */
+    public void change(String name, String description) {
+        this.name = Objects.requireNonNull(name, "name").trim();
+        this.description = Text.blankToNull(description);
+    }
+
+    /**
+     * New equipment can no longer be put in it. Equipment already in it keeps it, and it stays visible in lists
+     * and history.
+     *
+     * @throws InvalidStateTransitionException when it is already deactivated
+     */
+    public void deactivate() {
+        if (!active) {
+            throw new InvalidStateTransitionException("equipment category", "INACTIVE", "deactivate");
+        }
+        active = false;
+    }
+
+    /** @throws InvalidStateTransitionException when it is already active */
+    public void activate() {
+        if (active) {
+            throw new InvalidStateTransitionException("equipment category", "ACTIVE", "activate");
+        }
+        active = true;
     }
 
     public String getName() {

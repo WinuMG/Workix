@@ -11,6 +11,8 @@ import java.util.UUID;
  * trail records it.
  *
  * @param previousPriority the priority of the previous calculation; empty for the first one
+ * @param priority         the calculated priority; an order with an override (US-07.2) keeps the overridden class
+ *                         (see {@link PriorityOverridden})
  * @param applied          {@code false} when the order was already finished and kept its priority
  */
 public record PriorityUpdated(UUID eventId, UUID organizationId, UUID workOrderId, UUID assessmentId,

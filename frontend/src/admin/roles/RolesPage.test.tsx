@@ -105,6 +105,26 @@ describe('roles page', () => {
     )
   })
 
+  it('opens the role profile when its row is clicked', async () => {
+    renderRoutes(routes, '/admin/roles')
+
+    await userEvent.click(await screen.findByText('Looks only'))
+
+    expect(await screen.findByText('What this role can do')).toBeInTheDocument()
+    expect(await screen.findByText('View equipment')).toBeInTheDocument()
+    expect(screen.queryByText('Manage users')).not.toBeInTheDocument()
+  })
+
+  it('narrows the list from the tiles', async () => {
+    renderRoutes(routes, '/admin/roles')
+    expect(await screen.findByText('Viewer')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: /standard roles/i }))
+
+    expect(screen.queryByText('Viewer')).not.toBeInTheDocument()
+    expect(screen.getByText('System Administrator')).toBeInTheDocument()
+  })
+
   it('is only open to users who manage roles', async () => {
     await signIn([Permission.USER_MANAGE])
     renderRoutes(routes, '/admin/roles')

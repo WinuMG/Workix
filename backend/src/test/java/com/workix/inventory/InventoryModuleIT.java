@@ -1,11 +1,16 @@
 package com.workix.inventory;
 
+import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
+import com.workix.inventory.internal.domain.AdjustmentReason;
+import com.workix.inventory.internal.service.SparePartService.Adjustment;
+import com.workix.inventory.internal.service.SparePartService;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
-import com.workix.workorder.IssuedParts;
 import com.workix.workorder.IssuedParts.OutstandingPart;
+import com.workix.workorder.IssuedParts;
 import com.workix.workorder.MaintenanceCompleted;
 import com.workix.workorder.WorkOrderDirectory;
 import com.workix.workorder.WorkOrderSource;
@@ -18,13 +23,17 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.BDDMockito.given;
 
 /**
  * Module test of inventory (US-09.2): when a work order is closed or cancelled, what is still reserved for it becomes
@@ -32,6 +41,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * their public interfaces; the API rules are in {@code SparePartsIT} and {@code WorkOrderPartsIT}.
  */
 @WorkixModuleTest
+@RecordApplicationEvents
 class InventoryModuleIT {
 
     @MockitoBean
@@ -45,6 +55,12 @@ class InventoryModuleIT {
 
     @Autowired
     IssuedParts issuedParts;
+
+    @Autowired
+    SparePartService spareParts;
+
+    @Autowired
+    ApplicationEvents recorded;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -116,5 +132,37 @@ class InventoryModuleIT {
 
         jdbc.update("update work_order_part set quantity_returned = 1 where id = ?", line);
         assertThat(TenantContext.callAs(organization, () -> issuedParts.outstanding(workOrder))).isEmpty();
+    }
+
+    /** Specification 8.3: announced when available stock falls to the reorder level, and only then. */
+    @Test
+    void crossingTheReorderLevelPublishesStockBelowMinimum(Scenario scenario) {
+        jdbc.update("update spare_part set minimum_stock = 2 where id = ?", part);
+        CurrentUser storekeeper = new CurrentUser(UUID.randomUUID(), organization, "store@example.com",
+                Set.of(Permission.INVENTORY_MANAGE));
+        jdbc.update("""
+                insert into app_user (id, created_at, updated_at, organization_id, email, password_hash, full_name)
+                values (?, now(), now(), ?, ?, 'not-a-hash', 'Sam Store')""", storekeeper.userId(), organization,
+                storekeeper.userId() + "@example.com");
+        given(currentUser.require()).willReturn(storekeeper);
+
+        // 5 on hand, 2 reserved: taking one away leaves 2 available.
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> spareParts.adjust(part, new Adjustment(
+                            new BigDecimal("-1"), AdjustmentReason.DAMAGED, null, null)));
+                })
+                .andWaitForEventOfType(StockBelowMinimum.class)
+                .matching(event -> event.partId().equals(part))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.partNumber()).isEqualTo("BRG-6204");
+                    assertThat(event.available()).isEqualByComparingTo("2");
+                    assertThat(event.minimumStock()).isEqualByComparingTo("2");
+                });
+
+        // Already low: another loss is not announced again.
+        TenantContext.runAs(organization, () -> spareParts.adjust(part, new Adjustment(new BigDecimal("-1"),
+                AdjustmentReason.LOST, null, null)));
+        assertThat(recorded.stream(StockBelowMinimum.class).filter(event -> event.partId().equals(part))).hasSize(1);
     }
 }

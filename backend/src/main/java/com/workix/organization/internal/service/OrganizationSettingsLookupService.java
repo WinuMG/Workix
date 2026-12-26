@@ -31,6 +31,30 @@ class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
                 weights.urgency());
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public int pmLeadTimeDays() {
+        return current().pmLeadTimeDays();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int pmGracePeriodDays() {
+        return current().pmGracePeriodDays();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int repeatFailureThreshold() {
+        return current().repeatFailureThreshold();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public int repeatFailureWindowDays() {
+        return current().repeatFailureWindowDays();
+    }
+
     /** An organization created before settings existed uses the default settings. */
     private SettingsValues current() {
         return settings.findCurrent()

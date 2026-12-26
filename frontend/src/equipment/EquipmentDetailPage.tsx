@@ -9,6 +9,7 @@ import {
   IdcardOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
+  SwapOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -21,6 +22,7 @@ import {
   Form,
   Input,
   Modal,
+  Radio,
   Result,
   Row,
   Skeleton,
@@ -41,8 +43,17 @@ import { TONES } from '../admin/ui/tones'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
+import { EquipmentComponentsTab } from './EquipmentComponentsTab'
 import { EquipmentHistoryTab } from './EquipmentHistoryTab'
-import { COST_SOURCE, equipmentApi, type DowntimeCostSource, type Equipment } from './equipmentApi'
+import {
+  COST_SOURCE,
+  SETTABLE_STATUSES,
+  STATUS,
+  equipmentApi,
+  type DowntimeCostSource,
+  type Equipment,
+  type EquipmentStatus,
+} from './equipmentApi'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -83,7 +94,7 @@ function warranty(expiry?: string): {
 
 /**
  * One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies; its
- * history (US-04.2).
+ * components, its history (US-04.2) and a manual status change (US-04.4).
  */
 export function EquipmentDetailPage() {
   const { id } = useParams()
@@ -116,6 +127,7 @@ function EquipmentDetail({ item }: { item: Equipment }) {
   const settings = useSettings()
   const currency = settings.data?.settings.currency
   const [retiring, setRetiring] = useState(false)
+  const [changingStatus, setChangingStatus] = useState(false)
   const retired = item.status === 'RETIRED'
   const cover = warranty(item.warrantyExpiry)
 
@@ -168,6 +180,14 @@ function EquipmentDetail({ item }: { item: Equipment }) {
               <PermissionButton
                 permission={Permission.EQUIPMENT_MANAGE}
                 whenDenied="hide"
+                icon={<SwapOutlined />}
+                onClick={() => setChangingStatus(true)}
+              >
+                Change status
+              </PermissionButton>
+              <PermissionButton
+                permission={Permission.EQUIPMENT_MANAGE}
+                whenDenied="hide"
                 danger
                 icon={<InboxOutlined />}
                 onClick={() => setRetiring(true)}
@@ -207,13 +227,13 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         <StatTile
           label="Hour meter"
           value={
-            item.currentMeterReading !== undefined
+            typeof item.currentMeterReading === 'number'
               ? `${item.currentMeterReading.toLocaleString()} h`
               : '–'
           }
           icon={<DashboardOutlined />}
           tone="neutral"
-          hint={item.currentMeterReading !== undefined ? 'Latest reading' : 'No hour meter'}
+          hint={typeof item.currentMeterReading === 'number' ? 'Latest reading' : 'No hour meter'}
         />
         <StatTile
           label="Warranty"
@@ -246,7 +266,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                 <Col xs={24} lg={14}>
                   <Flex vertical gap={16}>
                     <DetailCard icon={<IdcardOutlined />} title="Identification">
-                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Asset code">{item.assetCode}</Descriptions.Item>
                         <Descriptions.Item label="Category">
                           {item.category?.name ?? '–'}
@@ -272,7 +297,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                     </DetailCard>
 
                     <DetailCard icon={<EnvironmentOutlined />} title="Placement">
-                      <Descriptions column={1} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Department">
                           {item.department ? (
                             <>
@@ -296,7 +326,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                     </DetailCard>
 
                     <DetailCard icon={<CalendarOutlined />} title="Lifecycle">
-                      <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                      <Descriptions
+                        className="workix-fields"
+                        layout="vertical"
+                        colon={false}
+                        column={{ xs: 1, sm: 2 }}
+                      >
                         <Descriptions.Item label="Purchased">
                           {formatDate(item.purchaseDate)}
                         </Descriptions.Item>
@@ -327,6 +362,11 @@ function EquipmentDetail({ item }: { item: Equipment }) {
             ),
           },
           {
+            key: 'components',
+            label: 'Components',
+            children: <EquipmentComponentsTab equipment={item} />,
+          },
+          {
             key: 'history',
             label: 'History',
             children: <EquipmentHistoryTab equipmentId={item.id} />,
@@ -335,6 +375,11 @@ function EquipmentDetail({ item }: { item: Equipment }) {
       />
 
       <RetireModal item={item} open={retiring} onClose={() => setRetiring(false)} />
+      <ChangeStatusModal
+        item={item}
+        open={changingStatus}
+        onClose={() => setChangingStatus(false)}
+      />
     </Flex>
   )
 }
@@ -350,9 +395,10 @@ function DetailCard({
 }) {
   return (
     <Card
+      className="workix-detail-card"
       title={
-        <Flex gap={10} align="center">
-          <IconChip icon={icon} size={28} />
+        <Flex gap={12} align="center">
+          <IconChip icon={icon} size={32} />
           {title}
         </Flex>
       }
@@ -366,14 +412,24 @@ function DetailCard({
 function LocationPath({ path }: { path: string }) {
   const parts = path.split(' / ')
   return (
-    <span>
+    <Flex align="center" gap={4} wrap>
       {parts.map((part, index) => (
-        <span key={index}>
+        <Flex key={index} align="center" gap={4}>
           {index > 0 && <Typography.Text type="secondary"> › </Typography.Text>}
-          {index === parts.length - 1 ? <strong>{part}</strong> : part}
-        </span>
+          <span
+            style={{
+              padding: '2px 10px',
+              borderRadius: 999,
+              background: index === parts.length - 1 ? TONES.accent.tint : TONES.neutral.tint,
+              color: index === parts.length - 1 ? TONES.accent.glyph : undefined,
+              fontWeight: index === parts.length - 1 ? 600 : 500,
+            }}
+          >
+            {part}
+          </span>
+        </Flex>
       ))}
-    </span>
+    </Flex>
   )
 }
 
@@ -402,7 +458,7 @@ function DowntimeCostCard({
       source: 'EQUIPMENT',
       label: 'This equipment',
       rate: item.downtimeCostPerHour,
-      note: item.downtimeCostPerHour !== undefined ? 'Its own rate' : 'No rate of its own',
+      note: typeof item.downtimeCostPerHour === 'number' ? 'Its own rate' : 'No rate of its own',
     },
     {
       source: 'DEPARTMENT',
@@ -410,7 +466,7 @@ function DowntimeCostCard({
       rate: item.department?.downtimeCostPerHour,
       note: !item.department
         ? 'No department'
-        : item.department.downtimeCostPerHour !== undefined
+        : typeof item.department.downtimeCostPerHour === 'number'
           ? 'Department rate'
           : 'Uses the organization default',
     },
@@ -544,6 +600,130 @@ function RetireModal({
           ]}
         >
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} placeholder="Replaced by PRS-07" />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
+
+/** Sets the status by hand (US-04.4). The reason is kept in the audit trail with who made the change. */
+function ChangeStatusModal({
+  item,
+  open,
+  onClose,
+}: {
+  item: Equipment
+  open: boolean
+  onClose: () => void
+}) {
+  const [form] = Form.useForm<{ status: EquipmentStatus; reason: string }>()
+  const { token } = theme.useToken()
+  const [error, setError] = useState<string | null>(null)
+  const queryClient = useQueryClient()
+  const { message } = App.useApp()
+
+  const change = useMutation({
+    mutationFn: ({ status, reason }: { status: EquipmentStatus; reason: string }) =>
+      equipmentApi.changeStatus(item.id, status, reason.trim(), item.version),
+    meta: { silent: true },
+    onSuccess: async (saved) => {
+      queryClient.setQueryData(['equipment', item.id], saved)
+      await queryClient.invalidateQueries({ queryKey: ['equipment'] })
+      void message.success(`${saved.assetCode} is now ${STATUS[saved.status].label.toLowerCase()}.`)
+      onClose()
+    },
+    onError: (e) =>
+      setError(
+        toApiError(e).code === 'STALE_VERSION'
+          ? 'Someone else changed this equipment in the meantime. Reload the page and try again.'
+          : toApiError(e).message,
+      ),
+  })
+
+  return (
+    <Modal
+      title={`Change the status of ${item.assetCode} ${item.name}`}
+      open={open}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Change status"
+      confirmLoading={change.isPending}
+      destroyOnHidden
+      afterOpenChange={(visible) => visible && setError(null)}
+    >
+      <Typography.Paragraph type="secondary">
+        Use this to correct the status when it does not match the floor. The change and its reason
+        are recorded in the audit trail.
+      </Typography.Paragraph>
+      <Flex
+        align="center"
+        gap={8}
+        style={{
+          marginBottom: 16,
+          padding: '10px 12px',
+          background: token.colorFillQuaternary,
+          borderRadius: token.borderRadius,
+        }}
+      >
+        <AssetCode code={item.assetCode} />
+        <EquipmentStatusBadge status={item.status} />
+      </Flex>
+      {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+      <Form form={form} layout="vertical" onFinish={(values) => change.mutate(values)}>
+        <Form.Item
+          label="New status"
+          name="status"
+          rules={[{ required: true, message: 'Choose the new status.' }]}
+        >
+          <Radio.Group
+            aria-label="New status"
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(140px, 1fr))',
+              gap: 8,
+            }}
+          >
+            {SETTABLE_STATUSES.filter((status) => status !== item.status).map((status) => (
+              <Radio.Button
+                key={status}
+                value={status}
+                style={{
+                  height: 'auto',
+                  padding: '12px 14px',
+                  borderRadius: token.borderRadius,
+                  borderInlineStartWidth: 1,
+                }}
+              >
+                <Flex align="center" gap={10}>
+                  <span
+                    aria-hidden
+                    style={{
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      background: TONES[STATUS[status].tone].mark,
+                      boxShadow: `0 0 0 4px ${TONES[STATUS[status].tone].tint}`,
+                      flex: 'none',
+                    }}
+                  />
+                  <Typography.Text strong>{STATUS[status].label}</Typography.Text>
+                </Flex>
+              </Radio.Button>
+            ))}
+          </Radio.Group>
+        </Form.Item>
+        <Form.Item
+          label="Reason"
+          name="reason"
+          rules={[
+            { required: true, whitespace: true, message: 'Say why the status changes.' },
+            { max: 500 },
+          ]}
+        >
+          <Input.TextArea
+            autoSize={{ minRows: 2, maxRows: 4 }}
+            placeholder="Restarted after the night shift"
+          />
         </Form.Item>
       </Form>
     </Modal>

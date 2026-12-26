@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterEach, beforeEach, vi } from 'vitest'
 import { resetSessionForTests } from '../auth/session'
+import { notificationsApi } from '../notifications/notificationsApi'
 
 // jsdom has no layout engine; Ant Design needs these browser APIs to exist.
 Object.defineProperty(window, 'matchMedia', {
@@ -30,6 +31,8 @@ window.ResizeObserver ??= class {
 
 beforeEach(() => {
   resetSessionForTests()
+  // The bell is on every page and asks at once; tests about notifications override this.
+  vi.spyOn(notificationsApi, 'unreadCount').mockResolvedValue(0)
 })
 
 afterEach(() => {

@@ -43,7 +43,7 @@ export interface Equipment {
   modelNumber?: string
   serialNumber?: string
   /** `downtimeCostPerHour` is missing when the department uses the organization default. */
-  department?: { id: string; name: string; downtimeCostPerHour?: number; active: boolean }
+  department?: { id: string; name: string; downtimeCostPerHour?: number | null; active: boolean }
   /** `path` is for example "Main plant / Press shop / Line 1". */
   location?: { id: string; type: string; path: string; active: boolean }
   /** Dates are `YYYY-MM-DD`. */
@@ -53,10 +53,11 @@ export interface Equipment {
   criticality: Criticality
   status: EquipmentStatus
   /** The equipment's own rate; missing when it has none. */
-  downtimeCostPerHour?: number
+  downtimeCostPerHour?: number | null
   /** The rate that applies: its own, its department's or the organization default (FR-02). */
   effectiveDowntimeCostPerHour: { perHour: number; source: DowntimeCostSource }
-  currentMeterReading?: number
+  /** Missing or null when the equipment has no hour meter. */
+  currentMeterReading?: number | null
   retiredAt?: string
   retirementReason?: string
   createdAt: string
@@ -102,7 +103,46 @@ export interface EquipmentCategory {
   name: string
   description?: string
   active: boolean
+  createdAt?: string
+  updatedAt?: string
   version: number
+}
+
+export interface CategoryFilter extends PageParams {
+  /** Missing: active and deactivated categories. */
+  active?: boolean
+}
+
+export interface CategoryRequest {
+  name: string
+  description: string | null
+}
+
+/** Statuses that can be set by hand; retiring has its own action. */
+export const SETTABLE_STATUSES: EquipmentStatus[] = ['RUNNING', 'STOPPED', 'UNDER_MAINTENANCE']
+
+/** A part of a piece of equipment that can fail on its own (US-04.4). */
+export interface EquipmentComponent {
+  id: string
+  equipmentId: string
+  name: string
+  manufacturer?: string
+  partNumber?: string
+  serialNumber?: string
+  description?: string
+  /** Deactivated components stay visible but cannot be named in new breakdown reports. */
+  active: boolean
+  createdAt: string
+  updatedAt: string
+  version: number
+}
+
+export interface ComponentRequest {
+  name: string
+  manufacturer: string | null
+  partNumber: string | null
+  serialNumber: string | null
+  description: string | null
 }
 
 export type HistoryKind = 'WORK_ORDER' | 'BREAKDOWN' | 'DOWNTIME' | 'INVESTIGATION'
@@ -171,6 +211,17 @@ export const equipmentApi = {
     return (await apiClient.post<Equipment>(`/equipment/${id}/retire`, { reason, version })).data
   },
 
+  /** Sets RUNNING, STOPPED or UNDER_MAINTENANCE by hand; the reason goes to the audit trail. */
+  async changeStatus(
+    id: string,
+    status: EquipmentStatus,
+    reason: string,
+    version: number,
+  ): Promise<Equipment> {
+    return (await apiClient.post<Equipment>(`/equipment/${id}/status`, { status, reason, version }))
+      .data
+  },
+
   async categories(): Promise<EquipmentCategory[]> {
     return (
       await apiClient.get<PageResponse<EquipmentCategory>>('/equipment-categories', {
@@ -179,7 +230,77 @@ export const equipmentApi = {
     ).data.content
   },
 
-  async createCategory(name: string): Promise<EquipmentCategory> {
-    return (await apiClient.post<EquipmentCategory>('/equipment-categories', { name })).data
+  async createCategory(name: string, description?: string | null): Promise<EquipmentCategory> {
+    return (
+      await apiClient.post<EquipmentCategory>('/equipment-categories', {
+        name,
+        ...(description ? { description } : {}),
+      })
+    ).data
+  },
+
+  async listCategories(filter: CategoryFilter): Promise<PageResponse<EquipmentCategory>> {
+    return (
+      await apiClient.get<PageResponse<EquipmentCategory>>('/equipment-categories', {
+        params: filter,
+      })
+    ).data
+  },
+
+  async updateCategory(
+    id: string,
+    request: CategoryRequest & { version: number },
+  ): Promise<EquipmentCategory> {
+    return (await apiClient.put<EquipmentCategory>(`/equipment-categories/${id}`, request)).data
+  },
+
+  async deactivateCategory(id: string, version: number): Promise<EquipmentCategory> {
+    return (
+      await apiClient.post<EquipmentCategory>(`/equipment-categories/${id}/deactivate`, {
+        version,
+      })
+    ).data
+  },
+
+  async activateCategory(id: string, version: number): Promise<EquipmentCategory> {
+    return (
+      await apiClient.post<EquipmentCategory>(`/equipment-categories/${id}/activate`, { version })
+    ).data
+  },
+
+  /** Every component of the equipment, active and deactivated, by name. */
+  async components(equipmentId: string, active?: boolean): Promise<EquipmentComponent[]> {
+    return (
+      await apiClient.get<PageResponse<EquipmentComponent>>('/equipment-components', {
+        params: { equipmentId, active, size: 100, sort: 'name,asc' },
+      })
+    ).data.content
+  },
+
+  async createComponent(
+    request: ComponentRequest & { equipmentId: string },
+  ): Promise<EquipmentComponent> {
+    return (await apiClient.post<EquipmentComponent>('/equipment-components', request)).data
+  },
+
+  async updateComponent(
+    id: string,
+    request: ComponentRequest & { version: number },
+  ): Promise<EquipmentComponent> {
+    return (await apiClient.put<EquipmentComponent>(`/equipment-components/${id}`, request)).data
+  },
+
+  async deactivateComponent(id: string, version: number): Promise<EquipmentComponent> {
+    return (
+      await apiClient.post<EquipmentComponent>(`/equipment-components/${id}/deactivate`, {
+        version,
+      })
+    ).data
+  },
+
+  async activateComponent(id: string, version: number): Promise<EquipmentComponent> {
+    return (
+      await apiClient.post<EquipmentComponent>(`/equipment-components/${id}/activate`, { version })
+    ).data
   },
 }

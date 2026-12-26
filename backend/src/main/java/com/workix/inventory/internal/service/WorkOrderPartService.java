@@ -59,14 +59,16 @@ public class WorkOrderPartService {
     private final StockMovementRepository movements;
     private final WorkOrderDirectory workOrders;
     private final CurrentUserProvider currentUser;
+    private final LowStockAlerts lowStock;
 
     WorkOrderPartService(WorkOrderPartRepository lines, SparePartRepository parts, StockMovementRepository movements,
-            WorkOrderDirectory workOrders, CurrentUserProvider currentUser) {
+            WorkOrderDirectory workOrders, CurrentUserProvider currentUser, LowStockAlerts lowStock) {
         this.lines = lines;
         this.parts = parts;
         this.movements = movements;
         this.workOrders = workOrders;
         this.currentUser = currentUser;
+        this.lowStock = lowStock;
     }
 
     /** Filters for the list; {@code null} means "any". */
@@ -120,11 +122,13 @@ public class WorkOrderPartService {
         WorkOrderPart line = lines.findByWorkOrderIdAndPartId(workOrderId, partId)
                 .orElseGet(() -> new WorkOrderPart(workOrderId, partId, user.userId()));
         line.require(quantity);
+        boolean wasLow = part.isLowStock();
         if (reserve) {
             part.reserve(quantity);
             line.reserved(quantity);
         }
         lines.saveAndFlush(line);
+        lowStock.check(part, wasLow);
         return new LineView(line, part, order);
     }
 
@@ -132,9 +136,12 @@ public class WorkOrderPartService {
     @Transactional
     public LineView reserve(UUID lineId, BigDecimal quantity) {
         Locked locked = lock(lineId, RESERVABLE, "reserve parts for");
+        boolean wasLow = locked.part().isLowStock();
         locked.part().reserve(quantity);
         locked.line().reserved(quantity);
-        return flushed(locked);
+        LineView view = flushed(locked);
+        lowStock.check(locked.part(), wasLow);
+        return view;
     }
 
     /** Gives held stock free again; {@code null} releases everything held for the line. */
@@ -163,10 +170,13 @@ public class WorkOrderPartService {
         SparePart part = locked.part();
         WorkOrderPart line = locked.line();
         BigDecimal fromReservation = line.fromReservation(quantity);
+        boolean wasLow = part.isLowStock();
         BigDecimal cost = part.issue(quantity, fromReservation);
         line.issued(quantity, fromReservation, cost);
         movements.save(StockMovement.issue(part, line, quantity, part.getAverageUnitCost(), user.userId()));
-        return flushed(locked);
+        LineView view = flushed(locked);
+        lowStock.check(part, wasLow);
+        return view;
     }
 
     /** Gives unused parts back into stock, at the cost they were issued at. */

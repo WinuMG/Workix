@@ -130,6 +130,28 @@ public class Equipment extends OrganizationOwnedEntity {
     }
 
     /**
+     * A person with {@code EQUIPMENT_MANAGE} sets the status by hand (US-04.4), for example to correct it after a
+     * restart nobody recorded. Retiring has its own action ({@link #retire}), because it also makes the equipment
+     * read-only.
+     *
+     * @throws BusinessRuleException            {@code EQUIPMENT_RETIRED} for retired equipment, and
+     *                                          {@code STATUS_NOT_SETTABLE} when {@code target} is {@code RETIRED}
+     * @throws InvalidStateTransitionException when the equipment already has that status
+     */
+    public void changeStatus(EquipmentStatus target) {
+        Objects.requireNonNull(target, "target");
+        requireNotRetired("change the status of");
+        if (target == EquipmentStatus.RETIRED) {
+            throw new BusinessRuleException(EquipmentErrorCode.STATUS_NOT_SETTABLE,
+                    "Equipment is retired with the retire action, which also records why.");
+        }
+        if (status == target) {
+            throw new InvalidStateTransitionException("equipment", status, "set status " + target + " on");
+        }
+        status = target;
+    }
+
+    /**
      * Downtime began (US-06.2): running equipment is now stopped. Equipment already stopped or under maintenance
      * stays as it is.
      *
