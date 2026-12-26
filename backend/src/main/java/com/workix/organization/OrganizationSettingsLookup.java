@@ -26,6 +26,15 @@ public interface OrganizationSettingsLookup {
     /** The weights of the priority score (FR-07); they add up to exactly 1.00. */
     PriorityWeights priorityWeights();
 
+    /**
+     * How many failures of the same equipment and category within {@link #repeatFailureWindowDays()} count as a
+     * repeat failure that must be investigated (US-10.1, default 3).
+     */
+    int repeatFailureThreshold();
+
+    /** The window, in days, in which {@link #repeatFailureThreshold()} failures make a repeat failure (default 30). */
+    int repeatFailureWindowDays();
+
     /** How many days before its due date a preventive work order is created (FR-03, default 7). */
     int pmLeadTimeDays();
 

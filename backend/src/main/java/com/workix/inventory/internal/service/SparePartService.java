@@ -47,14 +47,16 @@ public class SparePartService {
     private final WorkOrderDirectory workOrders;
     private final UserDirectory users;
     private final CurrentUserProvider currentUser;
+    private final LowStockAlerts lowStock;
 
     SparePartService(SparePartRepository parts, StockMovementRepository movements, WorkOrderDirectory workOrders,
-            UserDirectory users, CurrentUserProvider currentUser) {
+            UserDirectory users, CurrentUserProvider currentUser, LowStockAlerts lowStock) {
         this.parts = parts;
         this.movements = movements;
         this.workOrders = workOrders;
         this.users = users;
         this.currentUser = currentUser;
+        this.lowStock = lowStock;
     }
 
     /**
@@ -127,8 +129,11 @@ public class SparePartService {
         SparePart part = lock(id);
         part.checkVersion(version);
         requirePartNumberFree(details.partNumber(), id);
+        boolean wasLow = part.isLowStock();
         part.change(details);
-        return save(part);
+        save(part);
+        lowStock.check(part, wasLow);
+        return part;
     }
 
     /** Stock delivered (US-09.1); the average cost takes the receipt's unit cost into account. */
@@ -153,10 +158,12 @@ public class SparePartService {
                     "Say what happened when the reason is Other.");
         }
         SparePart part = lock(id);
+        boolean wasLow = part.isLowStock();
         part.adjust(adjustment.change());
         movements.save(StockMovement.adjustment(part, adjustment.change(), adjustment.reason(),
                 blankToNull(adjustment.reference()), notes, user.userId()));
         parts.flush();
+        lowStock.check(part, wasLow);
         return part;
     }
 

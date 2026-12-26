@@ -1,12 +1,22 @@
 package com.workix.priority;
 
+import com.workix.equipment.Criticality;
+import com.workix.equipment.EquipmentCriticalityChanged;
+import com.workix.equipment.EquipmentStatus;
+import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.UserDirectory;
+import com.workix.organization.OrganizationDirectory;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.organization.OrganizationSettingsLookup.PriorityWeights;
 import com.workix.priority.PriorityEngine.AssessmentCause;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
+import com.workix.workorder.UnfinishedWorkOrders;
+import com.workix.workorder.UnfinishedWorkOrders.UnfinishedWorkOrder;
 import com.workix.workorder.WorkOrderPriorities;
 import com.workix.workorder.WorkOrderPriority;
+import com.workix.workorder.WorkOrderType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -17,6 +27,8 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.math.BigDecimal;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -27,7 +39,8 @@ import static org.mockito.BDDMockito.then;
 
 /**
  * Module test of the priority engine: it stores every calculation, sets the result on the work order through
- * {@link WorkOrderPriorities} and publishes {@link PriorityUpdated}; new weights get a new algorithm version.
+ * {@link WorkOrderPriorities} and publishes {@link PriorityUpdated}; new weights get a new algorithm version. It
+ * recalculates unfinished orders when their equipment stops, restarts or changes criticality (sub-task 07.1.4).
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -36,8 +49,22 @@ class PriorityModuleIT {
     @MockitoBean
     OrganizationSettingsLookup settings;
 
+    /** The due-date job lists the organizations through it; this test does not run the job. */
+    @MockitoBean
+    OrganizationDirectory organizations;
+
     @MockitoBean
     WorkOrderPriorities workOrders;
+
+    @MockitoBean
+    UnfinishedWorkOrders unfinished;
+
+    /** Overrides (US-07.2) name who made them; these tests make none. */
+    @MockitoBean
+    CurrentUserProvider currentUser;
+
+    @MockitoBean
+    UserDirectory users;
 
     @Autowired
     PriorityEngine engine;
@@ -54,6 +81,20 @@ class PriorityModuleIT {
         workOrder = workOrderRow();
         given(settings.priorityWeights()).willReturn(weights("0.20", "0.25", "0.20", "0.25", "0.10"));
         given(workOrders.applyCalculated(any(), any(), any())).willReturn(true);
+        given(settings.timeZone()).willReturn(ZoneOffset.UTC);
+    }
+
+    /** The order's equipment, as the order row refers to it. */
+    UUID equipmentOf(UUID order) {
+        return jdbc.queryForObject("select equipment_id from work_order where id = ?", UUID.class, order);
+    }
+
+    List<String> causes() {
+        return jdbc.queryForList("""
+                select cause || ' ' || rating_criticality || rating_severity || rating_impact || rating_safety
+                       || rating_urgency
+                from priority_assessment where organization_id = ? and work_order_id = ? order by created_at, id""",
+                String.class, organization, workOrder);
     }
 
     static PriorityWeights weights(String c, String s, String i, String r, String u) {
@@ -143,5 +184,35 @@ class PriorityModuleIT {
         assertThat(result.priority()).isEqualTo(WorkOrderPriority.CRITICAL);
         assertThat(result.algorithmVersion()).isNull();
         assertThat(events.stream(PriorityUpdated.class)).isEmpty();
+    }
+
+    @Test
+    void stoppedEquipmentRaisesTheUrgencyOfItsUnfinishedOrders(Scenario scenario) {
+        UUID equipment = equipmentOf(workOrder);
+        TenantContext.runAs(organization, () -> engine.assessWorkOrder(workOrder, new PriorityFactors(4, 4, 4, 3, 3),
+                AssessmentCause.WORK_ORDER_CREATED));
+        given(unfinished.forEquipment(equipment)).willReturn(
+                List.of(new UnfinishedWorkOrder(workOrder, equipment, WorkOrderType.CORRECTIVE, null)));
+
+        scenario.publish(new EquipmentStatusChanged(UUID.randomUUID(), organization, equipment, "PRS-01",
+                        EquipmentStatus.RUNNING, EquipmentStatus.STOPPED, UUID.randomUUID(), "Hydraulic leak"))
+                .andWaitForStateChange(this::causes, causes -> causes.size() == 2)
+                .andVerify(causes -> assertThat(causes)
+                        .containsExactly("WORK_ORDER_CREATED 44433", "EQUIPMENT_STATUS_CHANGED 44435"));
+    }
+
+    @Test
+    void aNewCriticalityIsUsedForTheUnfinishedOrders(Scenario scenario) {
+        UUID equipment = equipmentOf(workOrder);
+        TenantContext.runAs(organization, () -> engine.assessWorkOrder(workOrder, new PriorityFactors(4, 2, 2, 2, 3),
+                AssessmentCause.WORK_ORDER_CREATED));
+        given(unfinished.forEquipment(equipment)).willReturn(
+                List.of(new UnfinishedWorkOrder(workOrder, equipment, WorkOrderType.CORRECTIVE, null)));
+
+        scenario.publish(new EquipmentCriticalityChanged(UUID.randomUUID(), organization, equipment, "PRS-01",
+                        Criticality.HIGH, Criticality.CRITICAL, UUID.randomUUID()))
+                .andWaitForStateChange(this::causes, causes -> causes.size() == 2)
+                .andVerify(causes -> assertThat(causes)
+                        .containsExactly("WORK_ORDER_CREATED 42223", "CRITICALITY_CHANGED 52223"));
     }
 }

@@ -425,7 +425,7 @@ function EquipmentFormContent({ existing }: { existing?: Equipment }) {
                 {existing ? (
                   <Form.Item label="Hour meter">
                     <Typography.Text>
-                      {existing.currentMeterReading !== undefined
+                      {typeof existing.currentMeterReading === 'number'
                         ? `${existing.currentMeterReading.toLocaleString()} h`
                         : 'No hour meter'}
                     </Typography.Text>

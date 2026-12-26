@@ -133,15 +133,17 @@ Specification 8.4. The organization of a request comes **only from the access to
 - `POST /api/v1/organizations` is public: it registers an organization (factory details, time zone, currency), copies the six standard roles into it and creates its first System Administrator, all in one transaction. The server picks the organization id. The organization module allows it in its own security filter chain (`RegistrationSecurityConfiguration`); every other endpoint still needs a token.
 - `GET/PUT /api/v1/organization` and `/api/v1/settings` work on the caller's own organization. Other modules will read settings (priority weights, downtime cost, time zone) through the organization module; changes are announced with `OrganizationSettingsChanged`.
 - Roles are organization-owned (see [docs/access-matrix.md](docs/access-matrix.md)). Use `OrganizationAccessSetup` to give a new organization its roles and administrator; in tests, `IdentityTestSupport.TestUsers` does it for any organization id.
-- Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail.
+- Users are never deleted. Deactivating one revokes all their refresh tokens (their access token stays valid until it expires, at most 15 minutes) and blocks login. Identity publishes `UserDeactivated`, `UserActivated`, `UserRolesChanged` and `RoleChanged` for the audit trail, and `UserLoggedIn`, `LoginFailed` (wrong password, locked out, already locked, deactivated), `RefreshTokenReuseDetected` and `PermissionDenied` (any 403 of a logged-in user, from Spring Security's `AuthorizationDeniedEvent`).
 
 ### Equipment
 
 - `/api/v1/equipment` is the equipment registry (US-04.1). The asset code is unique in the organization and stored in upper case. Equipment is never deleted: `POST /equipment/{id}/retire` (reason required) makes it read-only (422 `EQUIPMENT_RETIRED`) and publishes `EquipmentStatusChanged`. Edits carry the `version` they were based on (409 `STALE_VERSION`).
 - The downtime cost per hour that applies comes from the equipment, then its department, then the organization default (`effectiveDowntimeCostPerHour` with its `source`). Other modules get it through `EquipmentDowntimeCost`.
 - Departments and locations belong to the organization module; equipment reads them through `OrganizationStructure`, never their tables. A location filter also finds the equipment in the locations inside it.
-- Categories can be listed and added (`/api/v1/equipment-categories`); editing and deactivating them, components and manual status changes come with US-04.4.
-- Other modules look equipment up through `EquipmentCatalog` (asset code, name, status, criticality).
+- Categories (`/api/v1/equipment-categories`, US-04.4) are listed, added, edited (`PUT`), deactivated and reactivated (`POST /{id}/deactivate|activate` with the `version`). A deactivated category stays on the equipment that has it and in lists (`?active=false`); only choosing it for equipment is refused (422 `CATEGORY_INACTIVE`). The frontend manages them at `/equipment/categories`.
+- Components (`/api/v1/equipment-components`, US-04.4) are parts of one piece of equipment that can fail on their own. A flat resource filtered by `?equipmentId=`, so each component has one address; names are unique per equipment (409 `COMPONENT_NAME_TAKEN`). They are deactivated, never deleted: a deactivated component stays visible in history but a breakdown report can no longer name it (422 `COMPONENT_INACTIVE` from failure analysis). Components of retired equipment are read-only. The equipment page shows them on its Components tab, and the breakdown report offers the active ones.
+- Manual status change: `POST /equipment/{id}/status` with `status` (`RUNNING`, `STOPPED` or `UNDER_MAINTENANCE`), a required `reason` and the `version` (US-04.4). Needs `EQUIPMENT_MANAGE`; setting the current status is 409 `INVALID_STATE_TRANSITION`, `RETIRED` is 422 `STATUS_NOT_SETTABLE` (retire has its own action). Every status change, manual or automatic (retire, work started on stopped equipment), publishes `EquipmentStatusChanged` with who made it and why; the audit trail (US-14.1) records it from that event.
+- Other modules look equipment up through `EquipmentCatalog` (asset code, name, status, criticality, and components with `findComponent`).
 
 ### Work orders
 
@@ -162,7 +164,7 @@ US-05.1 (create, plan and assign), under `/api/v1`. Starting, holding, completin
 - **Retired equipment** gets no new orders and no new technicians (422 `EQUIPMENT_RETIRED`); unknown equipment (or another organization's) is 422 `UNKNOWN_EQUIPMENT`.
 - **Status history** (`work_order_status_history`) keeps every status change and every change of technicians with who, when, the reason, the lead (and the lead it replaced) and the helpers after the change. `work_order_assignment` rows are never deleted; taking someone off an order sets `released_at`.
 - **Concurrency**: every change carries the `version` it was based on (409 `STALE_VERSION`). A change locks the order and always takes a new version, also when only the helpers or the checklist change, so of two changes made at the same moment exactly one wins.
-- **Events**: `WorkOrderCreated`; `WorkOrderAssigned` for every (re)assignment, whose `newlyAssignedTechnicianIds` are the people to notify (the notification module comes with US-11.1); `WorkOrderStatusChanged` for status transitions (OPEN to ASSIGNED here).
+- **Events**: `WorkOrderCreated`; `WorkOrderAssigned` for every (re)assignment, whose `newlyAssignedTechnicianIds` are the people the notification module notifies (US-11.1); `WorkOrderPriorityChanged` when a manager changes the priority in the plan; `WorkOrderStatusChanged` for status transitions (OPEN to ASSIGNED here).
 - **Other modules create orders** through `WorkOrderIntake`: `createCorrective` for a breakdown report (one order per report, even when the event is delivered twice) and `createPreventive` for a schedule (at most one unfinished order per schedule, specification 10.3; the schedule's checklist is copied). Both are system-created (`createdBy` empty).
 - Work orders read equipment through `EquipmentCatalog` and users through `UserDirectory`, never their tables.
 
@@ -186,28 +188,97 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - **Actual duration** (`execution.workedMinutes`) is the time spent IN_PROGRESS, holds excluded; rework after a rejection adds to it.
 - **Concurrency** (05.2.4): status and checklist changes carry the `version` and lock the order, so of two changes at the same moment exactly one succeeds and the other gets 409 `STALE_VERSION`. Labor and notes do not make other people's copies stale.
 - **Parts before cancelling** (05.3.3): cancel asks every `IssuedParts` bean (implemented by inventory, US-09.2) for parts issued and neither returned nor consumed; any → 422 `PARTS_NOT_SETTLED`.
-- A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); overrides come with US-07.2.
-- Not here yet: audit entries (US-14.1 consumes the events), notifications (US-11.1).
+- A calculated priority cannot be changed by editing the plan (422 `PRIORITY_IS_CALCULATED`); a manager overrides it instead (US-07.2, below).
 - `WorkOrderStatusChanged` carries `changedAt`: completing an order ends the downtime linked to it at that moment (US-06.2), and cancelling it releases its reserved parts (US-09.2).
 
-### Priority engine (US-07.1 core)
+### Priority engine (US-07.1)
 
 - `PriorityEngine.calculate(factors)` and `assessWorkOrder(workOrderId, factors, cause)`: FR-07 `P = wC·C + wS·S + wI·I + wR·R + wU·U` with `BigDecimal`, rounded half up to two decimals, then banded (≥ 4.50 Critical, ≥ 3.75 High, ≥ 2.50 Medium, else Low). Safety overrides after the score: R = 5 Critical, R = 4 at least High. `Urgency.rating` gives U.
 - Weights come from the organization settings (`OrganizationSettingsLookup`). Every distinct set of weights is stored once as `priority_weight_set` with an algorithm version (`PRI-1.0`, `PRI-1.1`, …); every calculation is stored in `priority_assessment` with its inputs, contributions and result and is never changed.
 - The engine sets class and score on the order through `WorkOrderPriorities` (finished orders keep theirs) and publishes `PriorityUpdated`.
-- Not here yet: daily and equipment-stop recalculation (07.1.4), manual override and the badge breakdown (US-07.2).
+- Recalculation (07.1.4) of unfinished orders that were calculated before (orders whose priority was set by hand are left alone). Only the changed rating is worked out again; severity, impact and safety risk are kept from the latest calculation, and a recalculation that changes no rating stores nothing (listeners are idempotent). Each one is stored with its cause:
+  - `EQUIPMENT_STATUS_CHANGED`: listener on `EquipmentStatusChanged`. `STOPPED` and `UNDER_MAINTENANCE` count as stopped (U = 5); a restart gives U from the due date and order type again.
+  - `CRITICALITY_CHANGED`: listener on `EquipmentCriticalityChanged`, which equipment publishes when an edit changes the criticality (C).
+  - `DUE_DATE_APPROACHED`: `PriorityRecalculationJob`, hourly (`workix.priority.recalculation.cron`, default minute 5) because each organization's day starts at its own midnight; it looks at orders due within 7 days or overdue, in the organization's time zone.
+  - Outside an equipment status change, "stopped" is kept from the latest calculation (U = 5), because a breakdown report can say the machine stopped before the equipment record does (until downtime tracking, US-06.2, sets the status).
+- Work orders give the engine their unfinished orders through `UnfinishedWorkOrders` (by equipment, or due on or before a date).
 - FR-07's second worked example (C3 S2 I2 R5 U3) prints 3.00; the weights give 3.05. The result, Critical by safety override, is the same.
+
+### Preventive maintenance (US-08.1, US-08.2)
+
+Under `/api/v1`; every endpoint needs `MAINTENANCE_PLAN_MANAGE`.
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /maintenance-schedules` | Lists schedules by next due date. Filters: `q` (title), `equipmentId`, `active`. |
+| `GET /maintenance-schedules/due?days=30` | Active schedules due within `days` (0–365), and every overdue one. |
+| `GET /maintenance-schedules/{id}` | One schedule with its checklist template and the work order of the current cycle. |
+| `POST /maintenance-schedules` | Creates a schedule: equipment (not retired), title, instructions, interval (every n `DAYS`, `WEEKS` or `MONTHS`), due basis, first due date, lead time, grace period, "needs line shutdown" and checklist. |
+| `PUT /maintenance-schedules/{id}` | Changes the plan (`version` required). The equipment cannot change; an existing work order keeps its plan. |
+| `POST /maintenance-schedules/{id}/pause`, `/resume` | A paused schedule creates no work orders. Resuming checks the equipment again. |
+| `POST /maintenance-schedules/{id}/work-order` | "Create work order now" (08.1.3): this cycle's order, without waiting for the daily run. |
+
+- **Due basis**: `FLOATING` (the default) sets the next due date to the completion date plus the interval; `FIXED` sets it to the previous due date plus the interval, however late the work was. Months keep the day of the month and clamp at the month end (31 January + 1 month = 28 or 29 February). `DueDates` holds the rules and `DueDatesTest` covers them.
+- **Lead time and grace period**: empty in a request means the organization's defaults (`pmLeadTimeDays`, 7, and `pmGracePeriodDays`, 0). The work order is created lead-time days before the due date and is due on the due date. A schedule is **overdue** once the due date plus the grace period has passed and the work is not completed; the response says so in `dueState` (`UPCOMING`, `DUE_SOON`, `DUE`, `OVERDUE`, `PAUSED`) and `overdueDays`.
+- **Daily job** (08.2.1): `PreventiveWorkOrderJob` (lock `preventive-work-orders`) runs hourly (`workix.maintenance.preventive.cron`) and does the work for each organization once its local time has reached `workix.maintenance.preventive.run-at` (01:00), so every factory gets its run at 01:00 in its own time zone. It is idempotent: a schedule whose cycle already has an order is skipped, each schedule is locked and handled in its own transaction, and one schedule's failure is logged without stopping the others.
+- **One open order per schedule**: enforced twice, by the schedule (it remembers the current order; a cancelled order frees the cycle) and by the partial unique index `uk_work_order_open_per_schedule` on `work_order`. "Create work order now" on a cycle that has one is 422 `WORK_ORDER_ALREADY_OPEN`; on a paused schedule 422 `SCHEDULE_INACTIVE`.
+- **The order** is created through `WorkOrderIntake.createPreventive` with the instructions and checklist copied, and scored by the priority engine with C from the equipment's criticality, S = 1, I = 2 (4 when the work needs a line shutdown), R = 1 and U from the due date (08.2.3).
+- **Closing the order** (`MaintenanceCompleted` from the work order module) records the completion date in the organization's time zone and moves the schedule to its next due date. The listener acts only for the schedule's current order, so a repeated event changes nothing.
+- **Retired equipment** cannot be scheduled (422 `EQUIPMENT_RETIRED`, unknown equipment 422 `UNKNOWN_EQUIPMENT`); retiring equipment pauses its schedules.
+- `maintenance_schedule.current_work_order_id` has no foreign key on purpose: the work order module owns that table, and the module reads orders through its API only.
+- Every change publishes `MaintenanceScheduleChanged` (`CREATED`, `UPDATED`, `PAUSED`, `RESUMED`, `COMPLETED`); the audit trail records it with the next due date before and after.
+- The **Maintenance plans** page (`/maintenance-plans`) shows "Upcoming and overdue" (7, 30 or 90 days ahead) and "All schedules", a form with the checklist template, and a detail page with "Create work order now", Edit, and Pause or Resume.
+
+### Priority override and breakdown (US-07.2)
+
+| Endpoint | Permission | What it does |
+|---|---|---|
+| `GET /work-orders/{id}/priority` | `WORK_ORDER_READ` | The latest calculation factor by factor (rating, weight, contribution), score, band, safety minimum, algorithm version and cause, plus the override that applies. `calculation` is empty when the priority was set by hand. |
+| `PUT /work-orders/{id}/priority-override` | `PRIORITY_OVERRIDE` | `{priority, reason, version}`: sets the class. Reason required (400). Never below the safety minimum (422 `OVERRIDE_BELOW_SAFETY_MINIMUM`); only calculated orders (422 `PRIORITY_NOT_CALCULATED`); not on finished orders (409). |
+| `DELETE /work-orders/{id}/priority-override?version=` | `PRIORITY_OVERRIDE` | The latest calculated priority applies again (422 `PRIORITY_NOT_OVERRIDDEN` when there is none). |
+
+- Every override and removal is a row of `priority_override` (never changed); the latest row of an order says whether an override applies. Each one publishes `PriorityOverridden`, which the audit trail records as `PRIORITY_OVERRIDDEN` / `PRIORITY_OVERRIDE_REMOVED` with the reason.
+- **Overrides survive recalculation**: the engine still stores every calculation and sets the new score on the order, but the order keeps the overridden class, raised to the new safety minimum if one comes (an R = 5 correction still makes it Critical).
+- An override and a recalculation of the same order take a transaction-scoped advisory lock on the order, so neither works from a stale view; the override also carries the order's `version` (409 `STALE_VERSION`).
+- Frontend: the priority badge on the work order opens the factor breakdown; the work order's *Priority* card shows the breakdown, the override with reason and author, and the *Override priority* dialog (classes below the safety minimum cannot be chosen).
 
 ### Breakdown reports (US-06.1)
 
 | Endpoint | Permission | What it does |
 | --- | --- | --- |
 | `POST /failures` | `BREAKDOWN_REPORT` | Reports a breakdown: equipment (not retired), optional component of that equipment, failure time (not in the future), symptoms, stopped or not, category (FR-05) and severity, production impact and safety risk (1–5). |
-| `GET /failures`, `GET /failures/{id}` | `FAILURE_READ` | Breakdown reports with their work order. List and detail pages come with US-06.3. |
+| `GET /failures`, `GET /failures/{id}` | `FAILURE_READ` | Breakdown reports with their work order, newest first; filters `status`, `category` (both repeatable) and `equipmentId`. |
 | `PUT /failures/{id}/assessment` | `FAILURE_INVESTIGATE` | The maintenance manager confirms or corrects the three ratings (`version` required); a change recalculates the priority. |
 
 - Reporting is one transaction: the report (`FR-000001`, …), its corrective work order (`source` BREAKDOWN, created by the system) with the priority calculated (C from the equipment's criticality, S/I/R from the report, U = 5 if stopped else 3), the stored calculation, and `FailureReported` (downtime, US-06.2, opens on it).
 - The reported ratings are kept as entered; the ones that apply are shown next to them.
+
+#### Failure report lifecycle (US-06.3)
+
+Nobody sets a report's status. It follows the corrective work order, so there is no endpoint for it:
+
+| Work order | Failure report |
+| --- | --- |
+| Open, Assigned, Cancelled | `REPORTED` |
+| In progress, On hold | `IN_REPAIR` (also after a rejected verification) |
+| Completed | `RESOLVED` |
+| Closed | `CLOSED`, or still `RESOLVED` while a required investigation is open |
+
+- `FailureReportListener` reacts to `WorkOrderStatusChanged`. It reads the order's current status under a lock on the report instead of trusting the event, so an event that arrives twice or late cannot move the report back.
+- An investigation is required when the severity or safety risk that applies is 4 or more (FR-05). `investigation` in the response is `NOT_REQUIRED`, `OPEN` or `COMPLETE`. Correcting the ratings checks the status again: lowering them can close a waiting report, raising them on a closed report takes it back to `RESOLVED`.
+- **Until US-10.2 records investigations, none can be complete, so a report that requires one stays `RESOLVED`.** US-10.2 implements `Investigations` (replacing `NoInvestigationsYet`) and updates the report when an investigation completes. Repeat failures (US-10.1) also require an investigation and belong in `FailureReport.requiresInvestigation`.
+- Every change publishes `FailureReportStatusChanged`, which the audit trail records. `V26` gives reports made before this story the status their work order had reached.
+- Frontend: **Failures** (`/failures`) lists the reports with a tile per status; `/failures/:id` shows the progress, what still blocks closing, the ratings and the work order.
+
+### Audit trail (US-14.1)
+
+- `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
+- Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
+- Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
+- Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports with their status changes, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
+- Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
+- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
+- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.
 
 ### Downtime events (US-06.2)
 
@@ -257,6 +328,57 @@ Lifecycle actions are explicit endpoints under `/work-orders/{id}`; each answers
 - Closing (`MaintenanceCompleted`) or cancelling (`WorkOrderStatusChanged` to CANCELLED) an order releases what is still reserved for it; idempotent. Completed orders keep their reservation until verified, in case of rework.
 - `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
 - Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
+
+### Failure investigations and CAPA (US-10.1 to US-10.4)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /investigations`, `GET /investigations/{id}` | `FAILURE_READ` | Still to be done by default; filters `status`, `overdue`, `equipmentId`, `investigatorId`. Technicians see only those they investigate or own an action in. |
+| `GET /investigations/summary` | `FAILURE_READ` | Active, overdue and due-this-week counts (the manager dashboard's panel). |
+| `POST /investigations` | `FAILURE_INVESTIGATE` | Opens one by hand for a failure report, optionally assigned at once (409 `ALREADY_INVESTIGATED` when one covers it). |
+| `PUT /investigations/{id}/assignment` | `FAILURE_INVESTIGATE` | Investigator (active, with `FAILURE_READ`) and due date (not in the past). |
+| `POST /investigations/{id}/findings`, `PUT /investigations/{id}/whys`, `POST /investigations/{id}/complete` | `FAILURE_READ` | The investigator or a manager: findings, the 5 Whys chain (1 to 7 steps, at most one root cause, replaced as a whole), completing. |
+| `POST /investigations/{id}/reopen`, `/cancel` | `FAILURE_INVESTIGATE` | Reason required; only manual investigations can be cancelled (422 `INVESTIGATION_REQUIRED`). |
+| `POST /capa-actions`, `PUT /capa-actions/{id}` | `FAILURE_READ` | The investigator or a manager plans or changes an action: corrective or preventive, owner (default: the caller), due date. |
+| `GET /capa-actions` | `FAILURE_READ` | Filters `investigationId`, `mine`, `overdue`. |
+| `POST /capa-actions/{id}/start`, `/done` | `FAILURE_READ` | The owner or a manager. |
+| `POST /capa-actions/{id}/verify` | `FAILURE_INVESTIGATE` | `effective: true` → VERIFIED; `false` → the action is OPEN again and a completed investigation is reopened. |
+
+- **Opened automatically** inside the reporting transaction: a breakdown with severity or safety risk 4 or more (FR-05) opens a SEVERITY investigation due 14 days after the failure; correcting the ratings later opens one, or withdraws a severity investigation that covered only that report.
+- **Repeat failures (US-10.1)**: on every new report, the failures of the same equipment and category in the last `repeatFailureWindowDays` (organization settings, default 30) are counted, this one included. At `repeatFailureThreshold` (default 3) a `repeat_failure_alert` is saved, a REPEAT_FAILURE investigation covering every counted failure is opened and `RepeatFailureDetected` is published. **No second alert while an investigation of that kind is open**: the new failure joins it. Decided under an advisory lock per kind of failure, so two reports at once cannot both open one.
+- **Coverage**: an investigation covers one or more failure reports (`investigation_failure`, a report at most once). A covered report cannot close while its investigation is OPEN or IN_PROGRESS, whatever opened it; this replaces the `NoInvestigationsYet` placeholder of US-06.3 (`Investigations` in `failureanalysis.internal.service`). Completing, reopening or cancelling moves the reports at once (`FailureReportService.refreshStatus`).
+- **Completing** needs a marked root cause, its 6M category (machine, method, material, people, measurement, environment), at least one action and every action done or verified (422 `INVESTIGATION_INCOMPLETE`). The summary defaults to the root cause's answer.
+- Changes carry `version` and take a row lock with a new version (like work orders), so of two changes at once the second gets 409 `STALE_VERSION`; findings and new actions lock without a version.
+- Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
+- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
+
+### In-app notifications (US-11.1)
+
+Under `/api/v1`. Every logged-in user may call these; they only ever reach the caller's **own** notifications (someone else's is 404).
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /notifications?unreadOnly=` | My notifications, newest first. |
+| `GET /notifications/unread-count` | The number on the bell. |
+| `POST /notifications/{id}/read` | Marks one as read; again changes nothing. |
+| `POST /notifications/read-all` | `{upTo}`: marks as read what was created up to then, so one that arrives while the user clicks stays unread. |
+| `GET`, `PUT /notifications/preferences` | Which types I get in the app. Only the types that can concern the caller's permissions are listed. |
+
+| Type | Event | Who is notified (FR-11) |
+| --- | --- | --- |
+| `BREAKDOWN_REPORTED` | `FailureReported` | Users with `WORK_ORDER_MANAGE` |
+| `WORK_ORDER_ASSIGNED` | `WorkOrderAssigned` | The newly assigned technicians |
+| `CRITICAL_WORK_ORDER` | `PriorityUpdated`, `WorkOrderCreated` (manual orders), `WorkOrderPriorityChanged`, when the order became Critical | Users with `WORK_ORDER_MANAGE` and the lead technician |
+| `MAINTENANCE_OVERDUE` | `OverdueMaintenanceJob`, hourly (`workix.notification.overdue-maintenance.cron`) | Users with `MAINTENANCE_PLAN_MANAGE` |
+| `LOW_STOCK` | `StockBelowMinimum` | Users with `INVENTORY_MANAGE` |
+
+- **Only after the commit** (11.1.1): the listeners are `@ApplicationModuleListener`s, so a change that rolls back notifies nobody, and an event that could not be handled is sent again. `uk_notification_source` keeps it to one notification per event, type and person.
+- **Critical items** (11.1.3): a notification about a Critical work order (`critical`) is written even when the recipient turned the type off. `NotificationSender` decides this, not the client.
+- **Low stock**: inventory publishes `StockBelowMinimum` when a part's available stock *falls to* its reorder level, not again while it stays low, and not for a part that is registered without stock.
+- **Overdue**: an unfinished preventive order whose due date plus the organization's `pmGracePeriodDays` lies before today in the factory's time zone (`OverdueMaintenance` in the work order module). Each order is announced once per due date. The grace period of a single schedule (US-08.1) is not taken into account yet.
+- Recipients are found by permission, never by role name. The text is stored as it was when the event happened.
+- **Bell**: `NotificationBell` in the top bar asks for the unread count every 30 seconds while the page is visible. Opening a notification marks it as read and opens its work order or part. The gear holds the preferences.
+- Not here yet (US-11.2, US-11.3): email, the email preferences, and telling the Factory Manager about Critical breakdowns. A manual priority override (US-07.2) announces `PriorityOverridden`; nothing here listens for it yet.
 
 ### Events between modules
 

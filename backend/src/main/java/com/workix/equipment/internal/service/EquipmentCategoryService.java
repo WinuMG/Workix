@@ -16,8 +16,8 @@ import java.util.UUID;
 
 
 /**
- * The organization's equipment categories. US-04.1 lists and adds them so equipment can be classified; editing and
- * deactivating them comes with US-04.4.
+ * The organization's equipment categories (US-04.1, US-04.4): list, add, edit, deactivate and reactivate them. A
+ * category is never deleted: equipment refers to it, and a deactivated one stays visible on that equipment.
  */
 @Service
 public class EquipmentCategoryService {
@@ -50,11 +50,45 @@ public class EquipmentCategoryService {
         if (categories.existsByNameIgnoreCase(trimmed)) {
             throw nameTaken(trimmed);
         }
+        return save(new EquipmentCategory(trimmed, description));
+    }
+
+    /** @throws com.workix.shared.error.StaleVersionException when {@code version} is not the current one */
+    @Transactional
+    public EquipmentCategory update(UUID id, long version, String name, String description) {
+        EquipmentCategory category = get(id);
+        category.checkVersion(version);
+        String trimmed = name.trim();
+        if (!category.getName().equalsIgnoreCase(trimmed) && categories.existsByNameIgnoreCase(trimmed)) {
+            throw nameTaken(trimmed);
+        }
+        category.change(trimmed, description);
+        return save(category);
+    }
+
+    /** Equipment already in the category keeps it; new equipment can no longer be put in it. */
+    @Transactional
+    public EquipmentCategory deactivate(UUID id, long version) {
+        EquipmentCategory category = get(id);
+        category.checkVersion(version);
+        category.deactivate();
+        return save(category);
+    }
+
+    @Transactional
+    public EquipmentCategory activate(UUID id, long version) {
+        EquipmentCategory category = get(id);
+        category.checkVersion(version);
+        category.activate();
+        return save(category);
+    }
+
+    private EquipmentCategory save(EquipmentCategory category) {
         try {
-            return categories.saveAndFlush(new EquipmentCategory(trimmed, description));
+            return categories.saveAndFlush(category);
         } catch (DataIntegrityViolationException e) {
             if (Constraints.violates(e, NAME_CONSTRAINT)) {
-                throw nameTaken(trimmed);
+                throw nameTaken(category.getName());
             }
             throw e;
         }
