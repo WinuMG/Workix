@@ -44,6 +44,7 @@ import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
 import { EquipmentComponentsTab } from './EquipmentComponentsTab'
+import { EquipmentHistoryTab } from './EquipmentHistoryTab'
 import {
   COST_SOURCE,
   SETTABLE_STATUSES,
@@ -93,7 +94,7 @@ function warranty(expiry?: string): {
 
 /**
  * One piece of equipment (US-04.1): what it is, where it stands, its dates and the downtime cost that applies; its
- * components and a manual status change (US-04.4).
+ * components, its history (US-04.2) and a manual status change (US-04.4).
  */
 export function EquipmentDetailPage() {
   const { id } = useParams()
@@ -364,6 +365,11 @@ function EquipmentDetail({ item }: { item: Equipment }) {
             key: 'components',
             label: 'Components',
             children: <EquipmentComponentsTab equipment={item} />,
+          },
+          {
+            key: 'history',
+            label: 'History',
+            children: <EquipmentHistoryTab equipmentId={item.id} />,
           },
         ]}
       />

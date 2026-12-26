@@ -2,6 +2,7 @@ package com.workix.failureanalysis.internal.domain;
 
 import com.workix.failureanalysis.FailureCategory;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
@@ -54,4 +55,9 @@ public interface FailureReportRepository extends JpaRepository<FailureReport, UU
     @Query(value = "select count(*) from (select pg_advisory_xact_lock(hashtextextended(:key, 0))) as held",
             nativeQuery = true)
     long lockUntilCommit(@Param("key") String key);
+
+    long countByEquipmentId(UUID equipmentId);
+
+    /** The equipment's latest records, newest first (US-04.2). */
+    List<FailureReport> findByEquipmentIdOrderByFailedAtDescIdDesc(UUID equipmentId, Limit limit);
 }

@@ -145,6 +145,13 @@ Specification 8.4. The organization of a request comes **only from the access to
 - Manual status change: `POST /equipment/{id}/status` with `status` (`RUNNING`, `STOPPED` or `UNDER_MAINTENANCE`), a required `reason` and the `version` (US-04.4). Needs `EQUIPMENT_MANAGE`; setting the current status is 409 `INVALID_STATE_TRANSITION`, `RETIRED` is 422 `STATUS_NOT_SETTABLE` (retire has its own action). Every status change, manual or automatic (retire, work started on stopped equipment), publishes `EquipmentStatusChanged` with who made it and why; the audit trail (US-14.1) records it from that event.
 - Other modules look equipment up through `EquipmentCatalog` (asset code, name, status, criticality, and components with `findComponent`).
 
+#### Equipment history (US-04.2)
+
+- `GET /equipment/{id}/history` (`EQUIPMENT_READ`; filter `kind`, repeatable; paged) lists everything that happened to a machine, newest first: work orders, breakdowns and downtime. Retired equipment keeps its history.
+- A user only gets the kinds of record they may read elsewhere (`WORK_ORDER_READ`, `FAILURE_READ`, `DOWNTIME_READ`); the rest is left out of the list and the total.
+- Equipment does not know the other modules. Each one implements `EquipmentHistorySource` for its own records and the history merges them, so a new kind only needs a new bean. The kind `INVESTIGATION` is reserved for US-10.2, which records investigations.
+- Frontend: the **History** tab on the equipment page (`/equipment/{id}`), with a filter by kind.
+
 ### Work orders
 
 US-05.1 (create, plan and assign), under `/api/v1`. Starting, holding, completing (US-05.2), verifying and cancelling (US-05.3) build on the same tables.
