@@ -1,7 +1,9 @@
 package com.workix.organization;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.ZoneId;
+import java.util.Map;
 
 /**
  * Read access to the current organization's settings for other modules (specification 8.2). An organization that
@@ -11,6 +13,15 @@ public interface OrganizationSettingsLookup {
 
     /** The factory's time zone, for "today" and local times (FR-01). */
     ZoneId timeZone();
+
+    /** The working calendar (FR-09): hours the equipment is meant to run on each weekday, 0 to 24; all seven days. */
+    Map<DayOfWeek, BigDecimal> workingHours();
+
+    /** The currency of every amount, an ISO 4217 code (FR-01). */
+    String currency();
+
+    /** What an hour of maintenance work costs, in {@link #currency()} (US-12.1); 0 until it is set. */
+    BigDecimal laborRatePerHour();
 
     /** The weights of the priority score (FR-07); they add up to exactly 1.00. */
     PriorityWeights priorityWeights();

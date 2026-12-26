@@ -6,7 +6,11 @@ import com.workix.organization.internal.domain.SettingsValues;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.time.DayOfWeek;
 import java.time.ZoneId;
+import java.util.EnumMap;
+import java.util.Map;
 
 @Service
 class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
@@ -21,6 +25,33 @@ class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
     @Transactional(readOnly = true)
     public ZoneId timeZone() {
         return ZoneId.of(current().timeZone());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<DayOfWeek, BigDecimal> workingHours() {
+        SettingsValues.WorkingHours hours = current().workingHours();
+        Map<DayOfWeek, BigDecimal> calendar = new EnumMap<>(DayOfWeek.class);
+        calendar.put(DayOfWeek.MONDAY, hours.monday());
+        calendar.put(DayOfWeek.TUESDAY, hours.tuesday());
+        calendar.put(DayOfWeek.WEDNESDAY, hours.wednesday());
+        calendar.put(DayOfWeek.THURSDAY, hours.thursday());
+        calendar.put(DayOfWeek.FRIDAY, hours.friday());
+        calendar.put(DayOfWeek.SATURDAY, hours.saturday());
+        calendar.put(DayOfWeek.SUNDAY, hours.sunday());
+        return calendar;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String currency() {
+        return current().currency();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public BigDecimal laborRatePerHour() {
+        return current().laborRatePerHour();
     }
 
     @Override

@@ -14,6 +14,7 @@ import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
 import { EquipmentListPage } from '../equipment/EquipmentListPage'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
 import { AppLayout } from '../layout/AppLayout'
+import { ManagementDashboardPage } from '../management/ManagementDashboardPage'
 import { DashboardPage } from '../pages/DashboardPage'
 import { MaintenanceScheduleDetailPage } from '../maintenance/MaintenanceScheduleDetailPage'
 import { MaintenanceScheduleFormPage } from '../maintenance/MaintenanceScheduleFormPage'
@@ -68,6 +69,7 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorPage />,
         children: [
           { index: true, element: <DashboardPage /> },
+          page('management', Permission.REPORT_VIEW, <ManagementDashboardPage />),
           page('work-orders', Permission.WORK_ORDER_READ, <WorkOrderListPage />),
           page('work-orders/new', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
           page('work-orders/:id', Permission.WORK_ORDER_READ, <WorkOrderDetailPage />),

@@ -8,6 +8,7 @@ import {
   CarryOutOutlined,
   DashboardOutlined,
   FieldTimeOutlined,
+  FundProjectionScreenOutlined,
   FileSearchOutlined,
   EnvironmentOutlined,
   InboxOutlined,
@@ -39,6 +40,12 @@ export const NAVIGATION: NavGroup[] = [
     label: 'Operations',
     items: [
       { path: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
+      {
+        path: '/management',
+        label: 'Management',
+        icon: <FundProjectionScreenOutlined />,
+        permission: Permission.REPORT_VIEW,
+      },
       {
         path: '/breakdowns/new',
         label: 'Report breakdown',

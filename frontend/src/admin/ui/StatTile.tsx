@@ -1,4 +1,5 @@
-import { Flex, Skeleton, Typography, theme } from 'antd'
+import { InfoCircleOutlined } from '@ant-design/icons'
+import { Flex, Skeleton, Tooltip, Typography, theme } from 'antd'
 import type { ReactNode } from 'react'
 import { IconChip } from './IconChip'
 import type { Tone } from './tones'
@@ -20,10 +21,12 @@ export function StatRow({ children }: { children: ReactNode }) {
 
 /**
  * One number worth seeing before the list: a count, with the word for what it counts.
- * With `onClick` the tile also filters the list below it, and `active` marks the filter that is on.
+ * With `onClick` the tile also filters the list below it, and `active` marks the filter that is on. `definition`
+ * says how the number is calculated, behind an info icon next to the label.
  */
 export function StatTile({
   label,
+  definition,
   value,
   hint,
   icon,
@@ -33,6 +36,7 @@ export function StatTile({
   onClick,
 }: {
   label: string
+  definition?: string
   value: number | string | undefined
   hint?: string
   icon: ReactNode
@@ -70,6 +74,16 @@ export function StatTile({
         <Flex vertical gap={2} style={{ minWidth: 0 }}>
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
             {label}
+            {definition && (
+              <Tooltip title={definition} trigger={['hover', 'focus']}>
+                <InfoCircleOutlined
+                  role="img"
+                  tabIndex={0}
+                  aria-label={`What ${label.toLowerCase()} means: ${definition}`}
+                  style={{ marginLeft: 6 }}
+                />
+              </Tooltip>
+            )}
           </Typography.Text>
           {loading || value === undefined ? (
             <Skeleton.Button active size="small" style={{ width: 56, height: 30 }} />
