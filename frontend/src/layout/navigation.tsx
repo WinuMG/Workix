@@ -1,4 +1,5 @@
 import {
+  AuditOutlined,
   AlertOutlined,
   ApartmentOutlined,
   AppstoreOutlined,
@@ -7,6 +8,7 @@ import {
   CarryOutOutlined,
   DashboardOutlined,
   FieldTimeOutlined,
+  FileSearchOutlined,
   EnvironmentOutlined,
   InboxOutlined,
   SafetyOutlined,
@@ -74,6 +76,12 @@ export const NAVIGATION: NavGroup[] = [
         permission: Permission.FAILURE_READ,
       },
       {
+        path: '/investigations',
+        label: 'Investigations',
+        icon: <FileSearchOutlined />,
+        permission: Permission.FAILURE_READ,
+      },
+      {
         path: '/downtime',
         label: 'Downtime',
         icon: <FieldTimeOutlined />,
@@ -125,6 +133,12 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Organization',
         icon: <SettingOutlined />,
         permission: Permission.ORGANIZATION_MANAGE,
+      },
+      {
+        path: '/admin/audit-log',
+        label: 'Audit log',
+        icon: <AuditOutlined />,
+        permission: Permission.AUDIT_READ,
       },
     ],
   },

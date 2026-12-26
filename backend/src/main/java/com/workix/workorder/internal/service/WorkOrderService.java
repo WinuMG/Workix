@@ -13,6 +13,7 @@ import com.workix.workorder.WorkOrderCreated;
 import com.workix.workorder.WorkOrderErrorCode;
 import com.workix.workorder.WorkOrderIntake;
 import com.workix.workorder.WorkOrderPriorities;
+import com.workix.workorder.WorkOrderPriorities.PriorityState;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderPriorityChanged;
 import com.workix.workorder.WorkOrderSource;
@@ -44,6 +45,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -251,6 +253,27 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
         boolean applied = order.applyCalculatedPriority(priority, score);
         access.flush();
         return applied;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<PriorityState> find(UUID workOrderId) {
+        return workOrderId == null ? Optional.empty()
+                : workOrders.findById(workOrderId).map(WorkOrderService::priorityState);
+    }
+
+    @Override
+    @Transactional
+    public PriorityState override(UUID workOrderId, long version, WorkOrderPriority priority) {
+        WorkOrder order = access.loadForChange(workOrderId, version);
+        order.overridePriority(priority);
+        access.flush();
+        return priorityState(order);
+    }
+
+    private static PriorityState priorityState(WorkOrder order) {
+        return new PriorityState(order.getId(), WorkOrder.formatNumber(order.getNumber()), order.getStatus(),
+                order.getPriority(), order.getPriorityScore(), order.getVersion());
     }
 
     private void requireUsableEquipment(UUID equipmentId) {

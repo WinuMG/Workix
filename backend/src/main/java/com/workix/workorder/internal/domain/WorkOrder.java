@@ -545,6 +545,22 @@ public class WorkOrder extends OrganizationOwnedEntity {
         return true;
     }
 
+    /**
+     * The class a maintenance manager chose instead of the calculated one (US-07.2), or the calculated class again
+     * when the override is removed. The calculated score is kept. Only while the work is not finished: a finished
+     * order's priority is history. The priority engine checks the reason and the safety minimum.
+     *
+     * @throws InvalidStateTransitionException when the order is completed, closed or cancelled
+     */
+    public void overridePriority(WorkOrderPriority chosen) {
+        Objects.requireNonNull(chosen, "chosen");
+        if (!status.isUnfinished()) {
+            throw new InvalidStateTransitionException("work order " + formatNumber(number), status,
+                    "override the priority of");
+        }
+        priority = chosen;
+    }
+
     /** The lead technician or one of the current helpers. */
     public boolean isOnOrder(UUID userId) {
         return userId != null && (userId.equals(leadTechnicianId) || getHelperIds().contains(userId));

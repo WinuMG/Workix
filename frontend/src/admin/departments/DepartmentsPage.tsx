@@ -25,6 +25,7 @@ import { applyFieldErrors } from '../../api/formErrors'
 import { toApiError } from '../../api/errors'
 import { formatMoney, sortParam, ignoreShownError } from '../format'
 import { useSettings } from '../organization/useSettings'
+import { clickableRow } from '../ui/clickableRow'
 import { IconChip } from '../ui/IconChip'
 import { ListCard } from '../ui/ListCard'
 import { PageHeader } from '../ui/PageHeader'
@@ -356,6 +357,7 @@ export function DepartmentsPage() {
       >
         <Table<Department>
           rowKey="id"
+          onRow={clickableRow<Department>((department) => openForm(department))}
           columns={columns}
           dataSource={departments.data?.content}
           loading={departments.isFetching}

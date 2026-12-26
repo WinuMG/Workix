@@ -35,7 +35,8 @@ class EquipmentIsolationCase implements TenantIsolationCase {
                 "GET " + PATH,
                 "GET " + PATH + "/{id}",
                 "PUT " + PATH + "/{id}",
-                "POST " + PATH + "/{id}/retire");
+                "POST " + PATH + "/{id}/retire",
+                "POST " + PATH + "/{id}/status");
     }
 
     @Override
@@ -63,6 +64,10 @@ class EquipmentIsolationCase implements TenantIsolationCase {
     @Override
     public List<Write> writes() {
         return List.of(
+                new Write("change status", (id, current) -> post(detailPath(id) + "/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"STOPPED\",\"reason\":\"Jam\",\"version\":"
+                                + JsonPath.read(current, "$.version") + "}")),
                 new Write("update", (id, current) -> put(detailPath(id))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""

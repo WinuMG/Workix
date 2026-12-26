@@ -5,8 +5,12 @@ import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.FailureReportStatus;
+import com.workix.failureanalysis.InvestigationStatus;
 import com.workix.failureanalysis.internal.domain.FailureReport;
 import com.workix.failureanalysis.internal.domain.FailureReport.Ratings;
+import com.workix.failureanalysis.internal.domain.Investigation;
+import com.workix.failureanalysis.internal.domain.InvestigationState;
+import com.workix.failureanalysis.internal.service.Investigations;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportInput;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportView;
 import com.workix.identity.UserDirectory.UserSummary;
@@ -115,10 +119,22 @@ final class FailureReportDtos {
         }
     }
 
+    /** @param numberLabel for example {@code INV-000042} */
+    record InvestigationReference(UUID id, String numberLabel, InvestigationStatus status) {
+
+        static InvestigationReference of(Investigations.Coverage coverage) {
+            return coverage == null ? null : new InvestigationReference(coverage.investigationId(),
+                    Investigation.formatNumber(coverage.number()), coverage.status());
+        }
+    }
+
     /**
      * One breakdown report.
      *
      * @param numberLabel  for example {@code FR-000042}
+     * @param status       follows the work order (US-06.3)
+     * @param investigation OPEN when an investigation still keeps the report from closing (FR-05, US-10.2)
+     * @param investigationRef the investigation covering the report; empty when none does
      * @param reported     the ratings as the reporter entered them
      * @param ratings      the ratings that apply: as reported, or as the maintenance manager corrected them
      * @param confirmedBy  the maintenance manager who last confirmed or corrected the ratings; empty until then
@@ -126,7 +142,8 @@ final class FailureReportDtos {
      */
     record FailureReportResponse(UUID id, long number, String numberLabel, EquipmentReference equipment,
             ComponentReference component, Instant failedAt, String symptoms, boolean equipmentStopped,
-            FailureCategory category, FailureReportStatus status, RatingsResponse reported, RatingsResponse ratings,
+            FailureCategory category, FailureReportStatus status, InvestigationState investigation,
+            InvestigationReference investigationRef, RatingsResponse reported, RatingsResponse ratings,
             PersonReference reportedBy, PersonReference confirmedBy, Instant confirmedAt,
             WorkOrderReference workOrder, Instant createdAt, Instant updatedAt, long version) {
 
@@ -135,8 +152,8 @@ final class FailureReportDtos {
             return new FailureReportResponse(report.getId(), report.getNumber(),
                     FailureReport.formatNumber(report.getNumber()), EquipmentReference.of(view.equipment()),
                     ComponentReference.of(view.component()), report.getFailedAt(), report.getSymptoms(),
-                    report.isEquipmentStopped(), report.getCategory(), report.getStatus(),
-                    RatingsResponse.of(report.reportedRatings()), RatingsResponse.of(report.ratings()),
+                    report.isEquipmentStopped(), report.getCategory(), report.getStatus(), view.investigation(),
+                    InvestigationReference.of(view.coverage()), RatingsResponse.of(report.reportedRatings()), RatingsResponse.of(report.ratings()),
                     PersonReference.of(report.getReportedBy(), view.people()),
                     PersonReference.of(report.getAssessmentConfirmedBy(), view.people()),
                     report.getAssessmentConfirmedAt(), WorkOrderReference.of(view.workOrder()), report.getCreatedAt(),

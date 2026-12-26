@@ -76,6 +76,7 @@ export function AppLayout() {
   return (
     <Layout style={{ minHeight: '100vh' }}>
       <Sider
+        className="workix-sider"
         theme="light"
         width={232}
         collapsible
@@ -87,8 +88,21 @@ export function AppLayout() {
           ...(isPhone && { position: 'fixed', insetBlock: 0, zIndex: 20 }),
         }}
       >
-        <Flex align="center" gap={8} style={{ height: 64, paddingInline: collapsed ? 24 : 20 }}>
-          <img src="/favicon.svg" alt="" width={24} height={24} />
+        <Flex align="center" gap={10} style={{ height: 64, paddingInline: collapsed ? 19 : 18 }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: 34,
+              height: 34,
+              flex: 'none',
+              borderRadius: 10,
+              background: token.colorPrimaryBg,
+            }}
+          >
+            <img src="/favicon.svg" alt="" width={20} height={20} />
+          </span>
           {!collapsed && (
             <Typography.Title level={4} style={{ margin: 0 }}>
               Workix

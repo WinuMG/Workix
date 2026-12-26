@@ -322,5 +322,26 @@ class WorkOrderLifecycleTest {
                     List.of()));
             assertThat(order.getEstimatedMinutes()).isEqualTo(30);
         }
+
+        @Test
+        void anOverrideChangesTheClassAndKeepsTheCalculatedScore() {
+            order.applyCalculatedPriority(WorkOrderPriority.MEDIUM, new BigDecimal("2.95"));
+            order.start(lead, T0);
+
+            order.overridePriority(WorkOrderPriority.HIGH);
+
+            assertThat(order.getPriority()).isEqualTo(WorkOrderPriority.HIGH);
+            assertThat(order.getPriorityScore()).isEqualByComparingTo("2.95");
+        }
+
+        @Test
+        void aFinishedOrderCannotBeOverridden() {
+            order.applyCalculatedPriority(WorkOrderPriority.MEDIUM, new BigDecimal("2.95"));
+            order.cancel("Duplicate", manager, T0);
+
+            assertThatThrownBy(() -> order.overridePriority(WorkOrderPriority.HIGH))
+                    .isInstanceOf(InvalidStateTransitionException.class);
+            assertThat(order.getPriority()).isEqualTo(WorkOrderPriority.MEDIUM);
+        }
     }
 }
