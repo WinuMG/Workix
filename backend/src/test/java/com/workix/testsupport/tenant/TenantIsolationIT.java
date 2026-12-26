@@ -78,6 +78,9 @@ class TenantIsolationIT {
                     "counts of the caller's own organization only; no id to ask for (InvestigationIT)"),
             Map.entry("GET /api/v1/investigations/investigators",
                     "users of the caller's own organization only; no id to ask for (InvestigationIT)"),
+            Map.entry("GET /api/v1/analytics/downtime",
+                    "sums of the caller's own organization only; a filter on another's equipment or department finds "
+                            + "nothing (DowntimeAnalyticsIT)"),
             Map.entry("GET /api/v1/work-orders/technicians",
                     "users of the caller's own organization only; no id to ask for (WorkOrderIT)"),
             Map.entry("GET /api/v1/notifications", "only the caller's own; written from events, so there is no "

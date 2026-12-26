@@ -304,6 +304,16 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - Links must be about the same equipment (422 `LINK_TO_OTHER_EQUIPMENT`). A breakdown report brings its work order along and the other way round.
 - Frontend: `/downtime` lists the events with close, split and correct dialogs.
 
+### Downtime analytics (US-12.6)
+
+`GET /analytics/downtime` (`REPORT_VIEW`; `from`, `to`, `departmentId`, `equipmentId`, all optional) answers with one report: the total and the same figures by equipment, department, failure category and month. Without dates it covers this month and the 11 before it; at most five years (422 `INVALID_PERIOD`).
+
+- **Figures** (FR-09): hours in total, planned and unplanned (`DowntimeReason.planned()`), number of events and estimated cost. Events are cut to the period, downtime that is still open counts up to now, and days and months are those of the organization's time zone. An event that runs over the end of a month is split between the months and counts as an event in both.
+- **Cost** = unplanned hours × cost per hour, which comes from the equipment, then its department, then the organization default. The rates are today's, and so is the department: moving equipment moves its past downtime too.
+- Downtime without a breakdown report has no failure category, and equipment without a department has no department row; both are listed with an empty key, so every grouping adds up to the total.
+- `DowntimeCalculator` does the arithmetic without a database; `DowntimeCalculatorTest` checks each grouping against numbers worked out by hand. The analytics module reads other modules only through `DowntimeRecords` and `EquipmentPlacements`.
+- Frontend: **Reports** opens `/analytics/downtime`. The filters are in the address, every figure explains itself in a tooltip, and the Table view has the exact numbers behind the charts.
+
 ### Spare parts and stock (US-09.1)
 
 | Endpoint | Permission | What it does |
@@ -434,7 +444,7 @@ The definitions are those of FR-09 and live in `Reliability` and `ReliabilityCal
 - **Maintenance cost** = parts issued at weighted average cost, less returns, + labor hours × the labor rate. Work orders do not keep the rate of the day, so the current one applies to all.
 - **Compliance** = preventive orders completed by their due date ÷ preventive orders due × 100. Cancelled orders are left out, and an unfinished order due today counts from tomorrow. **Overdue** uses the organization's `pmGracePeriodDays`; the grace period of a single schedule (US-08.1) is not taken into account yet.
 - Analytics reads the other modules only through `DowntimeHistory`, `EquipmentFleet`, `WorkOrderFigures`, `OverdueMaintenance` and `InventoryFigures`.
-- Frontend: `/management`. The texts behind the info icons are in `definitions.ts`; the trend has a table view with the exact numbers. Reports (US-12.3, US-12.4) stay a placeholder.
+- Frontend: `/management`. The texts behind the info icons are in `definitions.ts`; the trend has a table view with the exact numbers. The other reports (US-12.3, US-12.4) are not here yet.
 
 ### Module tests
 

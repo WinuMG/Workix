@@ -77,3 +77,41 @@ body {
 .workix-list-table .ant-table-tbody > tr:hover > td {
   background: rgba(31, 111, 139, 0.05) !important;
 }
+
+/* Charts: a month's column fills from the baseline up, a ranked bar from left to right. The hovered or focused one
+   gets a tint, so it is clear what the tooltip is about. */
+.workix-chart-column {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  border-radius: 4px 4px 0 0;
+}
+
+.workix-chart-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 34%) minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 12px;
+}
+
+.workix-chart-bar {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  border-radius: 4px;
+}
+
+.workix-chart-column:hover,
+.workix-chart-column:focus-visible,
+.workix-chart-bar:hover,
+.workix-chart-bar:focus-visible {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.workix-chart-column:focus-visible,
+.workix-chart-bar:focus-visible {
+  outline: 2px solid #1f6f8b;
+  outline-offset: 1px;
+}
