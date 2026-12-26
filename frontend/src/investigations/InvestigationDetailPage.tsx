@@ -8,6 +8,7 @@ import {
   MessageOutlined,
   ProfileOutlined,
   RedoOutlined,
+  SafetyCertificateOutlined,
   SearchOutlined,
   StopOutlined,
   ToolOutlined,
@@ -43,6 +44,7 @@ import { WorkOrderNumber } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
 import { InvestigationStatusBadge, OverduePill } from './badges'
 import { CapaPanel } from './CapaPanel'
+import { EffectivenessCard } from './EffectivenessCard'
 import { FishboneCard } from './FishboneCard'
 import { FiveWhysCard } from './FiveWhysCard'
 import { AssignDialog, CompleteDialog, ReasonDialog } from './InvestigationDialogs'
@@ -247,6 +249,11 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                 }))}
               />
             </DetailCard>
+            {investigation.status !== 'CANCELLED' && (
+              <DetailCard icon={<SafetyCertificateOutlined />} title="Did it work?">
+                <EffectivenessCard investigationId={investigation.id} />
+              </DetailCard>
+            )}
           </Flex>
         </Col>
       </Row>

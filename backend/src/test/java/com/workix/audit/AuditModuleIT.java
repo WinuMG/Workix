@@ -3,7 +3,10 @@ package com.workix.audit;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
 import com.workix.failureanalysis.CauseStatus;
+import com.workix.failureanalysis.EffectivenessOutcome;
 import com.workix.failureanalysis.InvestigationCauseReviewed;
+import com.workix.failureanalysis.InvestigationEffectivenessChecked;
+import com.workix.failureanalysis.InvestigationReopened;
 import com.workix.failureanalysis.RootCauseCategory;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.LoginFailed;
@@ -202,6 +205,27 @@ class AuditModuleIT {
                                 + "\"MEDIUM\"}} true",
                         "PRIORITY_OVERRIDE_REMOVED " + user + " {\"priority\": {\"after\": \"MEDIUM\", "
                                 + "\"before\": \"HIGH\"}} false");
+    }
+
+    @Test
+    void recordsWhyAnInvestigationWasReopened() {
+        UUID investigation = UUID.randomUUID();
+        UUID failure = UUID.randomUUID();
+        publish(new InvestigationReopened(UUID.randomUUID(), organization, investigation, 7,
+                "Similar failure after completion: FR-000012.", null, null));
+        publish(new InvestigationEffectivenessChecked(UUID.randomUUID(), organization, investigation, 7,
+                EffectivenessOutcome.RECURRED, failure));
+
+        assertThat(entries()).allSatisfy(entry -> {
+            assertThat(entry.get("entity_type")).isEqualTo("INVESTIGATION");
+            assertThat(entry.get("entity_id")).isEqualTo(investigation);
+            assertThat(entry.get("actor_id")).isNull();
+        });
+        assertThat(entries()).extracting(entry -> entry.get("action") + " " + entry.get("changes")).containsExactly(
+                "INVESTIGATION_REOPENED {\"status\": {\"after\": \"IN_PROGRESS\", \"before\": \"COMPLETED\"}}",
+                "EFFECTIVENESS_CHECKED {}");
+        assertThat((String) entries().getFirst().get("details")).contains("FR-000012");
+        assertThat((String) entries().getLast().get("details")).contains(failure.toString(), "RECURRED");
     }
 
     @Test

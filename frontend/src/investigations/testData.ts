@@ -2,6 +2,7 @@ import { vi } from 'vitest'
 import { page, testUser } from '../test/utils'
 import { mockEquipmentPages } from '../equipment/testData'
 import { causesApi, type Cause } from './causesApi'
+import { effectivenessApi, type Effectiveness } from './effectivenessApi'
 import {
   investigationsApi,
   type CapaAction,
@@ -91,6 +92,10 @@ export function investigation(overrides: Partial<Investigation> = {}): Investiga
   }
 }
 
+export function effectiveness(overrides: Partial<Effectiveness> = {}): Effectiveness {
+  return { state: 'NOT_COMPLETED', checkFrom: null, checkUntil: null, checks: [], ...overrides }
+}
+
 export function cause(overrides: Partial<Cause> = {}): Cause {
   return {
     id: 'cause-1',
@@ -119,6 +124,7 @@ export function mockInvestigationPages(items: InvestigationSummary[] = [summary(
     overdue: 1,
     dueThisWeek: 2,
   })
+  vi.spyOn(effectivenessApi, 'get').mockResolvedValue(effectiveness())
   vi.spyOn(investigationsApi, 'investigators').mockResolvedValue([
     { id: ravi.id, fullName: ravi.fullName, email: 'ravi@example.com' },
   ])

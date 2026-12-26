@@ -11,6 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
@@ -37,6 +38,7 @@ class InvestigationIsolationCase implements TenantIsolationCase {
                 "POST " + PATH,
                 "GET " + PATH,
                 "GET " + PATH + "/{id}",
+                "GET " + PATH + "/{id}/effectiveness",
                 "PUT " + PATH + "/{id}/assignment",
                 "POST " + PATH + "/{id}/findings",
                 "PUT " + PATH + "/{id}/whys",
@@ -76,6 +78,8 @@ class InvestigationIsolationCase implements TenantIsolationCase {
     @Override
     public List<Write> writes() {
         return List.of(
+                // Only a read, but of A's record: B gets the same 404 as for the investigation itself.
+                new Write("effectiveness", (id, current) -> get(detailPath(id) + "/effectiveness")),
                 write("assignment", id -> put(detailPath(id) + "/assignment"),
                         "\"investigatorId\":\"%s\",\"dueDate\":\"2099-01-01\",".formatted(UUID.randomUUID())),
                 write("findings", id -> post(detailPath(id) + "/findings"), null),

@@ -44,6 +44,16 @@ public interface FailureReportRepository extends JpaRepository<FailureReport, UU
     List<UUID> findSimilarSince(@Param("equipmentId") UUID equipmentId,
             @Param("category") FailureCategory category, @Param("since") Instant since);
 
+    /** The failures of this kind on this equipment between the two moments (both exclusive), oldest first (US-10.6). */
+    @Query("""
+            select f from FailureReport f
+            where f.equipmentId = :equipmentId and f.category = :category
+              and f.failedAt > :after and f.failedAt < :before
+            order by f.failedAt, f.id""")
+    List<FailureReport> findSimilarBetween(@Param("equipmentId") UUID equipmentId,
+            @Param("category") FailureCategory category, @Param("after") Instant after,
+            @Param("before") Instant before);
+
     /** The organization's highest failure report number, 0 when it has none. */
     @Query("select coalesce(max(f.number), 0) from FailureReport f")
     long findHighestNumber();

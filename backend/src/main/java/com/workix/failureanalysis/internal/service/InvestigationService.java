@@ -251,10 +251,12 @@ public class InvestigationService {
     }
 
     /**
-     * Reopens a completed investigation (by a manager, or because an action did not work); the failure reports it
-     * covers go back to waiting for it. An investigation that is still to be done stays as it is.
+     * Reopens a completed investigation (by a manager, because an action did not work, or because the failure happened
+     * again); the failure reports it covers go back to waiting for it. An investigation that is still to be done stays
+     * as it is when an action did not work.
      *
-     * @param action the action that did not work; empty when a manager reopened it
+     * @param action the action that did not work; empty for the other reasons
+     * @param by     empty when the effectiveness check reopened it (US-10.6)
      */
     void reopenBecause(Investigation investigation, String reason, CapaAction action, UUID by) {
         boolean stillOpen = investigation.getStatus() != InvestigationStatus.COMPLETED;
