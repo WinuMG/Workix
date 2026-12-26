@@ -13,6 +13,7 @@ import com.workix.failureanalysis.internal.service.DowntimeService;
 import com.workix.failureanalysis.internal.service.InvestigationService;
 import com.workix.failureanalysis.internal.service.InvestigationService.InvestigationView;
 import com.workix.failureanalysis.internal.service.FailureReportService;
+import com.workix.failureanalysis.internal.service.FishboneService;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportInput;
 import com.workix.failureanalysis.internal.service.FailureReportService.ReportView;
 import com.workix.identity.CurrentUser;
@@ -114,6 +115,9 @@ class FailureAnalysisModuleIT {
 
     @Autowired
     CapaService actions;
+
+    @Autowired
+    FishboneService fishbone;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -370,6 +374,28 @@ class FailureAnalysisModuleIT {
                     assertThat(event.threshold()).isEqualTo(3);
                     assertThat(event.windowDays()).isEqualTo(30);
                 });
+    }
+
+    @Test
+    void reviewingAFishboneCauseAnnouncesItsNewStatusOnce(ApplicationEvents events) {
+        UUID report = TenantContext.callAs(organization, () -> reports.report(breakdown(false))).report().getId();
+        UUID id = jdbc.queryForObject("select id from investigation where failure_report_id = ?", UUID.class, report);
+        UUID cause = TenantContext.callAs(organization,
+                () -> fishbone.add(id, RootCauseCategory.MACHINE, "Worn bearing")).cause().getId();
+        assertThat(events.stream(InvestigationCauseReviewed.class)).isEmpty();
+
+        TenantContext.runAs(organization, () -> fishbone.review(cause, 0, CauseStatus.CONFIRMED, null));
+        // Only the note changes: not a new status.
+        TenantContext.runAs(organization, () -> fishbone.review(cause, 1, CauseStatus.CONFIRMED, "Play of 2 mm"));
+
+        assertThat(events.stream(InvestigationCauseReviewed.class)).singleElement().satisfies(event -> {
+            assertThat(event.investigationId()).isEqualTo(id);
+            assertThat(event.causeId()).isEqualTo(cause);
+            assertThat(event.heading()).isEqualTo(RootCauseCategory.MACHINE);
+            assertThat(event.previousStatus()).isEqualTo(CauseStatus.POSSIBLE);
+            assertThat(event.newStatus()).isEqualTo(CauseStatus.CONFIRMED);
+            assertThat(event.reviewedBy()).isEqualTo(supervisor);
+        });
     }
 
     @Test

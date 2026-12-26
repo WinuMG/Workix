@@ -35,7 +35,7 @@ export const ROOT_CAUSES: { value: RootCauseCategory; label: string; hint: strin
   { value: 'MACHINE', label: 'Machine', hint: 'Wear, design, a failed part' },
   { value: 'METHOD', label: 'Method', hint: 'Procedure, settings, maintenance plan' },
   { value: 'MATERIAL', label: 'Material', hint: 'Raw material, consumables, spare parts' },
-  { value: 'MAN', label: 'People', hint: 'Training, staffing, a mistake' },
+  { value: 'MAN', label: 'Manpower', hint: 'Training, staffing, a mistake' },
   { value: 'MEASUREMENT', label: 'Measurement', hint: 'Wrong readings, missing checks' },
   { value: 'ENVIRONMENT', label: 'Environment', hint: 'Heat, dust, humidity, power supply' },
 ]
