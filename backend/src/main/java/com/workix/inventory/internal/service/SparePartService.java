@@ -179,8 +179,10 @@ public class SparePartService {
                 content.stream().map(StockMovement::getWorkOrderId).filter(Objects::nonNull).toList());
         Map<UUID, UserSummary> people = users.findUsers(
                 content.stream().map(StockMovement::getPerformedBy).filter(Objects::nonNull).toList());
-        return page.map(movement -> new MovementView(movement, orders.get(movement.getWorkOrderId()),
-                people.get(movement.getPerformedBy())));
+        // Movements the system recorded, such as the demo stock, name nobody; an empty Map.of() rejects a null key.
+        return page.map(movement -> new MovementView(movement,
+                movement.getWorkOrderId() == null ? null : orders.get(movement.getWorkOrderId()),
+                movement.getPerformedBy() == null ? null : people.get(movement.getPerformedBy())));
     }
 
     private SparePart lock(UUID id) {

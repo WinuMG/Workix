@@ -72,6 +72,14 @@ What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 `./mvnw verify` ends with a **coverage gate**: it merges the coverage of unit and integration tests, writes a report to `backend/target/site/jacoco/index.html`, and fails when the `priority`, `inventory` or `analytics` module is below 80% line coverage (NFR-06). Each of the three is checked on its own. Do not exclude classes to pass it.
 
+### Checking the API with Postman
+
+Import `docs/postman/Workix.postman_collection.json` into Postman, start the backend with the `local` profile and run the collection from top to bottom. It calls every endpoint as the demo users and checks the answers, the links between records and what each role may not do.
+
+- **It creates real records** in the database the backend uses (equipment, work orders, users and one extra organization). `docker compose down -v` removes them together with all other local data.
+- To check that data survives a restart, run the whole collection, restart the backend and run only the folder **12 After a backend restart**.
+- Change the collection variable `baseUrl` if the backend is not on port 8080.
+
 ## Continuous integration
 
 Every push to `main` and every pull request runs three GitHub Actions workflows:
