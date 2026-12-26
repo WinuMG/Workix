@@ -1,0 +1,9 @@
+/* At most three tiles per line, so that three or six of them fill their lines, and wide enough for a large amount. */
+.workix-management-tiles {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(max(min(100%, 240px), calc((100% - 24px) / 3)), 1fr)
+  );
+}

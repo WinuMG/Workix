@@ -1,24 +1,34 @@
 import type { ReactNode } from 'react'
 import { Navigate, type RouteObject } from 'react-router'
+import { AuditLogPage } from '../audit/AuditLogPage'
 import { DepartmentsPage } from '../admin/departments/DepartmentsPage'
 import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
+import { RoleDetailPage } from '../admin/roles/RoleDetailPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { DowntimeAnalyticsPage } from '../analytics/DowntimeAnalyticsPage'
 import { Permission } from '../auth/permissions'
+import { EquipmentCategoriesPage } from '../equipment/EquipmentCategoriesPage'
 import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
 import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
 import { EquipmentListPage } from '../equipment/EquipmentListPage'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
 import { AppLayout } from '../layout/AppLayout'
+import { ManagementDashboardPage } from '../management/ManagementDashboardPage'
 import { DashboardPage } from '../pages/DashboardPage'
+import { MaintenanceScheduleDetailPage } from '../maintenance/MaintenanceScheduleDetailPage'
+import { MaintenanceScheduleFormPage } from '../maintenance/MaintenanceScheduleFormPage'
+import { MaintenanceSchedulesPage } from '../maintenance/MaintenanceSchedulesPage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
-import { PlaceholderPage } from '../pages/PlaceholderPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
 import { RegisterPage } from '../registration/RegisterPage'
 import { DowntimeListPage } from '../downtime/DowntimeListPage'
+import { FailureDetailPage } from '../failures/FailureDetailPage'
+import { FailureListPage } from '../failures/FailureListPage'
+import { InvestigationDetailPage } from '../investigations/InvestigationDetailPage'
+import { InvestigationListPage } from '../investigations/InvestigationListPage'
 import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
 import { PartDetailPage } from '../inventory/PartDetailPage'
 import { PartsListPage } from '../inventory/PartsListPage'
@@ -30,17 +40,6 @@ import { WorkOrderListPage } from '../workorders/WorkOrderListPage'
 
 function page(path: string, permission: Permission, element: ReactNode): RouteObject {
   return { path, element: <RequirePermission permission={permission}>{element}</RequirePermission> }
-}
-
-function placeholder(path: string, title: string, permission: Permission): RouteObject {
-  return {
-    path,
-    element: (
-      <RequirePermission permission={permission}>
-        <PlaceholderPage title={title} />
-      </RequirePermission>
-    ),
-  }
 }
 
 export const routes: RouteObject[] = [
@@ -59,6 +58,7 @@ export const routes: RouteObject[] = [
         errorElement: <RouteErrorPage />,
         children: [
           { index: true, element: <DashboardPage /> },
+          page('management', Permission.REPORT_VIEW, <ManagementDashboardPage />),
           page('work-orders', Permission.WORK_ORDER_READ, <WorkOrderListPage />),
           page('work-orders/new', Permission.WORK_ORDER_MANAGE, <WorkOrderFormPage />),
           page('work-orders/:id', Permission.WORK_ORDER_READ, <WorkOrderDetailPage />),
@@ -72,10 +72,33 @@ export const routes: RouteObject[] = [
           page('breakdowns/new', Permission.BREAKDOWN_REPORT, <ReportBreakdownPage />),
           page('equipment', Permission.EQUIPMENT_READ, <EquipmentListPage />),
           page('equipment/new', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
+          page('equipment/categories', Permission.EQUIPMENT_READ, <EquipmentCategoriesPage />),
           page('equipment/:id', Permission.EQUIPMENT_READ, <EquipmentDetailPage />),
           page('equipment/:id/edit', Permission.EQUIPMENT_MANAGE, <EquipmentFormPage />),
-          placeholder('maintenance-plans', 'Maintenance plans', Permission.MAINTENANCE_PLAN_MANAGE),
-          placeholder('failures', 'Failures', Permission.FAILURE_READ),
+          page(
+            'maintenance-plans',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceSchedulesPage />,
+          ),
+          page(
+            'maintenance-plans/new',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleFormPage />,
+          ),
+          page(
+            'maintenance-plans/:id',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleDetailPage />,
+          ),
+          page(
+            'maintenance-plans/:id/edit',
+            Permission.MAINTENANCE_PLAN_MANAGE,
+            <MaintenanceScheduleFormPage />,
+          ),
+          page('failures', Permission.FAILURE_READ, <FailureListPage />),
+          page('failures/:id', Permission.FAILURE_READ, <FailureDetailPage />),
+          page('investigations', Permission.FAILURE_READ, <InvestigationListPage />),
+          page('investigations/:id', Permission.FAILURE_READ, <InvestigationDetailPage />),
           page('downtime', Permission.DOWNTIME_READ, <DowntimeListPage />),
           page('inventory', Permission.INVENTORY_READ, <PartsListPage />),
           page('inventory/parts/:id', Permission.INVENTORY_READ, <PartDetailPage />),
@@ -84,9 +107,11 @@ export const routes: RouteObject[] = [
           page('analytics/downtime', Permission.REPORT_VIEW, <DowntimeAnalyticsPage />),
           page('admin/users', Permission.USER_MANAGE, <UsersPage />),
           page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
+          page('admin/roles/:id', Permission.ROLE_MANAGE, <RoleDetailPage />),
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
+          page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),
           { path: '*', element: <NotFoundPage /> },
         ],
       },

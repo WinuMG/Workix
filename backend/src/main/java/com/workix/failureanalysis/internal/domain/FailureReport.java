@@ -3,6 +3,7 @@ package com.workix.failureanalysis.internal.domain;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.FailureReportStatus;
 import com.workix.shared.tenant.OrganizationOwnedEntity;
+import com.workix.workorder.WorkOrderStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -18,10 +19,16 @@ import java.util.UUID;
  * A reported equipment breakdown (FR-05, US-06.1): when it failed, the symptoms, whether the equipment stopped, the
  * category and the severity, production impact and safety risk ratings. The reported ratings are kept as entered; the
  * maintenance manager confirms or corrects the ratings that apply.
+ * <p>
+ * Lifecycle (US-06.3): REPORTED, IN_REPAIR, RESOLVED, CLOSED, always derived from the corrective work order and the
+ * investigation, never set directly.
  */
 @Entity
 @Table(name = "failure_report")
 public class FailureReport extends OrganizationOwnedEntity {
+
+    /** From this severity or safety risk on, the failure must be investigated (FR-05). */
+    private static final int INVESTIGATION_THRESHOLD = 4;
 
     @Column(name = "number", nullable = false, updatable = false)
     private long number;
@@ -134,6 +141,34 @@ public class FailureReport extends OrganizationOwnedEntity {
         safetyRisk = (short) ratings.safetyRisk();
         assessmentConfirmedBy = Objects.requireNonNull(by, "by");
         assessmentConfirmedAt = Objects.requireNonNull(at, "at");
+        return changed;
+    }
+
+    /** Severity or safety risk of 4 or more (FR-05), by the ratings that apply. */
+    public boolean requiresInvestigation() {
+        return severity >= INVESTIGATION_THRESHOLD || safetyRisk >= INVESTIGATION_THRESHOLD;
+    }
+
+    /**
+     * Moves the report to the status that fits its work order (US-06.3). The status depends only on the arguments and
+     * the ratings, not on the previous status, so following the same work order twice changes nothing, a rejected
+     * repair goes back to IN_REPAIR, and a closed report whose corrected ratings now require an investigation goes
+     * back to RESOLVED.
+     *
+     * @param order the current status of the corrective work order
+     * @return {@code true} when the status changed
+     */
+    public boolean follow(WorkOrderStatus order, InvestigationState investigation) {
+        FailureReportStatus next = switch (order) {
+            case OPEN, ASSIGNED, CANCELLED -> FailureReportStatus.REPORTED;
+            case IN_PROGRESS, ON_HOLD -> FailureReportStatus.IN_REPAIR;
+            case COMPLETED -> FailureReportStatus.RESOLVED;
+            case CLOSED -> investigation == InvestigationState.OPEN
+                    ? FailureReportStatus.RESOLVED
+                    : FailureReportStatus.CLOSED;
+        };
+        boolean changed = next != status;
+        status = next;
         return changed;
     }
 

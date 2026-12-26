@@ -30,5 +30,19 @@ public enum FailureAnalysisErrorCode implements ErrorCode {
     /** 422: the linked work order does not exist in the organization. */
     UNKNOWN_WORK_ORDER,
     /** 422: a linked breakdown report or work order is about other equipment than the downtime. */
-    LINK_TO_OTHER_EQUIPMENT
+    LINK_TO_OTHER_EQUIPMENT,
+    /** 409: the failure report is already covered by an investigation. */
+    ALREADY_INVESTIGATED,
+    /** 422: the investigator or action owner does not exist, is deactivated or may not see failure analysis. */
+    UNKNOWN_INVESTIGATOR,
+    /** 422: a due date in the past. */
+    DUE_DATE_IN_PAST,
+    /** 422: a 5 Whys chain has 1 to 7 steps, each with a question and an answer, and at most one root cause. */
+    INVALID_WHYS,
+    /** 422: completing needs a root cause, its category, at least one action and every action done. */
+    INVESTIGATION_INCOMPLETE,
+    /** 422: only investigations opened by hand can be cancelled; required ones must be completed. */
+    INVESTIGATION_REQUIRED,
+    /** 422: a reason is required to reopen or cancel. */
+    REASON_REQUIRED
 }

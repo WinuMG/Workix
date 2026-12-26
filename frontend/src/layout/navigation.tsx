@@ -1,4 +1,5 @@
 import {
+  AuditOutlined,
   AlertOutlined,
   ApartmentOutlined,
   AppstoreOutlined,
@@ -7,6 +8,8 @@ import {
   CarryOutOutlined,
   DashboardOutlined,
   FieldTimeOutlined,
+  FundProjectionScreenOutlined,
+  FileSearchOutlined,
   EnvironmentOutlined,
   InboxOutlined,
   SafetyOutlined,
@@ -37,6 +40,12 @@ export const NAVIGATION: NavGroup[] = [
     label: 'Operations',
     items: [
       { path: '/', label: 'Dashboard', icon: <DashboardOutlined /> },
+      {
+        path: '/management',
+        label: 'Management',
+        icon: <FundProjectionScreenOutlined />,
+        permission: Permission.REPORT_VIEW,
+      },
       {
         path: '/breakdowns/new',
         label: 'Report breakdown',
@@ -71,6 +80,12 @@ export const NAVIGATION: NavGroup[] = [
         path: '/failures',
         label: 'Failures',
         icon: <AlertOutlined />,
+        permission: Permission.FAILURE_READ,
+      },
+      {
+        path: '/investigations',
+        label: 'Investigations',
+        icon: <FileSearchOutlined />,
         permission: Permission.FAILURE_READ,
       },
       {
@@ -125,6 +140,12 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Organization',
         icon: <SettingOutlined />,
         permission: Permission.ORGANIZATION_MANAGE,
+      },
+      {
+        path: '/admin/audit-log',
+        label: 'Audit log',
+        icon: <AuditOutlined />,
+        permission: Permission.AUDIT_READ,
       },
     ],
   },

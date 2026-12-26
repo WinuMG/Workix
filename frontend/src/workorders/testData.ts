@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { equipmentApi } from '../equipment/equipmentApi'
 import { equipment } from '../equipment/testData'
 import { page } from '../test/utils'
+import { priorityApi, type PriorityBreakdown } from './priorityApi'
 import {
   workOrdersApi,
   type PersonReference,
@@ -127,6 +128,39 @@ export function workOrder(overrides: Partial<WorkOrder> = {}): WorkOrder {
   }
 }
 
+/**
+ * The priority breakdown of the FR-07 worked example: C 5, S 4, I 4, R 3, U 5 with the default weights is 4.05 High.
+ */
+export function priorityBreakdown(overrides: Partial<PriorityBreakdown> = {}): PriorityBreakdown {
+  return {
+    workOrderId: 'wo-1',
+    numberLabel: 'WO-000042',
+    status: 'ASSIGNED',
+    priority: 'HIGH',
+    overridden: false,
+    version: 2,
+    calculation: {
+      score: 4.05,
+      scorePriority: 'HIGH',
+      safetyMinimum: null,
+      priority: 'HIGH',
+      raisedBySafety: false,
+      algorithmVersion: 'PRI-1.0',
+      cause: 'WORK_ORDER_CREATED',
+      calculatedAt: '2026-11-01T08:00:00Z',
+      factors: [
+        { factor: 'CRITICALITY', rating: 5, weight: 0.2, contribution: 1 },
+        { factor: 'SEVERITY', rating: 4, weight: 0.25, contribution: 1 },
+        { factor: 'IMPACT', rating: 4, weight: 0.2, contribution: 0.8 },
+        { factor: 'SAFETY', rating: 3, weight: 0.25, contribution: 0.75 },
+        { factor: 'URGENCY', rating: 5, weight: 0.1, contribution: 0.5 },
+      ],
+    },
+    override: null,
+    ...overrides,
+  }
+}
+
 /** The calls every work order page makes. */
 export function mockWorkOrderPages(items: WorkOrderSummary[] = [summary()]) {
   vi.spyOn(workOrdersApi, 'list').mockResolvedValue(page(items))
@@ -134,6 +168,8 @@ export function mockWorkOrderPages(items: WorkOrderSummary[] = [summary()]) {
   vi.spyOn(workOrdersApi, 'technicians').mockResolvedValue(technicians)
   vi.spyOn(equipmentApi, 'list').mockResolvedValue(page([equipment()]))
   vi.spyOn(equipmentApi, 'get').mockResolvedValue(equipment())
+  // Orders without a score have a priority set by hand: no calculation to show.
+  vi.spyOn(priorityApi, 'get').mockResolvedValue(priorityBreakdown({ calculation: null }))
 }
 
 /**
