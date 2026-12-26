@@ -158,6 +158,21 @@ class SparePartsIT {
     }
 
     @Test
+    void movementsNobodyMadeAreListedWithoutAPerson() throws Exception {
+        String id = id(call(storekeeper, post(PATH), """
+                {"partNumber":"SYS-1","name":"Opening stock","unit":"EA","openingQuantity":4,"openingUnitCost":2.5}""")
+                .andExpect(status().isCreated()));
+        // As the demo stock is recorded: by the system.
+        jdbc.update("UPDATE stock_movement SET performed_by = NULL WHERE part_id = ?", UUID.fromString(id));
+
+        call(storekeeper, get(PATH + "/" + id + "/movements"), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].quantity").value(4))
+                .andExpect(jsonPath("$.content[0].performedBy").isEmpty());
+    }
+
+    @Test
     void theDatabaseRejectsNegativeStockAndOverReservation() throws Exception {
         String id = part("SEAL-1", "0", "2", "1.00");
 
