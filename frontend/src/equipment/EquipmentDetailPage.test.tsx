@@ -43,7 +43,7 @@ describe('equipment detail', () => {
     expect(
       await screen.findByRole('heading', { name: '200 t hydraulic press' }),
     ).toBeInTheDocument()
-    expect(screen.getByText('No hour meter')).toBeInTheDocument()
+    expect(screen.getByText('No reading yet')).toBeInTheDocument()
     expect(screen.getByText('No rate of its own')).toBeInTheDocument()
   })
 

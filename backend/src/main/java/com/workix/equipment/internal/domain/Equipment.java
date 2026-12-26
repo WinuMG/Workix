@@ -178,6 +178,16 @@ public class Equipment extends OrganizationOwnedEntity {
         return true;
     }
 
+    /**
+     * The hour meter was read (US-04.3); {@link MeterReading} checks the value against the previous reading.
+     *
+     * @throws BusinessRuleException {@code EQUIPMENT_RETIRED} for retired equipment
+     */
+    public void recordMeterReading(BigDecimal reading) {
+        requireNotRetired("record a meter reading for");
+        currentMeterReading = Objects.requireNonNull(reading, "reading");
+    }
+
     public boolean isRetired() {
         return status == EquipmentStatus.RETIRED;
     }

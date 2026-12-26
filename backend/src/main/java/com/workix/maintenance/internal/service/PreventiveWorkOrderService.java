@@ -41,6 +41,7 @@ class PreventiveWorkOrderService {
 
     private final MaintenanceScheduleRepository schedules;
     private final PreventiveWorkOrders preventiveOrders;
+    private final OperatingHoursPlanner operatingHours;
     private final OrganizationSettingsLookup settings;
     private final ApplicationEventPublisher events;
     private final TransactionTemplate transactions;
@@ -48,11 +49,12 @@ class PreventiveWorkOrderService {
     private final LocalTime runAt;
 
     PreventiveWorkOrderService(MaintenanceScheduleRepository schedules, PreventiveWorkOrders preventiveOrders,
-            OrganizationSettingsLookup settings, ApplicationEventPublisher events,
-            PlatformTransactionManager transactionManager, Clock clock,
+            OperatingHoursPlanner operatingHours, OrganizationSettingsLookup settings,
+            ApplicationEventPublisher events, PlatformTransactionManager transactionManager, Clock clock,
             @Value("${workix.maintenance.preventive.run-at:01:00}") LocalTime runAt) {
         this.schedules = schedules;
         this.preventiveOrders = preventiveOrders;
+        this.operatingHours = operatingHours;
         this.settings = settings;
         this.events = events;
         this.transactions = new TransactionTemplate(transactionManager);
@@ -75,6 +77,8 @@ class PreventiveWorkOrderService {
             return 0;
         }
         LocalDate today = now.toLocalDate();
+        // The average moves on every day, also without a new reading.
+        projectDueDates(null);
         int created = 0;
         for (UUID id : schedules.findActiveDueOnOrBefore(today.plusDays(MAX_LEAD_TIME_DAYS))) {
             try {
@@ -90,6 +94,32 @@ class PreventiveWorkOrderService {
             log.info("Created {} preventive work order(s)", created);
         }
         return created;
+    }
+
+    /** The hour meter of a piece of equipment was read: its schedules by operating hours expect another due date. */
+    public void meterRead(UUID equipmentId) {
+        projectDueDates(equipmentId);
+    }
+
+    /**
+     * Projects the due date of active schedules by operating hours again (US-08.3). A schedule whose work order
+     * exists keeps its date, like the order itself. Nothing is announced: the date only follows the readings, which
+     * have their own audit entries.
+     *
+     * @param equipmentId {@code null} for all equipment
+     */
+    private void projectDueDates(UUID equipmentId) {
+        for (UUID id : schedules.findActiveByOperatingHours(equipmentId)) {
+            try {
+                transactions.executeWithoutResult(status -> schedules.findLockedById(id)
+                        .filter(schedule -> schedule.isActive() && schedule.isByOperatingHours()
+                                && !preventiveOrders.hasWorkOrder(schedule))
+                        .ifPresent(schedule -> schedule.expectDueOn(operatingHours.expectedDueDate(
+                                schedule.getEquipmentId(), schedule.getNextDueHours()))));
+            } catch (RuntimeException e) {
+                log.warn("Could not project the due date of schedule {}: {}", id, e.getMessage());
+            }
+        }
     }
 
     private boolean createIfDue(UUID id, LocalDate today) {
@@ -111,7 +141,8 @@ class PreventiveWorkOrderService {
 
     /**
      * The work order of a schedule's current cycle was closed: the next due date is calculated from the day the work
-     * was completed (FLOATING) or from the previous due date (FIXED). The closing of any other order changes nothing.
+     * was completed (FLOATING), from the previous due date (FIXED) or from the meter reading recorded at the
+     * completion (operating hours). The closing of any other order changes nothing.
      *
      * @param completedAt when the technician completed the work
      */
@@ -124,12 +155,25 @@ class PreventiveWorkOrderService {
         }
         LocalDate previousDue = schedule.getNextDueDate();
         LocalDate completedOn = LocalDate.ofInstant(completedAt, settings.timeZone());
-        if (schedule.completed(workOrderId, completedOn)) {
+        if (completed(schedule, workOrderId, completedOn)) {
             schedules.flush();
             events.publishEvent(new MaintenanceScheduleChanged(UUID.randomUUID(), schedule.getOrganizationId(),
                     schedule.getId(), schedule.getEquipmentId(), schedule.getTitle(), Change.COMPLETED, previousDue,
                     schedule.getNextDueDate(), workOrderId, null));
         }
+    }
+
+    private boolean completed(MaintenanceSchedule schedule, UUID workOrderId, LocalDate completedOn) {
+        if (!schedule.isByOperatingHours()) {
+            return schedule.completed(workOrderId, completedOn);
+        }
+        if (!schedule.isCurrentWorkOrder(workOrderId)) {
+            return false;
+        }
+        schedule.completedAtHours(completedOn,
+                operatingHours.runningHoursOn(schedule.getEquipmentId(), completedOn));
+        schedule.expectDueOn(operatingHours.expectedDueDate(schedule.getEquipmentId(), schedule.getNextDueHours()));
+        return true;
     }
 
     /** Retired equipment cannot be scheduled: its active schedules are paused. */

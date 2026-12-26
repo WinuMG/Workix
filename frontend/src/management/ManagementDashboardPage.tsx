@@ -38,7 +38,7 @@ import { usePermissionCheck } from '../auth/useAuth'
 import { formatQuantity } from '../inventory/inventoryApi'
 import { WorkOrderNumber } from '../workorders/badges'
 import { PRIORITY } from '../workorders/workOrdersApi'
-import { DEFINITION } from './definitions'
+import { DEFINITION, METER_BASED } from './definitions'
 import { DowntimeTrendChart, DowntimeTrendTable, TrendLegend } from './DowntimeTrendChart'
 import {
   formatDay,
@@ -383,6 +383,9 @@ function Period({ data }: { data: ManagementDashboard | undefined }) {
   const reliability = data?.reliability
   const preventive = data?.preventive
   const cost = data?.maintenanceCost
+  /** Says so when the organization takes operating time from hour meters (US-12.5). */
+  const withMeters = (definition: string) =>
+    reliability?.operatingTimeSource === 'METER' ? `${definition} ${METER_BASED}` : definition
 
   return (
     <Section
@@ -395,7 +398,7 @@ function Period({ data }: { data: ManagementDashboard | undefined }) {
       <div className="workix-management-tiles">
         <StatTile
           label="Availability"
-          definition={DEFINITION.availability}
+          definition={withMeters(DEFINITION.availability)}
           value={reliability && orNone(reliability.availabilityPercent, formatPercent)}
           hint={
             reliability?.availabilityPercent === null
@@ -407,7 +410,7 @@ function Period({ data }: { data: ManagementDashboard | undefined }) {
         />
         <StatTile
           label="MTBF"
-          definition={DEFINITION.mtbf}
+          definition={withMeters(DEFINITION.mtbf)}
           value={reliability && orNone(reliability.mtbfHours, formatHours)}
           hint={
             reliability &&

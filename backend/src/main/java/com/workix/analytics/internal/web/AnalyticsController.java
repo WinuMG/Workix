@@ -66,7 +66,9 @@ class AnalyticsController {
     @RequiresPermission(Permission.REPORT_VIEW)
     @Operation(summary = "Mean time between failures", description = """
             Operating time / failures, where a failure is a breakdown report with the equipment stopped. Without \
-            failures mtbfHours is null and noFailuresInPeriod is true.""")
+            failures mtbfHours is null and noFailuresInPeriod is true. When the organization calculates operating \
+            time from meter readings (US-12.5), equipment whose readings cover the period uses the hour-meter \
+            difference; operatingTimeSource says so for each.""")
     MtbfReport mtbf(@RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
             @RequestParam(required = false) UUID equipmentId) {
         return MtbfReport.of(report(from, to, equipmentId));
@@ -76,7 +78,9 @@ class AnalyticsController {
     @RequiresPermission(Permission.REPORT_VIEW)
     @Operation(summary = "Availability", description = """
             Operating time / (operating time + unplanned downtime) x 100, where operating time = scheduled time - \
-            planned downtime - unplanned downtime. Scheduled time follows the organization's working hours.""")
+            planned downtime - unplanned downtime. Scheduled time follows the organization's working hours. \
+            With the meter setting (US-12.5) operating time is the hour-meter difference where readings cover the \
+            period.""")
     AvailabilityReport availability(@RequestParam(required = false) LocalDate from,
             @RequestParam(required = false) LocalDate to, @RequestParam(required = false) UUID equipmentId) {
         return AvailabilityReport.of(report(from, to, equipmentId));

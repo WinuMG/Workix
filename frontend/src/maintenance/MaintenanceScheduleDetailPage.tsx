@@ -31,9 +31,11 @@ import { formatDateTime } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { WorkOrderNumber, WorkOrderStatusBadge } from '../workorders/badges'
+import { formatMeter } from '../equipment/meterFormat'
 import { DueStateBadge, NextDue } from './badges'
 import {
   DUE_BASIS,
+  HOURS_HINT,
   formatDay,
   intervalLabel,
   maintenanceApi,
@@ -118,6 +120,7 @@ function ScheduleDetail({ schedule }: { schedule: Schedule }) {
   })
 
   const open = hasOpenWorkOrder(schedule)
+  const byHours = schedule.intervalUnit === 'HOURS'
   const actions = (
     <Flex gap={8} wrap>
       <Popconfirm
@@ -217,9 +220,17 @@ function ScheduleDetail({ schedule }: { schedule: Schedule }) {
               <Descriptions.Item label="Last completed">
                 {formatDay(schedule.lastCompletedOn)}
               </Descriptions.Item>
-              <Descriptions.Item label="After each job">
-                {DUE_BASIS[schedule.dueBasis].label}
-              </Descriptions.Item>
+              {byHours ? (
+                <Descriptions.Item label="Meter">
+                  {schedule.currentReading === null
+                    ? '–'
+                    : `${formatMeter(schedule.currentReading)} now`}
+                </Descriptions.Item>
+              ) : (
+                <Descriptions.Item label="After each job">
+                  {DUE_BASIS[schedule.dueBasis].label}
+                </Descriptions.Item>
+              )}
               <Descriptions.Item label="Line shutdown">
                 {schedule.needsLineShutdown ? 'Needed' : 'Not needed'}
               </Descriptions.Item>
@@ -232,7 +243,7 @@ function ScheduleDetail({ schedule }: { schedule: Schedule }) {
               </Descriptions.Item>
             </Descriptions>
             <Typography.Paragraph type="secondary" style={{ marginTop: 12, marginBottom: 0 }}>
-              {DUE_BASIS[schedule.dueBasis].hint}
+              {byHours ? HOURS_HINT : DUE_BASIS[schedule.dueBasis].hint}
             </Typography.Paragraph>
           </DetailCard>
         </Col>

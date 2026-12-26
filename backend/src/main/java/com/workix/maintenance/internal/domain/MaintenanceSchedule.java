@@ -12,6 +12,7 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -20,8 +21,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Recurring preventive work on one piece of equipment (FR-03, US-08.1): every n days, weeks or months, with a
- * checklist that is copied into each work order. A cycle runs from its work order's creation (lead-time days before
+ * Recurring preventive work on one piece of equipment (FR-03, US-08.1): every n days, weeks or months, or every
+ * n operating hours (US-08.3), with a checklist that is copied into each work order. A cycle runs from its work order's creation (lead-time days before
  * the due date) to the order's closing, which sets the next due date. A schedule has at most one work order in its
  * current cycle. A paused schedule creates no work orders.
  */
@@ -51,6 +52,13 @@ public class MaintenanceSchedule extends OrganizationOwnedEntity {
 
     @Column(name = "next_due_date", nullable = false)
     private LocalDate nextDueDate;
+
+    /** Only for operating hours: due at these running hours; {@code nextDueDate} is when that is expected. */
+    @Column(name = "next_due_hours", precision = 14, scale = 1)
+    private BigDecimal nextDueHours;
+
+    @Column(name = "last_completed_hours", precision = 14, scale = 1)
+    private BigDecimal lastCompletedHours;
 
     @Column(name = "last_completed_on")
     private LocalDate lastCompletedOn;
@@ -129,13 +137,44 @@ public class MaintenanceSchedule extends OrganizationOwnedEntity {
      * @return {@code false} when the order is not the current cycle's and nothing changed
      */
     public boolean completed(UUID workOrderId, LocalDate completedOn) {
-        if (workOrderId == null || !workOrderId.equals(currentWorkOrderId)) {
+        if (!isCurrentWorkOrder(workOrderId)) {
             return false;
         }
         nextDueDate = DueDates.next(dueBasis, intervalValue, intervalUnit, nextDueDate, completedOn);
         lastCompletedOn = completedOn;
         currentWorkOrderId = null;
         return true;
+    }
+
+    /** Whether closing {@code workOrderId} ends the current cycle. */
+    public boolean isCurrentWorkOrder(UUID workOrderId) {
+        return workOrderId != null && workOrderId.equals(currentWorkOrderId);
+    }
+
+    /** By operating hours instead of by calendar (US-08.3). */
+    public boolean isByOperatingHours() {
+        return intervalUnit == IntervalUnit.HOURS;
+    }
+
+    /**
+     * Like {@link #completed}, for a schedule by operating hours: next due at the hours recorded at this completion
+     * plus the interval. The caller then sets the {@link #expectDueOn expected date}.
+     *
+     * @param completedHours the running hours recorded at the completion
+     */
+    public void completedAtHours(LocalDate completedOn, BigDecimal completedHours) {
+        nextDueHours = completedHours.add(BigDecimal.valueOf(intervalValue));
+        lastCompletedHours = completedHours;
+        lastCompletedOn = completedOn;
+        currentWorkOrderId = null;
+    }
+
+    /** New readings or another average move the expected date; the hours at which it is due stay. */
+    public void expectDueOn(LocalDate date) {
+        if (!isByOperatingHours()) {
+            throw new IllegalStateException("Only schedules by operating hours have an expected due date");
+        }
+        nextDueDate = Objects.requireNonNull(date, "date");
     }
 
     private void apply(SchedulePlan plan) {
@@ -146,6 +185,10 @@ public class MaintenanceSchedule extends OrganizationOwnedEntity {
         intervalUnit = plan.intervalUnit();
         dueBasis = plan.dueBasis();
         nextDueDate = plan.nextDueDate();
+        nextDueHours = plan.nextDueHours();
+        if (!isByOperatingHours()) {
+            lastCompletedHours = null;
+        }
         leadTimeDays = plan.leadTimeDays();
         gracePeriodDays = plan.gracePeriodDays();
         needsLineShutdown = plan.needsLineShutdown();
@@ -184,6 +227,14 @@ public class MaintenanceSchedule extends OrganizationOwnedEntity {
 
     public LocalDate getNextDueDate() {
         return nextDueDate;
+    }
+
+    public BigDecimal getNextDueHours() {
+        return nextDueHours;
+    }
+
+    public BigDecimal getLastCompletedHours() {
+        return lastCompletedHours;
     }
 
     public LocalDate getLastCompletedOn() {

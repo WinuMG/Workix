@@ -20,7 +20,7 @@ class MaintenanceScheduleTest {
     MaintenanceSchedule schedule;
 
     static SchedulePlan plan(DueBasis basis, List<String> tasks) {
-        return new SchedulePlan(" Lubricate bearings ", "  ", 30, IntervalUnit.DAYS, basis, DUE, 7, 2, false, tasks);
+        return new SchedulePlan(" Lubricate bearings ", "  ", 30, IntervalUnit.DAYS, basis, DUE, null, 7, 2, false, tasks);
     }
 
     @BeforeEach
@@ -82,11 +82,11 @@ class MaintenanceScheduleTest {
 
     @Test
     void aPlanIsChecked() {
-        assertThatThrownBy(() -> new SchedulePlan(" ", null, 1, IntervalUnit.DAYS, null, DUE, 7, 0, false, null))
+        assertThatThrownBy(() -> new SchedulePlan(" ", null, 1, IntervalUnit.DAYS, null, DUE, null, 7, 0, false, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new SchedulePlan("PM", null, 0, IntervalUnit.DAYS, null, DUE, 7, 0, false, null))
+        assertThatThrownBy(() -> new SchedulePlan("PM", null, 0, IntervalUnit.DAYS, null, DUE, null, 7, 0, false, null))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new SchedulePlan("PM", null, 1, IntervalUnit.DAYS, null, DUE, 366, 0, false, null))
+        assertThatThrownBy(() -> new SchedulePlan("PM", null, 1, IntervalUnit.DAYS, null, DUE, null, 366, 0, false, null))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

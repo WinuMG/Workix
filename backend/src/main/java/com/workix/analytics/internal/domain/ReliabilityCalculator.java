@@ -1,6 +1,7 @@
 package com.workix.analytics.internal.domain;
 
 import com.workix.equipment.EquipmentFleet.FleetEquipment;
+import com.workix.equipment.MeterTrack;
 import com.workix.failureanalysis.DowntimeHistory.DowntimePeriod;
 import com.workix.failureanalysis.DowntimeHistory.Failure;
 
@@ -31,6 +32,16 @@ public final class ReliabilityCalculator {
      */
     public Reliability of(FleetEquipment equipment, Collection<DowntimePeriod> downtime,
             Collection<Failure> failures) {
+        return of(equipment, downtime, failures, null);
+    }
+
+    /**
+     * The same, with the operating time from the hour meter when its readings cover the period (US-12.5).
+     *
+     * @param meter the readings around the period; {@code null} to use the scheduled time
+     */
+    public Reliability of(FleetEquipment equipment, Collection<DowntimePeriod> downtime,
+            Collection<Failure> failures, MeterTrack meter) {
         TimeSpan inService = inService(equipment);
         Duration planned = Duration.ZERO;
         Duration unplanned = Duration.ZERO;
@@ -52,7 +63,8 @@ public final class ReliabilityCalculator {
             }
         }
         int failed = (int) failures.stream().filter(failure -> inService.contains(failure.failedAt())).count();
-        return Reliability.of(calendar.scheduled(inService), planned, unplanned, failed, repairs, repairTime,
+        return Reliability.of(calendar.scheduled(inService), planned, unplanned,
+                MeteredTime.in(inService, meter, period.zone()).orElse(null), failed, repairs, repairTime,
                 equipment.downtimeCostPerHour());
     }
 

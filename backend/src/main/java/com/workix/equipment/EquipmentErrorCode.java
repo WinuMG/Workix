@@ -32,5 +32,11 @@ public enum EquipmentErrorCode implements ErrorCode {
     /** 422: the equipment does not exist in the organization (when adding a component to it). */
     UNKNOWN_EQUIPMENT,
     /** 422: this status cannot be set by hand; {@code RETIRED} has its own action. */
-    STATUS_NOT_SETTABLE
+    STATUS_NOT_SETTABLE,
+    /** 422: the meter reading is lower than the previous one and is not marked as a meter replacement. */
+    METER_READING_TOO_LOW,
+    /** 422: a reading taken at the same time or later is already recorded. */
+    METER_READING_NOT_AFTER_PREVIOUS,
+    /** 422: the meter cannot have been read in the future. */
+    METER_READ_IN_FUTURE
 }

@@ -2,6 +2,7 @@ package com.workix.audit;
 
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.equipment.MeterReadingRecorded;
 import com.workix.failureanalysis.CauseStatus;
 import com.workix.failureanalysis.EffectivenessOutcome;
 import com.workix.failureanalysis.InvestigationCauseReviewed;
@@ -34,6 +35,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.context.request.RequestContextHolder;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.EnumSet;
 import java.util.List;
@@ -109,6 +111,21 @@ class AuditModuleIT {
             assertThat((String) entry.get("details")).contains("\"reason\": \"Hydraulic leak\"")
                     .contains("\"assetCode\": \"PRS-01\"");
             assertThat(entry.get("ip_address")).isNull();
+        });
+    }
+
+    @Test
+    void recordsAMeterReadingWithThePreviousOne() {
+        UUID press = UUID.randomUUID();
+        publish(new MeterReadingRecorded(UUID.randomUUID(), organization, press, "PRS-01", UUID.randomUUID(),
+                Instant.parse("2026-11-02T08:00:00Z"), new BigDecimal("1000.0"), new BigDecimal("3.0"), true, user));
+
+        assertThat(entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.get("actor_id")).isEqualTo(user);
+            assertThat(entry.get("entity_id")).isEqualTo(press);
+            assertThat(entry.get("action")).isEqualTo("METER_READING_RECORDED");
+            assertThat((String) entry.get("changes")).contains("1000.0").contains("3.0");
+            assertThat((String) entry.get("details")).contains("\"meterReplaced\": true");
         });
     }
 

@@ -2,6 +2,8 @@ package com.workix.maintenance.internal.service;
 
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
+import com.workix.equipment.EquipmentMeters;
+import com.workix.equipment.MeterPoint;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.maintenance.DueBasis;
 import com.workix.maintenance.IntervalUnit;
@@ -28,6 +30,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -47,7 +50,9 @@ public class MaintenanceScheduleService {
 
     private final MaintenanceScheduleRepository schedules;
     private final PreventiveWorkOrders preventiveOrders;
+    private final OperatingHoursPlanner operatingHours;
     private final EquipmentCatalog equipment;
+    private final EquipmentMeters meters;
     private final WorkOrderDirectory workOrders;
     private final OrganizationSettingsLookup settings;
     private final CurrentUserProvider currentUser;
@@ -56,12 +61,14 @@ public class MaintenanceScheduleService {
     private final Clock clock;
 
     MaintenanceScheduleService(MaintenanceScheduleRepository schedules, PreventiveWorkOrders preventiveOrders,
-            EquipmentCatalog equipment, WorkOrderDirectory workOrders, OrganizationSettingsLookup settings,
-            CurrentUserProvider currentUser, ApplicationEventPublisher events, EntityManager entityManager,
-            Clock clock) {
+            OperatingHoursPlanner operatingHours, EquipmentCatalog equipment, EquipmentMeters meters,
+            WorkOrderDirectory workOrders, OrganizationSettingsLookup settings, CurrentUserProvider currentUser,
+            ApplicationEventPublisher events, EntityManager entityManager, Clock clock) {
         this.schedules = schedules;
         this.preventiveOrders = preventiveOrders;
+        this.operatingHours = operatingHours;
         this.equipment = equipment;
+        this.meters = meters;
         this.workOrders = workOrders;
         this.settings = settings;
         this.currentUser = currentUser;
@@ -74,13 +81,16 @@ public class MaintenanceScheduleService {
      * What a manager enters for a schedule.
      *
      * @param dueBasis        empty for FLOATING
-     * @param nextDueDate     the due date of the coming cycle (the first one for a new schedule)
+     * @param nextDueDate     the due date of the coming cycle (the first one for a new schedule); not for operating
+     *                        hours, where it is projected
+     * @param nextDueReading  only for operating hours: what the meter shows when the coming cycle is due; empty for
+     *                        the last completion, or else the current reading, plus the interval
      * @param leadTimeDays    empty for the organization's default (7 unless changed)
      * @param gracePeriodDays empty for the organization's default (0 unless changed)
      */
     public record ScheduleInput(String title, String maintenanceInstructions, int intervalValue,
-            IntervalUnit intervalUnit, DueBasis dueBasis, LocalDate nextDueDate, Integer leadTimeDays,
-            Integer gracePeriodDays, boolean needsLineShutdown, List<String> tasks) {
+            IntervalUnit intervalUnit, DueBasis dueBasis, LocalDate nextDueDate, BigDecimal nextDueReading,
+            Integer leadTimeDays, Integer gracePeriodDays, boolean needsLineShutdown, List<String> tasks) {
     }
 
     /** {@code null} or empty means "any". @param query part of the title */
@@ -92,10 +102,21 @@ public class MaintenanceScheduleService {
      *
      * @param equipment        {@code null} only if the equipment can no longer be found
      * @param currentWorkOrder the current cycle's work order; {@code null} when it has none
+     * @param meter            the equipment's newest reading, for schedules by operating hours; otherwise {@code null}
      * @param today            the organization's current date, for the due state
      */
     public record ScheduleView(MaintenanceSchedule schedule, EquipmentSummary equipment,
-            WorkOrderSummary currentWorkOrder, LocalDate today) {
+            WorkOrderSummary currentWorkOrder, MeterPoint meter, LocalDate today) {
+
+        /** What the meter in use shows when the cycle is due; {@code null} for calendar schedules. */
+        public BigDecimal nextDueReading() {
+            return meter == null ? null : meter.reading().add(remainingHours());
+        }
+
+        /** Hours left until the cycle is due, negative when they are over; {@code null} for calendar schedules. */
+        public BigDecimal remainingHours() {
+            return meter == null ? null : schedule.getNextDueHours().subtract(meter.runningHours());
+        }
     }
 
     @Transactional(readOnly = true)
@@ -119,13 +140,15 @@ public class MaintenanceScheduleService {
     }
 
     /**
-     * @throws BusinessRuleException {@code UNKNOWN_EQUIPMENT} or {@code EQUIPMENT_RETIRED}
+     * @throws BusinessRuleException {@code UNKNOWN_EQUIPMENT}, {@code EQUIPMENT_RETIRED}, or for operating hours
+     *                               {@code EQUIPMENT_HAS_NO_METER}
      */
     @Transactional
     public ScheduleView create(UUID equipmentId, ScheduleInput input) {
         UUID by = currentUser.require().userId();
         preventiveOrders.usableEquipment(equipmentId);
-        MaintenanceSchedule schedule = schedules.saveAndFlush(new MaintenanceSchedule(equipmentId, plan(input), by));
+        MaintenanceSchedule schedule = schedules.saveAndFlush(
+                new MaintenanceSchedule(equipmentId, plan(equipmentId, input, null), by));
         publish(schedule, Change.CREATED, null, null, by);
         return view(schedule);
     }
@@ -136,7 +159,7 @@ public class MaintenanceScheduleService {
         UUID by = currentUser.require().userId();
         MaintenanceSchedule schedule = loadForChange(id, version);
         LocalDate previousDue = schedule.getNextDueDate();
-        schedule.change(plan(input));
+        schedule.change(plan(schedule.getEquipmentId(), input, schedule.getLastCompletedHours()));
         schedules.flush();
         publish(schedule, Change.UPDATED, previousDue, null, by);
         return view(schedule);
@@ -163,6 +186,10 @@ public class MaintenanceScheduleService {
         if (!schedule.isActive()) {
             preventiveOrders.usableEquipment(schedule.getEquipmentId());
             schedule.resume();
+            if (schedule.isByOperatingHours() && !preventiveOrders.hasWorkOrder(schedule)) {
+                schedule.expectDueOn(operatingHours.expectedDueDate(schedule.getEquipmentId(),
+                        schedule.getNextDueHours()));
+            }
             schedules.flush();
             publish(schedule, Change.RESUMED, schedule.getNextDueDate(), null, by);
         }
@@ -194,12 +221,39 @@ public class MaintenanceScheduleService {
         return view(schedule);
     }
 
-    private SchedulePlan plan(ScheduleInput input) {
+    /** @param lastCompletedHours the running hours at the last completion; {@code null} when there was none */
+    private SchedulePlan plan(UUID equipmentId, ScheduleInput input, BigDecimal lastCompletedHours) {
+        if (input.intervalValue() > input.intervalUnit().maxInterval()) {
+            throw new BusinessRuleException(MaintenanceErrorCode.INTERVAL_TOO_LONG,
+                    "The interval can be at most " + input.intervalUnit().maxInterval() + ".");
+        }
+        LocalDate dueDate = input.nextDueDate();
+        BigDecimal dueHours = null;
+        if (input.intervalUnit() == IntervalUnit.HOURS) {
+            if (input.dueBasis() == DueBasis.FIXED) {
+                throw new BusinessRuleException(MaintenanceErrorCode.HOURS_CANNOT_BE_FIXED,
+                        "Operating hours are counted from the last completion, so the due basis cannot be FIXED.");
+            }
+            dueHours = dueHours(equipmentId, input, lastCompletedHours);
+            dueDate = operatingHours.expectedDueDate(equipmentId, dueHours);
+        } else if (dueDate == null) {
+            throw new BusinessRuleException(MaintenanceErrorCode.DUE_DATE_REQUIRED,
+                    "A schedule by days, weeks or months needs its next due date.");
+        }
         return new SchedulePlan(input.title(), input.maintenanceInstructions(), input.intervalValue(),
-                input.intervalUnit(), input.dueBasis(), input.nextDueDate(),
+                input.intervalUnit(), input.dueBasis(), dueDate, dueHours,
                 input.leadTimeDays() != null ? input.leadTimeDays() : settings.pmLeadTimeDays(),
                 input.gracePeriodDays() != null ? input.gracePeriodDays() : settings.pmGracePeriodDays(),
                 input.needsLineShutdown(), input.tasks());
+    }
+
+    private BigDecimal dueHours(UUID equipmentId, ScheduleInput input, BigDecimal lastCompletedHours) {
+        if (input.nextDueReading() != null) {
+            return operatingHours.runningHoursFor(equipmentId, input.nextDueReading());
+        }
+        BigDecimal from = lastCompletedHours != null ? lastCompletedHours
+                : operatingHours.runningHoursNow(equipmentId);
+        return from.add(BigDecimal.valueOf(input.intervalValue()));
     }
 
     private MaintenanceSchedule load(UUID id) {
@@ -222,7 +276,10 @@ public class MaintenanceScheduleService {
         schedule.getTasks().size();
         WorkOrderSummary current = schedule.getCurrentWorkOrderId() == null ? null
                 : workOrders.find(schedule.getCurrentWorkOrderId()).orElse(null);
-        return new ScheduleView(schedule, equipment.find(schedule.getEquipmentId()).orElse(null), current, today());
+        MeterPoint meter = schedule.isByOperatingHours()
+                ? meters.current(schedule.getEquipmentId()).orElse(null) : null;
+        return new ScheduleView(schedule, equipment.find(schedule.getEquipmentId()).orElse(null), current, meter,
+                today());
     }
 
     private Page<ScheduleView> views(Page<MaintenanceSchedule> page) {
@@ -231,12 +288,15 @@ public class MaintenanceScheduleService {
                 equipment.findAll(content.stream().map(MaintenanceSchedule::getEquipmentId).toList());
         Map<UUID, WorkOrderSummary> ordersById = workOrders.findAll(content.stream()
                 .map(MaintenanceSchedule::getCurrentWorkOrderId).filter(Objects::nonNull).toList());
+        Map<UUID, MeterPoint> metersById = meters.current(content.stream()
+                .filter(MaintenanceSchedule::isByOperatingHours).map(MaintenanceSchedule::getEquipmentId).distinct()
+                .toList());
         LocalDate today = today();
         return page.map(schedule -> {
             schedule.getTasks().size();
             return new ScheduleView(schedule, equipmentById.get(schedule.getEquipmentId()),
                     schedule.getCurrentWorkOrderId() == null ? null : ordersById.get(schedule.getCurrentWorkOrderId()),
-                    today);
+                    schedule.isByOperatingHours() ? metersById.get(schedule.getEquipmentId()) : null, today);
         });
     }
 

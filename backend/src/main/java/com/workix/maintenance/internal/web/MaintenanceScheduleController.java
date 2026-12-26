@@ -90,7 +90,10 @@ class MaintenanceScheduleController {
     @Operation(summary = "Create a schedule", description = """
             Every n DAYS, WEEKS or MONTHS from the first due date. The due basis is FLOATING (completion + interval, \
             the default) or FIXED (previous due date + interval). Lead time and grace period default to the \
-            organization's settings. Retired equipment is rejected (422 EQUIPMENT_RETIRED).""")
+            organization's settings. Every n HOURS (US-08.3): due when the meter shows the reading at the last \
+            completion plus n; nextDueDate is ignored and projected from the average daily usage of the last 30 days, \
+            and the equipment needs a meter reading (422 EQUIPMENT_HAS_NO_METER). Retired equipment is rejected (422 \
+            EQUIPMENT_RETIRED).""")
     ScheduleResponse create(@Valid @RequestBody CreateScheduleRequest request) {
         return ScheduleResponse.of(schedules.create(request.equipmentId(), request.toInput()));
     }

@@ -73,6 +73,7 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   ROLE_DELETED: { label: 'Role deleted', tone: 'neutral' },
   SETTINGS_CHANGED: { label: 'Settings changed', tone: 'accent' },
   STATUS_CHANGED: { label: 'Status changed', tone: 'warning' },
+  METER_READING_RECORDED: { label: 'Meter reading recorded', tone: 'neutral' },
   CREATED: { label: 'Created', tone: 'good' },
   ASSIGNED: { label: 'Assigned', tone: 'accent' },
   REASSIGNED: { label: 'Reassigned', tone: 'accent' },

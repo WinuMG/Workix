@@ -1,5 +1,6 @@
 import { Flex, Typography } from 'antd'
 import { StatusPill } from '../admin/ui/StatusPill'
+import { formatMeter } from '../equipment/meterFormat'
 import { DUE_STATE, formatDay, type Schedule } from './maintenanceApi'
 
 export function DueStateBadge({ schedule }: { schedule: Pick<Schedule, 'dueState'> }) {
@@ -11,7 +12,18 @@ export function DueStateBadge({ schedule }: { schedule: Pick<Schedule, 'dueState
 export function NextDue({ schedule }: { schedule: Schedule }) {
   return (
     <Flex vertical gap={0}>
-      <span>{formatDay(schedule.nextDueDate)}</span>
+      <span>
+        {schedule.nextDueReading !== null && 'About '}
+        {formatDay(schedule.nextDueDate)}
+      </span>
+      {schedule.nextDueReading !== null && schedule.remainingHours !== null && (
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          At {formatMeter(schedule.nextDueReading)},{' '}
+          {schedule.remainingHours > 0
+            ? `${formatMeter(schedule.remainingHours)} to go`
+            : 'reached'}
+        </Typography.Text>
+      )}
       {schedule.dueState === 'OVERDUE' ? (
         <Typography.Text type="danger" style={{ fontSize: 12 }}>
           {schedule.overdueDays === 0
