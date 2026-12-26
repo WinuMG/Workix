@@ -2,15 +2,19 @@ package com.workix.audit;
 
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.failureanalysis.CauseStatus;
 import com.workix.failureanalysis.EffectivenessOutcome;
+import com.workix.failureanalysis.InvestigationCauseReviewed;
 import com.workix.failureanalysis.InvestigationEffectivenessChecked;
 import com.workix.failureanalysis.InvestigationReopened;
+import com.workix.failureanalysis.RootCauseCategory;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.LoginFailed;
 import com.workix.identity.Permission;
 import com.workix.identity.PermissionDenied;
 import com.workix.identity.RefreshTokenReuseDetected;
 import com.workix.identity.RoleChanged;
+import com.workix.identity.UserDirectory;
 import com.workix.identity.UserLoggedIn;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
@@ -51,6 +55,9 @@ class AuditModuleIT {
 
     @MockitoBean
     CurrentUserProvider currentUser;
+
+    @MockitoBean
+    UserDirectory users;
 
     @Autowired
     ApplicationEventPublisher events;
@@ -161,6 +168,23 @@ class AuditModuleIT {
                                 + " {\"nextDueDate\": {\"after\": \"2026-11-20\", \"before\": null}}",
                         "MAINTENANCE_SCHEDULE SCHEDULE_COMPLETED null {\"nextDueDate\": {\"after\": "
                                 + "\"2026-12-20\", \"before\": \"2026-11-20\"}}");
+    }
+
+    @Test
+    void recordsTheReviewOfAFishboneCause() {
+        UUID investigation = UUID.randomUUID();
+        publish(new InvestigationCauseReviewed(UUID.randomUUID(), organization, investigation, 7, UUID.randomUUID(),
+                RootCauseCategory.MACHINE, CauseStatus.POSSIBLE, CauseStatus.RULED_OUT, user));
+
+        assertThat(entries()).singleElement().satisfies(entry -> {
+            assertThat(entry.get("entity_type")).isEqualTo("INVESTIGATION");
+            assertThat(entry.get("entity_id")).isEqualTo(investigation);
+            assertThat(entry.get("action")).isEqualTo("CAUSE_REVIEWED");
+            assertThat(entry.get("actor_id")).isEqualTo(user);
+            assertThat(entry.get("changes"))
+                    .isEqualTo("{\"causeStatus\": {\"after\": \"RULED_OUT\", \"before\": \"POSSIBLE\"}}");
+            assertThat((String) entry.get("details")).contains("\"heading\": \"MACHINE\"");
+        });
     }
 
     @Test

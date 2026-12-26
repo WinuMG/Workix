@@ -147,9 +147,9 @@ Specification 8.4. The organization of a request comes **only from the access to
 
 #### Equipment history (US-04.2)
 
-- `GET /equipment/{id}/history` (`EQUIPMENT_READ`; filter `kind`, repeatable; paged) lists everything that happened to a machine, newest first: work orders, breakdowns and downtime. Retired equipment keeps its history.
+- `GET /equipment/{id}/history` (`EQUIPMENT_READ`; filter `kind`, repeatable; paged) lists everything that happened to a machine, newest first: work orders, breakdowns, investigations and downtime. Retired equipment keeps its history.
 - A user only gets the kinds of record they may read elsewhere (`WORK_ORDER_READ`, `FAILURE_READ`, `DOWNTIME_READ`); the rest is left out of the list and the total.
-- Equipment does not know the other modules. Each one implements `EquipmentHistorySource` for its own records and the history merges them, so a new kind only needs a new bean. The kind `INVESTIGATION` is reserved for US-10.2, which records investigations.
+- Equipment does not know the other modules. Each one implements `EquipmentHistorySource` for its own records and the history merges them, so a new kind only needs a new bean. A source returns and counts only what the current user may see: technicians get the investigations they investigate or own an action in, as in `GET /investigations`.
 - Frontend: the **History** tab on the equipment page (`/equipment/{id}`), with a filter by kind.
 
 ### Work orders
@@ -273,19 +273,21 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 
 - `FailureReportListener` reacts to `WorkOrderStatusChanged`. It reads the order's current status under a lock on the report instead of trusting the event, so an event that arrives twice or late cannot move the report back.
 - An investigation is required when the severity or safety risk that applies is 4 or more (FR-05). `investigation` in the response is `NOT_REQUIRED`, `OPEN` or `COMPLETE`. Correcting the ratings checks the status again: lowering them can close a waiting report, raising them on a closed report takes it back to `RESOLVED`.
-- **Until US-10.2 records investigations, none can be complete, so a report that requires one stays `RESOLVED`.** US-10.2 implements `Investigations` (replacing `NoInvestigationsYet`) and updates the report when an investigation completes. Repeat failures (US-10.1) also require an investigation and belong in `FailureReport.requiresInvestigation`.
+- A report that requires an investigation stays `RESOLVED` until that investigation is complete (US-10.2, see Coverage under failure investigations).
 - Every change publishes `FailureReportStatusChanged`, which the audit trail records. `V26` gives reports made before this story the status their work order had reached.
 - Frontend: **Failures** (`/failures`) lists the reports with a tile per status; `/failures/:id` shows the progress, what still blocks closing, the ratings and the work order.
 
-### Audit trail (US-14.1)
+### Audit trail (US-14.1, US-14.2)
 
 - `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
 - Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
 - Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
 - Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports with their status changes, reopened investigations and the results of their effectiveness checks, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
 - Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
-- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
-- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.
+- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `item`, `actorId`, `action`, `from`, `to`; newest first, `page` and `size` up to 100) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
+- `item` is a record as people know it: `WO-000012`, `FR-000003`, `INV-000001`, or part of an asset code, role code or schedule title. The trail only holds ids, but at least one entry of a record names it in its details (`AuditItem`), so the search finds the record first and then returns all its entries. An event for a new kind of record needs its naming detail there.
+- Names come with the entries (`actorName`, `entityName`, `people` for ids inside the values), and `GET /api/v1/audit-log/actors` lists who the log can be filtered by, so a Factory Manager can read the log without `USER_MANAGE`.
+- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by user, item, record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id, and the way to all entries of that record. It is read-only.
 
 ### Downtime events (US-06.2)
 
@@ -346,7 +348,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
 - Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
 
-### Failure investigations and CAPA (US-10.1 to US-10.4)
+### Failure investigations and CAPA (US-10.1 to US-10.6)
 
 | Endpoint | Permission | What it does |
 | --- | --- | --- |
@@ -360,15 +362,19 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 | `GET /capa-actions` | `FAILURE_READ` | Filters `investigationId`, `mine`, `overdue`. |
 | `POST /capa-actions/{id}/start`, `/done` | `FAILURE_READ` | The owner or a manager. |
 | `POST /capa-actions/{id}/verify` | `FAILURE_INVESTIGATE` | `effective: true` → VERIFIED; `false` → the action is OPEN again and a completed investigation is reopened. |
+| `GET /investigation-causes`, `GET /investigation-causes/{id}` | `FAILURE_READ` | The fishbone: possible causes, oldest first; filters `investigationId`, `status`. Whoever sees the investigation sees its causes. |
+| `POST /investigation-causes`, `PUT /investigation-causes/{id}` | `FAILURE_READ` | The investigator or a manager adds a cause under a heading, or corrects one that was not checked yet. |
+| `POST /investigation-causes/{id}/review` | `FAILURE_READ` | The investigator or a manager: `CONFIRMED`, `RULED_OUT`, or `POSSIBLE` to take a review back; optional note. |
 
 - **Opened automatically** inside the reporting transaction: a breakdown with severity or safety risk 4 or more (FR-05) opens a SEVERITY investigation due 14 days after the failure; correcting the ratings later opens one, or withdraws a severity investigation that covered only that report.
 - **Repeat failures (US-10.1)**: on every new report, the failures of the same equipment and category in the last `repeatFailureWindowDays` (organization settings, default 30) are counted, this one included. At `repeatFailureThreshold` (default 3) a `repeat_failure_alert` is saved, a REPEAT_FAILURE investigation covering every counted failure is opened and `RepeatFailureDetected` is published. **No second alert while an investigation of that kind is open**: the new failure joins it. Decided under an advisory lock per kind of failure, so two reports at once cannot both open one.
 - **Coverage**: an investigation covers one or more failure reports (`investigation_failure`, a report at most once). A covered report cannot close while its investigation is OPEN or IN_PROGRESS, whatever opened it; this replaces the `NoInvestigationsYet` placeholder of US-06.3 (`Investigations` in `failureanalysis.internal.service`). Completing, reopening or cancelling moves the reports at once (`FailureReportService.refreshStatus`).
 - **Effectiveness check (US-10.6)**: `EffectivenessCheckJob` (hourly, `workix.failure-analysis.effectiveness-check.cron`) looks at every completed investigation from 30 days after its completion, in the factory's time zone. A similar failure since the completion (same equipment and category, and same component when both reports name one) that happened by the end of day 90 reopens it with a new due date two weeks ahead, and takes the failure under it; a failure that another investigation already covers stays there but is linked all the same. When day 90 ends without one, the check has passed. Each completion has one result (`investigation_effectiveness_check`, `V32`), so an investigation that is completed again is checked again. `GET /investigations/{id}/effectiveness` (`FAILURE_READ`) says whether it is being watched, until when, and what the checks found.
 - **Completing** needs a marked root cause, its 6M category (machine, method, material, people, measurement, environment), at least one action and every action done or verified (422 `INVESTIGATION_INCOMPLETE`). The summary defaults to the root cause's answer.
+- **Fishbone (US-10.5)**: possible causes (`investigation_cause`, `V31`) under the six headings, which are the root cause categories above (`MAN` is shown as Manpower). It stands beside the 5 Whys: one investigation can use both, neither changes the other, and completing still needs the root cause marked in the 5 Whys. Causes are never deleted, only ruled out, and change only while the investigation is still to be done (the investigation's row is locked meanwhile). At most 100 per investigation (422 `TOO_MANY_CAUSES`). Every new status publishes `InvestigationCauseReviewed`, which the audit trail records.
 - Changes carry `version` and take a row lock with a new version (like work orders), so of two changes at once the second gets 409 `STALE_VERSION`; findings and new actions lock without a version.
 - Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `InvestigationEffectivenessChecked`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
-- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
+- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (fishbone, 5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
 
 ### In-app notifications (US-11.1)
 

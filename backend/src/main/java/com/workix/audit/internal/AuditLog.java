@@ -15,10 +15,13 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -51,8 +54,14 @@ class AuditLog {
             Map<String, Object> changes, Map<String, Object> details, String ipAddress, String requestId) {
     }
 
-    /** Filters of the audit log; {@code null} means "any". {@code to} is exclusive. */
-    record Filter(String entityType, UUID entityId, UUID actorId, String action, Instant from, Instant to) {
+    /**
+     * Filters of the audit log; {@code null} means "any".
+     *
+     * @param item what people call the record, for example {@code WO-000012} or part of an asset code
+     * @param to   exclusive
+     */
+    record Filter(String entityType, UUID entityId, String item, UUID actorId, String action, Instant from,
+            Instant to) {
     }
 
     /**
@@ -106,11 +115,70 @@ class AuditLog {
                 requireOrganization(), id).stream().findFirst();
     }
 
+    /** What to call the records of these entries, by their id; records without a name are left out. */
+    @Transactional(readOnly = true)
+    public Map<UUID, String> itemLabels(Collection<StoredEntry> entries) {
+        String[] types = entries.stream().map(StoredEntry::entityType)
+                .filter(AuditItem.NAMING_DETAIL::containsKey).distinct().toArray(String[]::new);
+        if (types.length == 0) {
+            return Map.of();
+        }
+        String[] ids = entries.stream().map(entry -> entry.entityId().toString()).distinct().toArray(String[]::new);
+        Map<UUID, String> labels = new HashMap<>();
+        // The latest entry that names the record: a schedule's title can change.
+        jdbc.query("""
+                        select distinct on (entity_type, entity_id) entity_type, entity_id, details from audit_log
+                        where organization_id = ? and entity_type = any(?) and entity_id = any(?::uuid[])
+                          and jsonb_exists_any(details, ?)
+                        order by entity_type, entity_id, created_at desc, id desc""",
+                row -> {
+                    String label = AuditItem.label(row.getString("entity_type"), fromJson(row.getString("details")));
+                    if (label != null) {
+                        labels.put(row.getObject("entity_id", UUID.class), label);
+                    }
+                }, requireOrganization(), types, ids,
+                AuditItem.NAMING_DETAIL.values().stream().distinct().toArray(String[]::new));
+        return labels;
+    }
+
+    /** Every user who is the actor of an entry. */
+    @Transactional(readOnly = true)
+    public Set<UUID> actorIds() {
+        return Set.copyOf(jdbc.queryForList("""
+                select distinct actor_id from audit_log where organization_id = ? and actor_id is not null""",
+                UUID.class, requireOrganization()));
+    }
+
+    /**
+     * Only some entries of a record name it, so the search finds the record first and then takes all its entries.
+     * A number finds the record with exactly that number; other text is looked for in asset codes, roles and titles.
+     */
+    private void addItem(Query query, String item) {
+        AuditItem.Search search = AuditItem.Search.of(item);
+        String named = "(entity_type, entity_id) in (select named.entity_type, named.entity_id from audit_log named"
+                + " where named.organization_id = ? and ";
+        if (search.entityType() != null) {
+            query.add(named + "named.entity_type = ? and named.details ->> 'number' = ?)", requireOrganization(),
+                    search.entityType(), search.number());
+        } else {
+            query.add(named + "(named.details ->> 'number' = ? and named.entity_type = any(?)"
+                    + " or named.entity_type = 'EQUIPMENT' and named.details ->> 'assetCode' ilike ?"
+                    + " or named.entity_type = 'ROLE' and named.details ->> 'roleCode' ilike ?"
+                    + " or named.entity_type = 'MAINTENANCE_SCHEDULE' and named.details ->> 'title' ilike ?))",
+                    requireOrganization(), search.number(),
+                    new String[] {"WORK_ORDER", "FAILURE_REPORT", "INVESTIGATION"}, search.pattern(),
+                    search.pattern(), search.pattern());
+        }
+    }
+
     private Query where(Filter filter) {
         Query query = new Query();
         query.add("organization_id = ?", requireOrganization());
         query.addIf("entity_type = ?", filter.entityType());
         query.addIf("entity_id = ?", filter.entityId());
+        if (filter.item() != null) {
+            addItem(query, filter.item());
+        }
         query.addIf("actor_id = ?", filter.actorId());
         query.addIf("action = ?", filter.action());
         query.addIf("created_at >= ?", filter.from() == null ? null : Timestamp.from(filter.from()));
@@ -178,9 +246,9 @@ class AuditLog {
         private final StringBuilder sql = new StringBuilder();
         private final List<Object> arguments = new ArrayList<>();
 
-        void add(String condition, Object argument) {
+        void add(String condition, Object... values) {
             sql.append(sql.isEmpty() ? "where " : " and ").append(condition);
-            arguments.add(argument);
+            arguments.addAll(Arrays.asList(values));
         }
 
         void addIf(String condition, Object argument) {

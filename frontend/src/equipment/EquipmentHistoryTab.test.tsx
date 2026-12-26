@@ -38,11 +38,22 @@ const breakdown: HistoryEntry = {
   at: '2026-11-02T07:45:00Z',
   until: null,
 }
+const investigation: HistoryEntry = {
+  kind: 'INVESTIGATION',
+  id: 'inv-3',
+  reference: 'INV-000003',
+  title: 'Worn seal',
+  category: 'HYDRAULIC',
+  status: 'COMPLETED',
+  at: '2026-11-02T08:00:00Z',
+  until: '2026-11-04T08:00:00Z',
+}
 
 const EVERYTHING = [
   Permission.EQUIPMENT_READ,
   Permission.WORK_ORDER_READ,
   Permission.FAILURE_READ,
+  Permission.FAILURE_INVESTIGATE,
   Permission.DOWNTIME_READ,
 ]
 
@@ -78,6 +89,39 @@ describe('equipment history', () => {
     expect(items[2]).toContain('Hydraulic leak')
   })
 
+  it('shows an investigation with its root cause and a link to its page', async () => {
+    vi.spyOn(equipmentApi, 'history').mockResolvedValue(
+      page([
+        investigation,
+        { ...investigation, id: 'inv-2', reference: 'INV-000002', title: null, status: 'OPEN' },
+      ]),
+    )
+    await signIn(EVERYTHING)
+    await openHistory()
+
+    expect(await screen.findByRole('link', { name: 'INV-000003' })).toHaveAttribute(
+      'href',
+      '/investigations/inv-3',
+    )
+    const items = [...document.querySelectorAll('.ant-timeline-item')].map(
+      (item) => item.textContent,
+    )
+    expect(items[0]).toContain('Hydraulic failure')
+    expect(items[0]).toContain('Completed')
+    expect(items[0]).toContain('Root cause: Worn seal')
+    expect(items[1]).toContain('Open')
+    expect(items[1]).not.toContain('Root cause')
+    expect(screen.queryByText(/Investigations are listed only if/)).not.toBeInTheDocument()
+  })
+
+  it('tells technicians that they see only their own investigations', async () => {
+    vi.spyOn(equipmentApi, 'history').mockResolvedValue(page([order]))
+    await signIn(EVERYTHING.filter((permission) => permission !== Permission.FAILURE_INVESTIGATE))
+    await openHistory()
+
+    expect(await screen.findByText(/Investigations are listed only if/)).toBeInTheDocument()
+  })
+
   it('is still there for retired equipment', async () => {
     vi.mocked(equipmentApi.get).mockResolvedValue(
       equipment({ status: 'RETIRED', retiredAt: '2026-11-10T08:00:00Z' }),
@@ -99,6 +143,23 @@ describe('equipment history', () => {
 
     await waitFor(() =>
       expect(history).toHaveBeenLastCalledWith('eq-1', { kind: ['DOWNTIME'], page: 0, size: 20 }),
+    )
+  })
+
+  it('filters on investigations', async () => {
+    const history = vi.spyOn(equipmentApi, 'history').mockResolvedValue(page([order]))
+    await signIn(EVERYTHING)
+    await openHistory()
+
+    await userEvent.click(await screen.findByLabelText('Show'))
+    await pickOption('Investigations')
+
+    await waitFor(() =>
+      expect(history).toHaveBeenLastCalledWith('eq-1', {
+        kind: ['INVESTIGATION'],
+        page: 0,
+        size: 20,
+      }),
     )
   })
 
@@ -124,13 +185,30 @@ describe('equipment history', () => {
     expect(await screen.findByText(/Your role sees downtime/)).toBeInTheDocument()
   })
 
+  it('names every kind a factory manager sees', async () => {
+    vi.spyOn(equipmentApi, 'history').mockResolvedValue(page([downtime]))
+    await signIn([
+      Permission.EQUIPMENT_READ,
+      Permission.FAILURE_READ,
+      Permission.REPORT_VIEW,
+      Permission.DOWNTIME_READ,
+    ])
+    await openHistory()
+
+    expect(
+      await screen.findByText('Your role sees breakdowns, investigations and downtime here.'),
+    ).toBeInTheDocument()
+  })
+
   it('asks for nothing when the role may read none of it', async () => {
     const history = vi.spyOn(equipmentApi, 'history')
     await signIn([Permission.EQUIPMENT_READ])
     await openHistory()
 
     expect(
-      await screen.findByText('Your role cannot read work orders, breakdowns or downtime.'),
+      await screen.findByText(
+        'Your role cannot read work orders, breakdowns, investigations or downtime.',
+      ),
     ).toBeInTheDocument()
     expect(history).not.toHaveBeenCalled()
   })
