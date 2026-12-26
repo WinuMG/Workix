@@ -14,6 +14,7 @@ final class AuditItem {
 
     /** The detail that names a record of each type. Users are named by the user directory. */
     static final Map<String, String> NAMING_DETAIL = Map.of(
+            "REPORT_EXPORT", "report",
             "WORK_ORDER", "number",
             "FAILURE_REPORT", "number",
             "INVESTIGATION", "number",

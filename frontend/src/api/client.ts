@@ -34,6 +34,18 @@ export const apiClient = axios.create({
   headers: { Accept: 'application/json' },
 })
 
+/** A request for a file gets its error as a file too: this reads the Problem Details inside it. */
+async function readBlobProblem(error: AxiosError): Promise<void> {
+  const response = error.response
+  if (response?.data instanceof Blob) {
+    try {
+      response.data = JSON.parse(await response.data.text())
+    } catch {
+      // Not from our API, for example a proxy's error page; toApiError handles it.
+    }
+  }
+}
+
 type RetriableConfig = InternalAxiosRequestConfig & { retriedAfterRefresh?: boolean }
 
 apiClient.interceptors.request.use((config) => {
@@ -58,5 +70,6 @@ apiClient.interceptors.response.use(undefined, async (error: AxiosError) => {
       return apiClient.request(config)
     }
   }
+  await readBlobProblem(error)
   throw toApiError(error)
 })

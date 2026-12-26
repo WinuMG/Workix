@@ -41,7 +41,7 @@ describe('visibleNavigation', () => {
   it('gives factory managers the management dashboard', () => {
     const groups = visibleNavigation(NAVIGATION, (p) => p === Permission.REPORT_VIEW)
 
-    expect(paths(groups)).toEqual(['/', '/management', '/analytics'])
+    expect(paths(groups)).toEqual(['/', '/management', '/analytics', '/reports'])
   })
 
   it('removes groups that end up empty', () => {

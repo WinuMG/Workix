@@ -17,8 +17,14 @@ public interface WorkOrderFigures {
     /** How many orders still have work to do, per priority; every priority is present, highest first. */
     Map<WorkOrderPriority, Long> openByPriority();
 
+    /** How many orders still have work to do per piece of equipment; equipment without any is left out (US-12.3). */
+    Map<UUID, Long> openByEquipment();
+
     /** The preventive orders due from {@code from} up to and including {@code to}; cancelled orders are left out. */
     List<DueOrder> preventiveDue(LocalDate from, LocalDate to);
+
+    /** The orders of {@link #preventiveDue}, per piece of equipment (US-12.3). */
+    Map<UUID, List<DueOrder>> preventiveDueByEquipment(LocalDate from, LocalDate to);
 
     /**
      * The orders whose work was completed in {@code [from, to)}, closed or still to be verified, by completion.

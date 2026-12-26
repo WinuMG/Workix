@@ -7,8 +7,9 @@ export type NotificationType =
   | 'CRITICAL_WORK_ORDER'
   | 'MAINTENANCE_OVERDUE'
   | 'LOW_STOCK'
+  | 'REPORT_EXPORT'
 
-export type NotificationTarget = 'WORK_ORDER' | 'SPARE_PART'
+export type NotificationTarget = 'WORK_ORDER' | 'SPARE_PART' | 'REPORT_EXPORT'
 
 export const TYPE: Record<NotificationType, { label: string; hint: string }> = {
   BREAKDOWN_REPORTED: { label: 'Breakdowns', hint: 'Someone reported a breakdown' },
@@ -22,6 +23,7 @@ export const TYPE: Record<NotificationType, { label: string; hint: string }> = {
     hint: 'Preventive maintenance was not done in time',
   },
   LOW_STOCK: { label: 'Low stock', hint: 'A part fell to its minimum stock' },
+  REPORT_EXPORT: { label: 'Report files', hint: 'A report you asked for is ready' },
 }
 
 export interface AppNotification {
@@ -81,7 +83,13 @@ export const notificationsApi = {
 
 /** The page a notification opens. */
 export function targetPath(target: AppNotification['target']): string {
-  return target.type === 'WORK_ORDER'
-    ? `/work-orders/${target.id}`
-    : `/inventory/parts/${target.id}`
+  switch (target.type) {
+    case 'WORK_ORDER':
+      return `/work-orders/${target.id}`
+    case 'SPARE_PART':
+      return `/inventory/parts/${target.id}`
+    case 'REPORT_EXPORT':
+      // The files have no page of their own: they are listed on the reports page.
+      return '/reports'
+  }
 }

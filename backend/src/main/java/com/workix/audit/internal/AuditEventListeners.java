@@ -1,5 +1,7 @@
 package com.workix.audit.internal;
 
+import com.workix.analytics.ReportExportFinished;
+import com.workix.analytics.ReportExportRequested;
 import com.workix.equipment.EquipmentStatusChanged;
 import com.workix.equipment.MeterReadingRecorded;
 import com.workix.failureanalysis.FailureReportStatusChanged;
@@ -33,8 +35,8 @@ import java.util.TreeSet;
 
 /**
  * Writes an audit entry for every state change other modules announce (US-14.1, sub-task 14.1.2): logins and refused
- * logins, role and user changes, organization settings, equipment status, work orders, priorities and breakdown
- * reports, plus permission denials and refresh-token reuse (14.1.4).
+ * logins, role and user changes, organization settings, equipment status, work orders, priorities, breakdown
+ * reports and report exports, plus permission denials and refresh-token reuse (14.1.4).
  * <p>
  * These are synchronous listeners, unlike the {@code @ApplicationModuleListener}s elsewhere: the entry is written in
  * the same transaction as the change, so a change is never saved without its entry (and an entry never without its
@@ -44,6 +46,7 @@ import java.util.TreeSet;
 @Component
 class AuditEventListeners {
 
+    static final String REPORT_EXPORT = "REPORT_EXPORT";
     static final String USER = "USER";
     static final String ROLE = "ROLE";
     static final String ORGANIZATION = "ORGANIZATION";
@@ -340,6 +343,27 @@ class AuditEventListeners {
                 .detail("number", event.number())
                 .detail("outcome", event.outcome())
                 .detail("failureReportId", event.failureReportId())
+                .build());
+    }
+
+    /** Someone took data out of the system (US-12.4). */
+    @EventListener
+    void on(ReportExportRequested event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), REPORT_EXPORT, event.exportId(),
+                        "REPORT_REQUESTED")
+                .actor(event.requestedBy())
+                .detail("report", event.report())
+                .detail("format", event.format())
+                .build());
+    }
+
+    /** The application made the file, or could not, so without an actor. */
+    @EventListener
+    void on(ReportExportFinished event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), REPORT_EXPORT, event.exportId(),
+                        event.ready() ? "REPORT_READY" : "REPORT_FAILED")
+                .detail("report", event.report())
+                .detail("summary", event.summary())
                 .build());
     }
 

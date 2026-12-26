@@ -31,6 +31,16 @@ export function SparePartSelect({
     placeholderData: keepPreviousData,
   })
   const found = results.data?.content ?? []
+  // The chosen part keeps its name while someone searches for another, or when it was chosen before a reload.
+  const chosen = useQuery({
+    queryKey: ['parts', value],
+    queryFn: () => inventoryApi.get(value!),
+    enabled: value !== undefined && results.isSuccess && !found.some((part) => part.id === value),
+  })
+  const offered =
+    chosen.data && !found.some((part) => part.id === chosen.data.id)
+      ? [chosen.data, ...found]
+      : found
 
   return (
     <Select
@@ -39,7 +49,7 @@ export function SparePartSelect({
       value={value}
       onChange={(next?: string) => {
         onChange?.(next)
-        onPick?.(found.find((part) => part.id === next))
+        onPick?.(offered.find((part) => part.id === next))
       }}
       showSearch={{ filterOption: false, onSearch: setTyped }}
       onBlur={() => setTyped('')}
@@ -48,7 +58,7 @@ export function SparePartSelect({
       placeholder="Search by part number or name"
       notFoundContent={results.isFetching ? 'Searching…' : 'No active part matches.'}
       optionLabelProp="label"
-      options={found.map((part) => ({
+      options={offered.map((part) => ({
         value: part.id,
         label: `${part.partNumber} · ${part.name}`,
         part,

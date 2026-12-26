@@ -422,13 +422,14 @@ Under `/api/v1`. Every logged-in user may call these; they only ever reach the c
 | `CRITICAL_WORK_ORDER` | `PriorityUpdated`, `WorkOrderCreated` (manual orders), `WorkOrderPriorityChanged`, when the order became Critical | Users with `WORK_ORDER_MANAGE` and the lead technician |
 | `MAINTENANCE_OVERDUE` | `OverdueMaintenanceJob`, hourly (`workix.notification.overdue-maintenance.cron`) | Users with `MAINTENANCE_PLAN_MANAGE` |
 | `LOW_STOCK` | `StockBelowMinimum` | Users with `INVENTORY_MANAGE` |
+| `REPORT_EXPORT` | `ReportExportFinished`, ready or failed | Whoever asked for the file |
 
 - **Only after the commit** (11.1.1): the listeners are `@ApplicationModuleListener`s, so a change that rolls back notifies nobody, and an event that could not be handled is sent again. `uk_notification_source` keeps it to one notification per event, type and person.
 - **Critical items** (11.1.3): a notification about a Critical work order (`critical`) is written even when the recipient turned the type off. `NotificationSender` decides this, not the client.
 - **Low stock**: inventory publishes `StockBelowMinimum` when a part's available stock *falls to* its reorder level, not again while it stays low, and not for a part that is registered without stock.
 - **Overdue**: an unfinished preventive order whose due date plus the organization's `pmGracePeriodDays` lies before today in the factory's time zone (`OverdueMaintenance` in the work order module). Each order is announced once per due date. The grace period of a single schedule (US-08.1) is not taken into account yet.
 - Recipients are found by permission, never by role name. The text is stored as it was when the event happened.
-- **Bell**: `NotificationBell` in the top bar asks for the unread count every 30 seconds while the page is visible. Opening a notification marks it as read and opens its work order or part. The gear holds the preferences.
+- **Bell**: `NotificationBell` in the top bar asks for the unread count every 30 seconds while the page is visible. Opening a notification marks it as read and opens its work order, its part or the report files. The gear holds the preferences.
 - Not here yet (US-11.2, US-11.3): email, the email preferences, and telling the Factory Manager about Critical breakdowns. A manual priority override (US-07.2) announces `PriorityOverridden`; nothing here listens for it yet.
 
 ### Events between modules
@@ -479,7 +480,34 @@ The definitions are those of FR-09 and live in `Reliability` and `ReliabilityCal
 - **Maintenance cost** = parts issued at weighted average cost, less returns, + labor hours × the labor rate. Work orders do not keep the rate of the day, so the current one applies to all.
 - **Compliance** = preventive orders completed by their due date ÷ preventive orders due × 100. Cancelled orders are left out, and an unfinished order due today counts from tomorrow. **Overdue** uses the organization's `pmGracePeriodDays`; the grace period of a single schedule (US-08.1) is not taken into account yet.
 - Analytics reads the other modules only through `DowntimeHistory`, `EquipmentFleet`, `WorkOrderFigures`, `OverdueMaintenance` and `InventoryFigures`.
-- Frontend: `/management`. The texts behind the info icons are in `definitions.ts`; the trend has a table view with the exact numbers. The other reports (US-12.3, US-12.4) are not here yet.
+- Frontend: `/management`. The texts behind the info icons are in `definitions.ts`; the trend has a table view with the exact numbers.
+
+### Report files (US-12.3, US-12.4)
+
+Under `/api/v1/reports`, all `REPORT_VIEW`. `{type}` is one of:
+
+| Type | One row per | Filters next to the period |
+| --- | --- | --- |
+| `equipment-history` | Breakdown, downtime, work order and investigation, oldest first | `equipmentId` |
+| `downtime` | Downtime event that touches the period, with the hours in it and their cost | `equipmentId`, `departmentId` |
+| `maintenance-performance` | Piece of equipment, and one for all together: compliance, backlog, MTTR, MTBF, availability | `equipmentId` |
+| `inventory-movements` | Receipt, issue, return and adjustment | `partId` |
+| `capa-status` | Corrective or preventive action. Its period is about due dates; without one it has every action | `equipmentId`, `status` |
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /{type}?format=csv\|pdf` | The file. 422 `REPORT_TOO_LARGE` above 50,000 rows (`workix.reports.synchronous-row-limit`). |
+| `POST /exports` | `{type, format, from, to, …}`: has the file made in the background, whatever its size. At most 5 waiting per user (422 `TOO_MANY_EXPORTS`). |
+| `GET /exports`, `/exports/{id}` | My exports: `PENDING`, `READY` or `FAILED`. Someone else's is 404. |
+| `GET /exports/{id}/file` | Its file; 422 `EXPORT_NOT_READY` until it is there. |
+
+- A report is a `ReportSource`: its columns, a count and its rows. `CsvReportWriter` and `PdfReportWriter` turn the rows into a file, so a new report needs no new writer. A filter a report does not have is refused (422 `REPORT_FILTER_NOT_SUPPORTED`) instead of ignored.
+- The figures come from the same calculations as the pages, so a file and the dashboard agree. Moments are in the factory's time zone.
+- **CSV** is RFC 4180 in UTF-8 with a byte order mark (for Excel). Typed text that starts like a formula gets an apostrophe in front, so it does not run when the file is opened.
+- **PDF** (OpenPDF, version 3 because 4 needs Java 25) uses the built-in fonts, which only have Western European letters: others, such as Sinhala and Tamil, become `?`. The CSV file has all of them.
+- **In the background**: `POST /exports` publishes `ReportExportRequested`, and `ReportExporter` makes the file after the commit. The export's row stays locked meanwhile, so a repeated event makes no second file, also when making it takes longer than `min-age` of the event registry. Long reports are read month by month, and files are stored in pieces of 1 MiB in `report_export_chunk`, so neither has to fit in memory and every instance can offer the file. `ReportExportFinished` tells whoever asked (`REPORT_EXPORT` notification). Both events are audited: who took which data out, and the outcome.
+- `ReportExportCleanupJob` (hourly) deletes files after 7 days and marks exports that are not finished after 2 hours as failed (`workix.reports.*`).
+- Frontend: `/reports` (**Export reports**). A report that is too large to download at once is prepared in the background without asking again; the list below the form shows it when it is ready.
 
 ### Module tests
 

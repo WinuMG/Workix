@@ -1,5 +1,6 @@
 package com.workix.notification.internal.service;
 
+import com.workix.analytics.ReportExportFinished;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.failureanalysis.FailureReported;
@@ -123,6 +124,17 @@ class NotificationRules {
                 quantity(event.available()) + unit + " available, the minimum is " + quantity(event.minimumStock())
                         + unit + ".",
                 NotificationTarget.SPARE_PART, event.partId(), event.eventId()), active(Permission.INVENTORY_MANAGE));
+    }
+
+    /** Only the user who asked for the file: nobody else can open it. */
+    @Transactional
+    public void reportExportFinished(ReportExportFinished event) {
+        sender.send(new NotificationContent(NotificationType.REPORT_EXPORT, false,
+                event.report() + (event.ready() ? " report is ready" : " report could not be made"),
+                event.summary() + (event.ready() ? ". Download the file from the reports page."
+                        : ". Request the file again; if it keeps failing, choose a shorter period."),
+                NotificationTarget.REPORT_EXPORT, event.exportId(), event.eventId()),
+                active(List.of(event.requestedBy())));
     }
 
     /**

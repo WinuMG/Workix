@@ -1,5 +1,6 @@
 package com.workix.notification;
 
+import com.workix.analytics.ReportExportFinished;
 import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
@@ -309,6 +310,26 @@ class NotificationModuleIT {
                 .containsEntry("message", "2.5 EA available, the minimum is 10 EA.")
                 .containsEntry("target_type", "SPARE_PART")
                 .containsEntry("target_id", part);
+    }
+
+    /** Exports are personal, so are the notifications about them (US-12.4). */
+    @Test
+    void aFinishedExportReachesWhoeverAskedForIt(Scenario scenario) {
+        UUID export = UUID.randomUUID();
+        scenario.publish(new ReportExportFinished(UUID.randomUUID(), organization, export, "Downtime",
+                        "1 Oct 2026 to 31 Oct 2026", manager, true))
+                .andWaitForStateChange(() -> recipients("REPORT_EXPORT"), found -> !found.isEmpty())
+                .andVerify(found -> assertThat(found).containsExactly(manager));
+        assertThat(only(manager))
+                .containsEntry("title", "Downtime report is ready")
+                .containsEntry("message", "1 Oct 2026 to 31 Oct 2026. Download the file from the reports page.")
+                .containsEntry("target_type", "REPORT_EXPORT")
+                .containsEntry("target_id", export);
+
+        scenario.publish(new ReportExportFinished(UUID.randomUUID(), organization, UUID.randomUUID(), "CAPA status",
+                        "all due dates", secondManager, false))
+                .andWaitForStateChange(() -> recipients("REPORT_EXPORT"), found -> found.size() == 2);
+        assertThat(only(secondManager)).containsEntry("title", "CAPA status report could not be made");
     }
 
     /** Sub-task 11.1.3: a type can be turned off, except for Critical items. */

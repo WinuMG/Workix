@@ -49,6 +49,7 @@ export interface AuditFilter {
 /** What the audit trail records about, as people say it. */
 export const ENTITY_TYPE: Record<string, string> = {
   USER: 'User',
+  REPORT_EXPORT: 'Report file',
   ROLE: 'Role',
   ORGANIZATION: 'Organization',
   EQUIPMENT: 'Equipment',
@@ -97,6 +98,9 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   SCHEDULE_PAUSED: { label: 'Schedule paused', tone: 'neutral' },
   SCHEDULE_RESUMED: { label: 'Schedule resumed', tone: 'good' },
   SCHEDULE_COMPLETED: { label: 'Preventive work done, next due date set', tone: 'good' },
+  REPORT_REQUESTED: { label: 'Report file requested', tone: 'accent' },
+  REPORT_READY: { label: 'Report file ready', tone: 'good' },
+  REPORT_FAILED: { label: 'Report file failed', tone: 'warning' },
 }
 
 /** "SOME_NEW_ACTION" becomes "Some new action", for actions added after this list. */

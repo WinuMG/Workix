@@ -43,4 +43,18 @@ public interface DowntimeEventRepository extends JpaRepository<DowntimeEvent, UU
             where d.startedAt < :to and (d.endedAt is null or d.endedAt > :from) and d.equipmentId = :equipmentId""")
     List<DowntimeRecord> findRecordsOverlapping(@Param("from") Instant from, @Param("to") Instant to,
             @Param("equipmentId") UUID equipmentId);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select count(d) from DowntimeEvent d where d.startedAt >= :from and d.startedAt < :to
+              and (:anyEquipment = true or d.equipmentId = :equipmentId)""")
+    long countBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select d from DowntimeEvent d where d.startedAt >= :from and d.startedAt < :to
+              and (:anyEquipment = true or d.equipmentId = :equipmentId)""")
+    List<DowntimeEvent> findBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
 }
