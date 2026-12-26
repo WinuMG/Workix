@@ -3,6 +3,8 @@ package com.workix.audit.internal;
 import com.workix.equipment.EquipmentStatusChanged;
 import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
+import com.workix.failureanalysis.InvestigationEffectivenessChecked;
+import com.workix.failureanalysis.InvestigationReopened;
 import com.workix.identity.LoginFailed;
 import com.workix.identity.PermissionDenied;
 import com.workix.identity.RefreshTokenReuseDetected;
@@ -43,6 +45,7 @@ class AuditEventListeners {
     static final String EQUIPMENT = "EQUIPMENT";
     static final String WORK_ORDER = "WORK_ORDER";
     static final String FAILURE_REPORT = "FAILURE_REPORT";
+    static final String INVESTIGATION = "INVESTIGATION";
     static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
 
     private final AuditLog log;
@@ -252,6 +255,30 @@ class AuditEventListeners {
                 .change("status", event.previousStatus(), event.newStatus())
                 .detail("number", event.number())
                 .detail("workOrderId", event.workOrderId())
+                .build());
+    }
+
+    /** By a manager, after an action that did not work, or by the effectiveness check (then without an actor). */
+    @EventListener
+    void on(InvestigationReopened event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), INVESTIGATION, event.investigationId(),
+                        "INVESTIGATION_REOPENED")
+                .actor(event.reopenedBy())
+                .change("status", "COMPLETED", "IN_PROGRESS")
+                .detail("number", event.number())
+                .detail("reason", event.reason())
+                .detail("capaActionId", event.capaActionId())
+                .build());
+    }
+
+    /** The scheduled check found out whether a completed investigation solved the problem (US-10.6). */
+    @EventListener
+    void on(InvestigationEffectivenessChecked event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), INVESTIGATION, event.investigationId(),
+                        "EFFECTIVENESS_CHECKED")
+                .detail("number", event.number())
+                .detail("outcome", event.outcome())
+                .detail("failureReportId", event.failureReportId())
                 .build());
     }
 

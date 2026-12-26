@@ -10,6 +10,7 @@ import com.workix.failureanalysis.internal.domain.Investigation.Why;
 import com.workix.failureanalysis.internal.service.CapaService;
 import com.workix.failureanalysis.internal.service.CapaService.ActionInput;
 import com.workix.failureanalysis.internal.service.DowntimeService;
+import com.workix.failureanalysis.internal.service.EffectivenessService;
 import com.workix.failureanalysis.internal.service.InvestigationService;
 import com.workix.failureanalysis.internal.service.InvestigationService.InvestigationView;
 import com.workix.failureanalysis.internal.service.FailureReportService;
@@ -20,6 +21,7 @@ import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
 import com.workix.identity.UserDirectory.UserSummary;
+import com.workix.organization.OrganizationDirectory;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.priority.PriorityCalculation;
 import com.workix.priority.PriorityEngine;
@@ -100,6 +102,10 @@ class FailureAnalysisModuleIT {
     @MockitoBean
     OrganizationSettingsLookup settings;
 
+    /** For the scheduled job; the tests call its service directly. */
+    @MockitoBean
+    OrganizationDirectory organizations;
+
     @MockitoBean
     EquipmentMaintenance maintenance;
 
@@ -114,6 +120,9 @@ class FailureAnalysisModuleIT {
 
     @Autowired
     CapaService actions;
+
+    @Autowired
+    EffectivenessService effectiveness;
 
     @Autowired
     JdbcTemplate jdbc;
@@ -403,5 +412,48 @@ class FailureAnalysisModuleIT {
                 .satisfies(event -> assertThat(event.effective()).isFalse());
         assertThat(events.stream(InvestigationReopened.class)).singleElement()
                 .satisfies(event -> assertThat(event.capaActionId()).isEqualTo(action));
+    }
+
+    /** An investigation that was completed 40 days ago; no failure is reported since. */
+    UUID completedLongAgo() {
+        given(users.findUsers(anyCollection())).willReturn(Map.of(supervisor, new UserSummary(supervisor,
+                "Sam Supervisor", "sam@example.com", true, EnumSet.of(Permission.FAILURE_READ))));
+        newWorkOrderPerReport();
+        UUID report = TenantContext.callAs(organization, () -> reports.report(breakdown(false))).report().getId();
+        UUID id = jdbc.queryForObject("select id from investigation where failure_report_id = ?", UUID.class, report);
+        UUID action = TenantContext.callAs(organization, () -> actions.add(id, new ActionInput(
+                CapaActionType.CORRECTIVE, "Replace the gearbox seal", supervisor,
+                LocalDate.now(ZoneOffset.UTC).plusDays(7)))).action().getId();
+        TenantContext.runAs(organization, () -> actions.done(action, 0, null));
+        long version = TenantContext.callAs(organization, () -> investigations.get(id)).investigation().getVersion();
+        InvestigationView chained = TenantContext.callAs(organization, () -> investigations.saveWhys(id, version,
+                List.of(new Why("Why did it knock?", "Worn bearing")), 0));
+        TenantContext.runAs(organization, () -> investigations.complete(id, chained.investigation().getVersion(),
+                RootCauseCategory.MACHINE, null));
+        Timestamp longAgo = Timestamp.from(Instant.now().minus(40, ChronoUnit.DAYS));
+        jdbc.update("update investigation set completed_at = ? where id = ?", longAgo, id);
+        jdbc.update("update failure_report set failed_at = ? where id = ?",
+                Timestamp.from(longAgo.toInstant().minus(1, ChronoUnit.DAYS)), report);
+        return id;
+    }
+
+    @Test
+    void aSimilarFailureAfterCompletionIsAnnouncedAndReopensTheInvestigation(ApplicationEvents events) {
+        UUID id = completedLongAgo();
+        UUID again = TenantContext.callAs(organization, () -> reports.report(minorBreakdown())).report().getId();
+
+        TenantContext.runAs(organization, () -> effectiveness.checkDue());
+
+        assertThat(events.stream(InvestigationEffectivenessChecked.class)).singleElement().satisfies(event -> {
+            assertThat(event.organizationId()).isEqualTo(organization);
+            assertThat(event.investigationId()).isEqualTo(id);
+            assertThat(event.outcome()).isEqualTo(EffectivenessOutcome.RECURRED);
+            assertThat(event.failureReportId()).isEqualTo(again);
+        });
+        assertThat(events.stream(InvestigationReopened.class)).singleElement().satisfies(event -> {
+            assertThat(event.reopenedBy()).isNull();
+            assertThat(event.capaActionId()).isNull();
+            assertThat(event.reason()).contains("FR-000002");
+        });
     }
 }

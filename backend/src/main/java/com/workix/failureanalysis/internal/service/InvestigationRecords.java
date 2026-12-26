@@ -1,6 +1,7 @@
 package com.workix.failureanalysis.internal.service;
 
 import com.workix.failureanalysis.FailureAnalysisErrorCode;
+import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.InvestigationStatus;
 import com.workix.failureanalysis.InvestigationTrigger;
 import com.workix.failureanalysis.RepeatFailureDetected;
@@ -160,8 +161,11 @@ class InvestigationRecords implements Investigations {
 
     /** All counted failures of one kind are decided one after the other. */
     private void lockKind(FailureReport report) {
-        reports.lockUntilCommit("investigation:" + organization() + ":" + report.getEquipmentId() + ":"
-                + report.getCategory());
+        lockKind(report.getEquipmentId(), report.getCategory());
+    }
+
+    void lockKind(UUID equipmentId, FailureCategory category) {
+        reports.lockUntilCommit("investigation:" + organization() + ":" + equipmentId + ":" + category);
     }
 
     private Investigation activeOfKind(FailureReport report) {
