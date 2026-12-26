@@ -7,6 +7,8 @@ import com.workix.analytics.internal.domain.ReportingPeriod;
 import com.workix.analytics.internal.domain.WorkingCalendar;
 import com.workix.equipment.EquipmentFleet;
 import com.workix.equipment.EquipmentFleet.FleetEquipment;
+import com.workix.equipment.EquipmentMeters;
+import com.workix.equipment.MeterTrack;
 import com.workix.failureanalysis.DowntimeHistory;
 import com.workix.failureanalysis.DowntimeHistory.DowntimePeriod;
 import com.workix.failureanalysis.DowntimeHistory.Failure;
@@ -34,18 +36,24 @@ public class ReliabilityService {
     private final OrganizationSettingsLookup settings;
     private final EquipmentFleet fleet;
     private final DowntimeHistory history;
+    private final EquipmentMeters meters;
     private final Clock clock;
 
     ReliabilityService(OrganizationSettingsLookup settings, EquipmentFleet fleet, DowntimeHistory history,
-            Clock clock) {
+            EquipmentMeters meters, Clock clock) {
         this.settings = settings;
         this.fleet = fleet;
         this.history = history;
+        this.meters = meters;
         this.clock = clock;
     }
 
-    /** @param equipment every piece that was in service or down in the period, by asset code */
-    public record Report(ReportingPeriod period, String currency, Reliability total,
+    /**
+     * @param meterBased the organization takes operating time from hour meters where their readings cover the period
+     *                   (US-12.5)
+     * @param equipment  every piece that was in service or down in the period, by asset code
+     */
+    public record Report(ReportingPeriod period, String currency, boolean meterBased, Reliability total,
             List<EquipmentReliability> equipment, List<TrendPoint> trend) {
     }
 
@@ -80,6 +88,8 @@ public class ReliabilityService {
                 .collect(Collectors.groupingBy(DowntimePeriod::equipmentId));
         Map<UUID, List<Failure>> failures = history.failures(start, end, equipmentId).stream()
                 .collect(Collectors.groupingBy(Failure::equipmentId));
+        boolean meterBased = settings.meterBasedOperatingTime();
+        Map<UUID, MeterTrack> tracks = meterBased ? meters.tracks(start, end, equipmentId) : Map.of();
 
         ReliabilityCalculator calculator = new ReliabilityCalculator(period,
                 new WorkingCalendar(period.zone(), settings.workingHours()));
@@ -87,13 +97,13 @@ public class ReliabilityService {
         Reliability total = Reliability.NONE;
         for (FleetEquipment item : equipment) {
             Reliability figures = calculator.of(item, downtime.getOrDefault(item.id(), List.of()),
-                    failures.getOrDefault(item.id(), List.of()));
+                    failures.getOrDefault(item.id(), List.of()), tracks.get(item.id()));
             total = total.plus(figures);
             if (!figures.scheduled().isZero() || figures.hasDowntime()) {
                 perEquipment.add(new EquipmentReliability(item, figures));
             }
         }
-        return new Report(period, settings.currency(), total, perEquipment,
+        return new Report(period, settings.currency(), meterBased, total, perEquipment,
                 trend(period, calculator, equipment, downtime));
     }
 

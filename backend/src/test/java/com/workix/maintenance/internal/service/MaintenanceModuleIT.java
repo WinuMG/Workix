@@ -3,8 +3,12 @@ package com.workix.maintenance.internal.service;
 import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
+import com.workix.equipment.EquipmentMeters;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.equipment.MeterPoint;
+import com.workix.equipment.MeterReadingRecorded;
+import com.workix.equipment.MeterTrack;
 import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
@@ -47,13 +51,19 @@ import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.math.BigDecimal;
+import java.time.DayOfWeek;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,7 +78,7 @@ import static org.mockito.Mockito.times;
  * schedules announce {@link MaintenanceScheduleChanged}; the daily job creates each due schedule's work order once,
  * lead-time days ahead and at 01:00 factory time, with the checklist copied and the preventive priority defaults;
  * {@link MaintenanceCompleted} sets the next due date once; retired equipment ({@link EquipmentStatusChanged}) pauses
- * its schedules.
+ * its schedules. Schedules by operating hours (US-08.3) follow the meter readings ({@link MeterReadingRecorded}).
  */
 @WorkixModuleTest
 @RecordApplicationEvents
@@ -97,6 +107,9 @@ class MaintenanceModuleIT {
 
     @MockitoBean
     EquipmentCatalog equipment;
+
+    @MockitoBean
+    EquipmentMeters meters;
 
     @MockitoBean
     WorkOrderIntake intake;
@@ -163,7 +176,7 @@ class MaintenanceModuleIT {
 
     ScheduleInput input(LocalDate due, DueBasis basis, boolean lineShutdown) {
         return new ScheduleInput("Lubricate main bearings", "Use grease EP2", 30, IntervalUnit.DAYS, basis, due,
-                null, null, lineShutdown, List.of("Clean nipples", "Grease bearings"));
+                null, null, null, lineShutdown, List.of("Clean nipples", "Grease bearings"));
     }
 
     UUID schedule(LocalDate due, DueBasis basis, boolean lineShutdown) {
@@ -364,5 +377,140 @@ class MaintenanceModuleIT {
 
         assertThat(due.getContent()).extracting(view -> view.schedule().getId()).containsExactly(overdue, soon);
         assertThat(due.getContent().getFirst().schedule().isOverdue(TODAY)).isTrue();
+    }
+
+    // --- Schedules by operating hours (US-08.3) ---------------------------------------------------------------------
+
+    static final Instant TEN_DAYS_AGO = NOW.minus(Duration.ofDays(10));
+
+    /** The readings of the press as the equipment module would give them, whatever the period. */
+    void readings(MeterPoint... points) {
+        given(settings.workingHours()).willReturn(Arrays.stream(DayOfWeek.values())
+                .collect(Collectors.toMap(Function.identity(), day -> new BigDecimal("24"))));
+        given(meters.current(press)).willReturn(Optional.of(points[points.length - 1]));
+        given(meters.tracks(any(), any(), any())).willReturn(Map.of(press, new MeterTrack(List.of(points))));
+    }
+
+    static MeterPoint reading(Instant at, String hours) {
+        return new MeterPoint(at, new BigDecimal(hours), new BigDecimal(hours));
+    }
+
+    /** Every 500 hours, next due at {@code dueReading}. */
+    UUID hoursSchedule(String dueReading) {
+        return TenantContext.callAs(organization, () -> schedules.create(press, new ScheduleInput("Change the oil",
+                        null, 500, IntervalUnit.HOURS, null, null, new BigDecimal(dueReading), null, null, false,
+                        List.of()))).schedule().getId();
+    }
+
+    BigDecimal dueHours(UUID schedule) {
+        return jdbc.queryForObject("select next_due_hours from maintenance_schedule where id = ?", BigDecimal.class,
+                schedule);
+    }
+
+    @Test
+    void anHoursScheduleGetsItsWorkOrderLeadTimeDaysBeforeTheExpectedDay() {
+        // 10 hours a day. Due in 8 days: one day too early for the lead time of 7.
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1180");
+        assertThat(nextDue(id)).isEqualTo(TODAY.plusDays(8));
+        assertThat(runJob()).isZero();
+
+        clock.set(NOW.plus(Duration.ofDays(1)));
+        assertThat(runJob()).isOne();
+        // One open order per schedule, like for calendar schedules.
+        assertThat(runJob()).isZero();
+
+        ArgumentCaptor<PreventiveOrder> order = ArgumentCaptor.forClass(PreventiveOrder.class);
+        then(intake).should(times(1)).createPreventive(order.capture());
+        assertThat(order.getValue().dueDate()).isEqualTo(TODAY.plusDays(8));
+    }
+
+    @Test
+    void aNewReadingMovesTheExpectedDay(Scenario scenario) {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1300");
+        assertThat(nextDue(id)).isEqualTo(TODAY.plusDays(20));
+
+        // It ran twice as much: 200 hours in ten days.
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1200"));
+        scenario.publish(new MeterReadingRecorded(UUID.randomUUID(), organization, press, "PRS-01", UUID.randomUUID(),
+                        NOW, new BigDecimal("1100"), new BigDecimal("1200"), false, manager))
+                .andWaitForStateChange(() -> nextDue(id), due -> !due.equals(TODAY.plusDays(20)))
+                .andVerify(due -> assertThat(due).isEqualTo(TODAY.plusDays(5)));
+        assertThat(dueHours(id)).isEqualByComparingTo("1300");
+    }
+
+    @Test
+    void theDayOfAScheduleWithAWorkOrderStaysLikeTheOrders() {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1150");
+        assertThat(runJob()).isOne();
+
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1149"));
+        TenantContext.runAs(organization, () -> preventive.meterRead(press));
+
+        assertThat(nextDue(id)).isEqualTo(TODAY.plusDays(5));
+    }
+
+    @Test
+    void closingTheOrderCountsTheIntervalFromTheReadingRecordedAtTheCompletion() {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1120");
+        runJob();
+
+        // Completed today, the meter read half an hour later; the order is closed two days and 20 hours after that.
+        Instant readAfterTheWork = NOW.plus(Duration.ofMinutes(30));
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(readAfterTheWork, "1130"),
+                reading(NOW.plus(Duration.ofDays(2)), "1150"));
+        clock.set(NOW.plus(Duration.ofDays(2)));
+        TenantContext.runAs(organization, () -> preventive.workOrderClosed(id, workOrder, NOW));
+
+        assertThat(dueHours(id)).isEqualByComparingTo("1630");
+        assertThat(jdbc.queryForObject("select last_completed_hours from maintenance_schedule where id = ?",
+                BigDecimal.class, id)).isEqualByComparingTo("1130");
+        // 150 hours in 12 days, 480 to go: 38.4 days.
+        assertThat(nextDue(id)).isEqualTo(TODAY.plusDays(2 + 38));
+
+        // The same closing announced again changes nothing.
+        TenantContext.runAs(organization, () -> preventive.workOrderClosed(id, workOrder, NOW));
+        assertThat(dueHours(id)).isEqualByComparingTo("1630");
+    }
+
+    @Test
+    void onceTheHoursAreOverTheScheduleBecomesOverdue() {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+
+        UUID id = hoursSchedule("1050");
+
+        assertThat(nextDue(id)).isEqualTo(TODAY.minusDays(5));
+        assertThat(TenantContext.callAs(organization, () -> schedules.get(id)).schedule().isOverdue(TODAY)).isTrue();
+    }
+
+    @Test
+    void aReplacedMeterDoesNotMoveTheDuePoint() {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1300");
+
+        // The new meter shows 5, the machine ran 1100 hours in all.
+        readings(reading(TEN_DAYS_AGO, "1000"), new MeterPoint(NOW, new BigDecimal("5"), new BigDecimal("1100")));
+
+        var view = TenantContext.callAs(organization, () -> schedules.get(id));
+        assertThat(view.nextDueReading()).isEqualByComparingTo("205");
+        assertThat(view.remainingHours()).isEqualByComparingTo("200");
+    }
+
+    @Test
+    void anHoursScheduleBecomesACalendarScheduleAndBack() {
+        readings(reading(TEN_DAYS_AGO, "1000"), reading(NOW, "1100"));
+        UUID id = hoursSchedule("1300");
+
+        TenantContext.runAs(organization, () -> schedules.update(id, version(id), input(TODAY.plusDays(9), null,
+                false)));
+        assertThat(dueHours(id)).isNull();
+        assertThat(nextDue(id)).isEqualTo(TODAY.plusDays(9));
+
+        TenantContext.runAs(organization, () -> schedules.update(id, version(id), new ScheduleInput("Oil", null, 200,
+                IntervalUnit.HOURS, null, null, null, null, null, false, List.of())));
+        assertThat(dueHours(id)).isEqualByComparingTo("1300");
     }
 }

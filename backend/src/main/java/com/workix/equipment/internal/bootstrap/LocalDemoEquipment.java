@@ -6,6 +6,8 @@ import com.workix.equipment.internal.domain.EquipmentCategory;
 import com.workix.equipment.internal.domain.EquipmentCategoryRepository;
 import com.workix.equipment.internal.domain.EquipmentDetails;
 import com.workix.equipment.internal.domain.EquipmentRepository;
+import com.workix.equipment.internal.domain.MeterReading;
+import com.workix.equipment.internal.domain.MeterReadingRepository;
 import com.workix.organization.OrganizationStructure;
 import com.workix.organization.OrganizationStructure.DepartmentView;
 import com.workix.organization.OrganizationStructure.LocationView;
@@ -20,7 +22,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -37,16 +41,18 @@ class LocalDemoEquipment implements ApplicationRunner {
 
     private final EquipmentRepository equipment;
     private final EquipmentCategoryRepository categories;
+    private final MeterReadingRepository readings;
     private final OrganizationStructure structure;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final UUID organizationId;
 
     LocalDemoEquipment(EquipmentRepository equipment, EquipmentCategoryRepository categories,
-            OrganizationStructure structure, TransactionTemplate tx, Clock clock,
+            MeterReadingRepository readings, OrganizationStructure structure, TransactionTemplate tx, Clock clock,
             @Value("${workix.identity.demo.organization-id}") UUID organizationId) {
         this.equipment = equipment;
         this.categories = categories;
+        this.readings = readings;
         this.structure = structure;
         this.tx = tx;
         this.clock = clock;
@@ -96,7 +102,25 @@ class LocalDemoEquipment implements ApplicationRunner {
         EquipmentDetails details = new EquipmentDetails(assetCode, name, null, category, manufacturer, model,
                 "SN-" + assetCode.replace("-", "") + "-" + installed.getYear(), departmentId, locationId,
                 installed.minusMonths(1), installed, installed.plusYears(3), criticality, downtimeCostPerHour);
-        return equipment.save(new Equipment(details, meterReading == null ? null : new BigDecimal(meterReading)));
+        Equipment saved = equipment.save(
+                new Equipment(details, meterReading == null ? null : new BigDecimal(meterReading)));
+        if (meterReading != null) {
+            addReadings(saved);
+        }
+        return saved;
+    }
+
+    /** Four weeks of weekly readings up to the current one: the equipment ran about 16 hours a day. */
+    private void addReadings(Equipment item) {
+        BigDecimal perWeek = new BigDecimal("112.0");
+        MeterReading previous = null;
+        for (int weeksAgo = 4; weeksAgo >= 0; weeksAgo--) {
+            Instant readAt = clock.instant().truncatedTo(ChronoUnit.MICROS).minus(7L * weeksAgo, ChronoUnit.DAYS);
+            BigDecimal reading = item.getCurrentMeterReading().subtract(perWeek.multiply(BigDecimal.valueOf(weeksAgo)));
+            previous = readings.save(previous == null
+                    ? MeterReading.first(item.getId(), readAt, reading, null, null)
+                    : MeterReading.after(previous, readAt, reading, false, null, null));
+        }
     }
 
     private UUID department(String name) {

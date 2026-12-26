@@ -45,6 +45,8 @@ import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode, CriticalityBadge, EquipmentStatusBadge } from './badges'
 import { EquipmentComponentsTab } from './EquipmentComponentsTab'
 import { EquipmentHistoryTab } from './EquipmentHistoryTab'
+import { formatMeter } from './meterFormat'
+import { MeterReadingsTab, RecordReadingModal } from './MeterReadingsTab'
 import {
   COST_SOURCE,
   SETTABLE_STATUSES,
@@ -128,6 +130,7 @@ function EquipmentDetail({ item }: { item: Equipment }) {
   const currency = settings.data?.settings.currency
   const [retiring, setRetiring] = useState(false)
   const [changingStatus, setChangingStatus] = useState(false)
+  const [recordingReading, setRecordingReading] = useState(false)
   const retired = item.status === 'RETIRED'
   const cover = warranty(item.warrantyExpiry)
 
@@ -176,6 +179,14 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                 onClick={() => navigate(`/equipment/${item.id}/edit`)}
               >
                 Edit
+              </PermissionButton>
+              <PermissionButton
+                permission={Permission.METER_READING_RECORD}
+                whenDenied="hide"
+                icon={<DashboardOutlined />}
+                onClick={() => setRecordingReading(true)}
+              >
+                Record reading
               </PermissionButton>
               <PermissionButton
                 permission={Permission.EQUIPMENT_MANAGE}
@@ -228,12 +239,12 @@ function EquipmentDetail({ item }: { item: Equipment }) {
           label="Hour meter"
           value={
             typeof item.currentMeterReading === 'number'
-              ? `${item.currentMeterReading.toLocaleString()} h`
+              ? formatMeter(item.currentMeterReading)
               : '–'
           }
           icon={<DashboardOutlined />}
           tone="neutral"
-          hint={typeof item.currentMeterReading === 'number' ? 'Latest reading' : 'No hour meter'}
+          hint={typeof item.currentMeterReading === 'number' ? 'Latest reading' : 'No reading yet'}
         />
         <StatTile
           label="Warranty"
@@ -367,6 +378,13 @@ function EquipmentDetail({ item }: { item: Equipment }) {
             children: <EquipmentComponentsTab equipment={item} />,
           },
           {
+            key: 'meter',
+            label: 'Meter readings',
+            children: (
+              <MeterReadingsTab equipment={item} onRecord={() => setRecordingReading(true)} />
+            ),
+          },
+          {
             key: 'history',
             label: 'History',
             children: <EquipmentHistoryTab equipmentId={item.id} />,
@@ -374,6 +392,11 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         ]}
       />
 
+      <RecordReadingModal
+        equipment={item}
+        open={recordingReading}
+        onClose={() => setRecordingReading(false)}
+      />
       <RetireModal item={item} open={retiring} onClose={() => setRetiring(false)} />
       <ChangeStatusModal
         item={item}

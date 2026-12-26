@@ -22,6 +22,7 @@ describe('interval labels', () => {
     expect(intervalLabel(1, 'DAYS')).toBe('Every day')
     expect(intervalLabel(2, 'WEEKS')).toBe('Every 2 weeks')
     expect(intervalLabel(3, 'MONTHS')).toBe('Every 3 months')
+    expect(intervalLabel(500, 'HOURS')).toBe('Every 500 operating hours')
   })
 })
 
@@ -131,6 +132,7 @@ describe('maintenance schedule form', () => {
         intervalUnit: 'WEEKS',
         dueBasis: 'FIXED',
         nextDueDate: '2099-12-01',
+        nextDueReading: null,
         leadTimeDays: null,
         gracePeriodDays: null,
         needsLineShutdown: true,
@@ -138,6 +140,51 @@ describe('maintenance schedule form', () => {
       }),
     )
     await waitFor(() => expect(router.state.location.pathname).toBe('/maintenance-plans/pm-9'))
+  })
+
+  it('creates a schedule by operating hours without a due date', async () => {
+    const create = vi.spyOn(maintenanceApi, 'create').mockResolvedValue(schedule({ id: 'pm-9' }))
+    renderRoutes(routes, '/maintenance-plans/new')
+
+    await userEvent.click(await screen.findByLabelText('Equipment'))
+    await pickOption('PRS-01 · 200 t hydraulic press')
+    await userEvent.type(screen.getByLabelText('Title'), 'Oil change')
+    await userEvent.click(screen.getByLabelText('Unit'))
+    await pickOption('operating hour')
+    expect(screen.queryByLabelText('Next due date')).not.toBeInTheDocument()
+    expect(screen.queryByText('After each job')).not.toBeInTheDocument()
+    await userEvent.clear(screen.getByLabelText('Every'))
+    await userEvent.type(screen.getByLabelText('Every'), '1500')
+    await userEvent.type(screen.getByLabelText(/^Next due at meter reading/), '19000')
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
+
+    await waitFor(() =>
+      expect(create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          intervalValue: 1500,
+          intervalUnit: 'HOURS',
+          dueBasis: 'FLOATING',
+          nextDueDate: null,
+          nextDueReading: 19000,
+        }),
+      ),
+    )
+  })
+
+  it('says next to the equipment that it has no meter reading', async () => {
+    vi.spyOn(maintenanceApi, 'create').mockRejectedValue(
+      apiProblem(422, 'EQUIPMENT_HAS_NO_METER', 'PRS-01 has no meter reading yet.'),
+    )
+    renderRoutes(routes, '/maintenance-plans/new')
+
+    await userEvent.click(await screen.findByLabelText('Equipment'))
+    await pickOption('PRS-01 · 200 t hydraulic press')
+    await userEvent.type(screen.getByLabelText('Title'), 'Oil change')
+    await userEvent.click(screen.getByLabelText('Unit'))
+    await pickOption('operating hour')
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
+
+    expect(await screen.findByText('PRS-01 has no meter reading yet.')).toBeInTheDocument()
   })
 
   it('requires the equipment, a title and the due date', async () => {
@@ -211,6 +258,25 @@ describe('maintenance schedule detail', () => {
     expect(screen.getByText('From completion')).toBeInTheDocument()
     expect(screen.getByText('Grease the main bearing')).toBeInTheDocument()
     expect(screen.getByText('Check the oil level')).toBeInTheDocument()
+  })
+
+  it('shows the reading at which a schedule by operating hours is due', async () => {
+    mockSchedulePages([
+      schedule({
+        intervalValue: 500,
+        intervalUnit: 'HOURS',
+        nextDueReading: 18500,
+        currentReading: 18250,
+        remainingHours: 250,
+      }),
+    ])
+    renderRoutes(routes, '/maintenance-plans/pm-1')
+
+    expect(await screen.findByText('Every 500 operating hours')).toBeInTheDocument()
+    expect(screen.getByText('At 18,500 h, 250 h to go')).toBeInTheDocument()
+    expect(screen.getByText('18,250 h now')).toBeInTheDocument()
+    expect(screen.getByText(/^About /)).toBeInTheDocument()
+    expect(screen.queryByText('After each job')).not.toBeInTheDocument()
   })
 
   it('creates the work order now', async () => {

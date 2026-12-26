@@ -10,12 +10,15 @@ import com.workix.maintenance.internal.service.MaintenanceScheduleService.Schedu
 import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderStatus;
+import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -32,9 +35,11 @@ final class MaintenanceScheduleDtos {
     // --- Requests -----------------------------------------------------------------------------------------------
 
     /**
-     * @param intervalValue   every n days, weeks or months
+     * @param intervalValue   every n days, weeks or months (up to 999), or operating hours (up to 99999)
      * @param dueBasis        empty for FLOATING (completion + interval)
-     * @param nextDueDate     the first due date
+     * @param nextDueDate     the first due date; required, except for operating hours, where it is projected
+     * @param nextDueReading  for operating hours: what the meter shows when the first cycle is due; empty for the
+     *                        current reading plus the interval
      * @param leadTimeDays    empty for the organization's default (7)
      * @param gracePeriodDays empty for the organization's default (0)
      */
@@ -42,10 +47,11 @@ final class MaintenanceScheduleDtos {
             @NotNull UUID equipmentId,
             @NotBlank @Size(max = 200) String title,
             @Size(max = 4000) String maintenanceInstructions,
-            @NotNull @Min(1) @Max(999) Integer intervalValue,
+            @NotNull @Min(1) @Max(IntervalUnit.MAX_HOURS_INTERVAL) Integer intervalValue,
             @NotNull IntervalUnit intervalUnit,
             DueBasis dueBasis,
-            @NotNull LocalDate nextDueDate,
+            LocalDate nextDueDate,
+            @DecimalMin("0.0") @Digits(integer = 11, fraction = 1) BigDecimal nextDueReading,
             @Min(0) @Max(365) Integer leadTimeDays,
             @Min(0) @Max(365) Integer gracePeriodDays,
             Boolean needsLineShutdown,
@@ -53,7 +59,7 @@ final class MaintenanceScheduleDtos {
 
         ScheduleInput toInput() {
             return new ScheduleInput(title, maintenanceInstructions, intervalValue, intervalUnit, dueBasis,
-                    nextDueDate, leadTimeDays, gracePeriodDays, Boolean.TRUE.equals(needsLineShutdown), tasks);
+                    nextDueDate, nextDueReading, leadTimeDays, gracePeriodDays, Boolean.TRUE.equals(needsLineShutdown), tasks);
         }
     }
 
@@ -61,10 +67,11 @@ final class MaintenanceScheduleDtos {
     record UpdateScheduleRequest(
             @NotBlank @Size(max = 200) String title,
             @Size(max = 4000) String maintenanceInstructions,
-            @NotNull @Min(1) @Max(999) Integer intervalValue,
+            @NotNull @Min(1) @Max(IntervalUnit.MAX_HOURS_INTERVAL) Integer intervalValue,
             @NotNull IntervalUnit intervalUnit,
             DueBasis dueBasis,
-            @NotNull LocalDate nextDueDate,
+            LocalDate nextDueDate,
+            @DecimalMin("0.0") @Digits(integer = 11, fraction = 1) BigDecimal nextDueReading,
             @Min(0) @Max(365) Integer leadTimeDays,
             @Min(0) @Max(365) Integer gracePeriodDays,
             Boolean needsLineShutdown,
@@ -73,7 +80,7 @@ final class MaintenanceScheduleDtos {
 
         ScheduleInput toInput() {
             return new ScheduleInput(title, maintenanceInstructions, intervalValue, intervalUnit, dueBasis,
-                    nextDueDate, leadTimeDays, gracePeriodDays, Boolean.TRUE.equals(needsLineShutdown), tasks);
+                    nextDueDate, nextDueReading, leadTimeDays, gracePeriodDays, Boolean.TRUE.equals(needsLineShutdown), tasks);
         }
     }
 
@@ -114,13 +121,17 @@ final class MaintenanceScheduleDtos {
     }
 
     /**
+     * @param nextDueDate      for operating hours the expected day, from the average daily usage of the last 30 days
+     * @param nextDueReading   for operating hours: what the meter shows when the cycle is due; otherwise empty
+     * @param currentReading   for operating hours: the newest meter reading
+     * @param remainingHours   for operating hours: hours until it is due, negative when they are over
      * @param workOrderDate    the day the work order is created: the due date minus the lead time
      * @param overdueDays      days since the grace period ended; 0 unless overdue
      * @param currentWorkOrder the work order of the current cycle; empty when it has none yet
      */
     record ScheduleResponse(UUID id, EquipmentReference equipment, String title, String maintenanceInstructions,
             int intervalValue, IntervalUnit intervalUnit, DueBasis dueBasis, LocalDate nextDueDate,
-            LocalDate workOrderDate, LocalDate lastCompletedOn, int leadTimeDays, int gracePeriodDays,
+            BigDecimal nextDueReading, BigDecimal currentReading, BigDecimal remainingHours, LocalDate workOrderDate, LocalDate lastCompletedOn, int leadTimeDays, int gracePeriodDays,
             boolean needsLineShutdown, boolean active, DueState dueState, long overdueDays,
             WorkOrderReference currentWorkOrder, List<TaskResponse> tasks, Instant createdAt, Instant updatedAt,
             long version) {
@@ -132,6 +143,7 @@ final class MaintenanceScheduleDtos {
             return new ScheduleResponse(schedule.getId(), EquipmentReference.of(view.equipment()),
                     schedule.getTitle(), schedule.getMaintenanceInstructions(), schedule.getIntervalValue(),
                     schedule.getIntervalUnit(), schedule.getDueBasis(), schedule.getNextDueDate(),
+                    view.nextDueReading(), view.meter() == null ? null : view.meter().reading(), view.remainingHours(),
                     schedule.workOrderDate(), schedule.getLastCompletedOn(), schedule.getLeadTimeDays(),
                     schedule.getGracePeriodDays(), schedule.isNeedsLineShutdown(), schedule.isActive(),
                     dueState(schedule, today), overdue

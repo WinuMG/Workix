@@ -153,7 +153,12 @@ class MaintenanceScheduleApiIT {
         call(manager, post(PATH), "{\"equipmentId\":\"%s\"}".formatted(press))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[*].field")
-                        .value(containsInAnyOrder("title", "intervalValue", "intervalUnit", "nextDueDate")));
+                        .value(containsInAnyOrder("title", "intervalValue", "intervalUnit")));
+        // The first due date is optional only for operating-hours schedules (US-08.3), so the service asks for it.
+        call(manager, post(PATH), """
+                {"equipmentId":"%s","title":"Lubricate","intervalValue":30,"intervalUnit":"DAYS"}""".formatted(press))
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("DUE_DATE_REQUIRED"));
         call(manager, post(PATH), schedule(press, "\"leadTimeDays\":400"))
                 .andExpect(status().isBadRequest());
         call(manager, post(PATH), schedule(press, "").replace("\"intervalValue\":30", "\"intervalValue\":0"))

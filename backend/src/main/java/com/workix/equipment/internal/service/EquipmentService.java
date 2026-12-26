@@ -11,6 +11,8 @@ import com.workix.equipment.internal.domain.EquipmentCategory;
 import com.workix.equipment.internal.domain.EquipmentCategoryRepository;
 import com.workix.equipment.internal.domain.EquipmentDetails;
 import com.workix.equipment.internal.domain.EquipmentRepository;
+import com.workix.equipment.internal.domain.MeterReading;
+import com.workix.equipment.internal.domain.MeterReadingRepository;
 import com.workix.equipment.internal.domain.Text;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.organization.OrganizationStructure;
@@ -30,6 +32,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -49,16 +52,18 @@ public class EquipmentService implements EquipmentDowntimeCost {
 
     private final EquipmentRepository equipment;
     private final EquipmentCategoryRepository categories;
+    private final MeterReadingRepository meterReadings;
     private final OrganizationStructure structure;
     private final CurrentUserProvider currentUser;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     EquipmentService(EquipmentRepository equipment, EquipmentCategoryRepository categories,
-            OrganizationStructure structure, CurrentUserProvider currentUser, ApplicationEventPublisher events,
-            Clock clock) {
+            MeterReadingRepository meterReadings, OrganizationStructure structure, CurrentUserProvider currentUser,
+            ApplicationEventPublisher events, Clock clock) {
         this.equipment = equipment;
         this.categories = categories;
+        this.meterReadings = meterReadings;
         this.structure = structure;
         this.currentUser = currentUser;
         this.events = events;
@@ -68,7 +73,8 @@ public class EquipmentService implements EquipmentDowntimeCost {
     /**
      * What a user typed in for a piece of equipment; ids are checked against the organization before use.
      *
-     * @param initialMeterReading only used when the equipment is registered; later readings come from US-04.3
+     * @param initialMeterReading only used when the equipment is registered, as its first reading; later ones are
+     *                            recorded with {@link MeterReadingService}
      */
     public record EquipmentInput(String assetCode, String name, String description, UUID categoryId,
             String manufacturer, String modelNumber, String serialNumber, UUID departmentId, UUID locationId,
@@ -127,7 +133,12 @@ public class EquipmentService implements EquipmentDowntimeCost {
     public EquipmentView create(EquipmentInput input) {
         EquipmentDetails details = details(input, null);
         requireAssetCodeFree(details.assetCode(), null);
-        return view(save(new Equipment(details, input.initialMeterReading())));
+        Equipment saved = save(new Equipment(details, input.initialMeterReading()));
+        if (input.initialMeterReading() != null) {
+            meterReadings.save(MeterReading.first(saved.getId(), clock.instant().truncatedTo(ChronoUnit.MICROS),
+                    input.initialMeterReading(), MeterReadingService.INITIAL_NOTE, currentUser.require().userId()));
+        }
+        return view(saved);
     }
 
     /**

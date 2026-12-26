@@ -6,7 +6,7 @@ import { ApiError } from '../api/errors'
 import { routes } from '../app/routes'
 import { Permission } from '../auth/permissions'
 import { renderRoutes, signIn } from '../test/utils'
-import { DEFINITION } from './definitions'
+import { DEFINITION, METER_BASED } from './definitions'
 import { DowntimeTrendChart } from './DowntimeTrendChart'
 import { axisSteps } from './axisSteps'
 import { managementApi, trendLabel, trendTitle, type ManagementDashboard } from './managementApi'
@@ -56,6 +56,7 @@ function dashboard(overrides: Partial<ManagementDashboard> = {}): ManagementDash
       mtbfHours: 321,
       failures: 1,
       availabilityPercent: 96.4,
+      operatingTimeSource: 'SCHEDULED',
     },
     maintenanceCost: {
       workOrders: 2,
@@ -168,6 +169,21 @@ describe('the management dashboard', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(DEFINITION.mtbf)
   })
 
+  it('says when operating time comes from the hour meters', async () => {
+    vi.spyOn(managementApi, 'dashboard').mockResolvedValue({
+      ...dashboard(),
+      reliability: { ...dashboard().reliability, operatingTimeSource: 'METER' },
+    })
+    await signIn(MANAGER)
+    renderRoutes(routes, '/management')
+
+    expect(
+      await screen.findByRole('img', {
+        name: `What mtbf means: ${DEFINITION.mtbf} ${METER_BASED}`,
+      }),
+    ).toBeInTheDocument()
+  })
+
   it('draws the downtime trend and has the same numbers in a table', async () => {
     await signIn(MANAGER)
     renderRoutes(routes, '/management')
@@ -219,6 +235,7 @@ describe('the management dashboard', () => {
           mtbfHours: null,
           failures: 0,
           availabilityPercent: null,
+          operatingTimeSource: 'SCHEDULED',
         },
         downtime: {
           plannedHours: 0,

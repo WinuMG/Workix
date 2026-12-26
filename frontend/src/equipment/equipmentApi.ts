@@ -164,6 +164,30 @@ export interface HistoryEntry {
   until: string | null
 }
 
+/** What the hour meter showed at one moment (US-04.3). */
+export interface MeterReading {
+  id: string
+  readAt: string
+  /** Hours on the meter. */
+  reading: number
+  /** Hours according to all meters the machine has had; subtract these, not the readings. */
+  runningHours: number
+  /** The first reading of a new meter. */
+  meterReplaced: boolean
+  note: string | null
+  /** Empty for a reading that came with the equipment record. */
+  recordedBy: { id: string; fullName: string } | null
+  createdAt: string
+}
+
+export interface MeterReadingRequest {
+  reading: number
+  /** ISO instant; empty for now. */
+  readAt: string | null
+  meterReplaced: boolean
+  note: string | null
+}
+
 /** Repeated parameters as `status=A&status=B`, the way the API reads lists. */
 const repeatLists = { indexes: null }
 
@@ -196,6 +220,19 @@ export const equipmentApi = {
         paramsSerializer: repeatLists,
       })
     ).data
+  },
+
+  /** Newest first. */
+  async meterReadings(id: string, params: PageParams): Promise<PageResponse<MeterReading>> {
+    return (
+      await apiClient.get<PageResponse<MeterReading>>(`/equipment/${id}/meter-readings`, {
+        params,
+      })
+    ).data
+  },
+
+  async recordMeterReading(id: string, request: MeterReadingRequest): Promise<MeterReading> {
+    return (await apiClient.post<MeterReading>(`/equipment/${id}/meter-readings`, request)).data
   },
 
   async create(

@@ -1,6 +1,7 @@
 package com.workix.audit.internal;
 
 import com.workix.equipment.EquipmentStatusChanged;
+import com.workix.equipment.MeterReadingRecorded;
 import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.failureanalysis.InvestigationCauseReviewed;
@@ -147,6 +148,19 @@ class AuditEventListeners {
                 .change("status", event.previousStatus(), event.newStatus())
                 .detail("assetCode", event.assetCode())
                 .detail("reason", event.reason())
+                .build());
+    }
+
+    /** A lower reading is only possible when the meter was replaced (US-04.3). */
+    @EventListener
+    void on(MeterReadingRecorded event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), EQUIPMENT, event.equipmentId(),
+                        "METER_READING_RECORDED")
+                .actor(event.recordedBy())
+                .change("meterReading", event.previousReading(), event.reading())
+                .detail("assetCode", event.assetCode())
+                .detail("readAt", event.readAt())
+                .detail("meterReplaced", event.meterReplaced())
                 .build());
     }
 

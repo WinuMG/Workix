@@ -62,6 +62,16 @@ final class AnalyticsDtos {
         }
     }
 
+    /** Where operating time comes from: the working calendar minus downtime, or the hour meter (US-12.5). */
+    enum OperatingTimeSource {
+        SCHEDULED,
+        METER;
+
+        static OperatingTimeSource of(boolean meter) {
+            return meter ? METER : SCHEDULED;
+        }
+    }
+
     // --- Downtime -----------------------------------------------------------------------------------------------
 
     /** @param equipment only equipment that was down, most unplanned downtime first */
@@ -131,27 +141,32 @@ final class AnalyticsDtos {
     /**
      * @param mtbfHours          {@code null} when there were no failures
      * @param noFailuresInPeriod say so instead of showing a number (FR-09)
+     * @param operatingTimeSource the organization's setting; equipment whose readings do not cover the period still
+     *                           uses the scheduled time, see its own operatingTimeSource
      * @param equipment          only equipment that failed, shortest time between failures first
      */
     record MtbfReport(PeriodResponse period, BigDecimal mtbfHours, boolean noFailuresInPeriod, int failures,
-            BigDecimal operatingHours, List<EquipmentMtbf> equipment) {
+            BigDecimal operatingHours, OperatingTimeSource operatingTimeSource, List<EquipmentMtbf> equipment) {
 
         static MtbfReport of(Report report) {
             Reliability total = report.total();
             return new MtbfReport(PeriodResponse.of(report.period()), hoursOrNull(total.mtbf().orElse(null)),
                     total.failures() == 0, total.failures(), Amounts.hours(total.operating()),
+                    OperatingTimeSource.of(report.meterBased()),
                     rows(report, figures -> figures.failures() > 0,
                             Comparator.comparing((Reliability figures) -> figures.mtbf().orElseThrow()),
                             EquipmentMtbf::of));
         }
     }
 
-    record EquipmentMtbf(EquipmentRef equipment, BigDecimal mtbfHours, int failures, BigDecimal operatingHours) {
+    record EquipmentMtbf(EquipmentRef equipment, BigDecimal mtbfHours, int failures, BigDecimal operatingHours,
+            OperatingTimeSource operatingTimeSource) {
 
         static EquipmentMtbf of(EquipmentReliability item) {
             Reliability figures = item.figures();
             return new EquipmentMtbf(EquipmentRef.of(item.equipment()), hoursOrNull(figures.mtbf().orElse(null)),
-                    figures.failures(), Amounts.hours(figures.operating()));
+                    figures.failures(), Amounts.hours(figures.operating()),
+                    OperatingTimeSource.of(figures.metered() > 0));
         }
     }
 
@@ -163,13 +178,14 @@ final class AnalyticsDtos {
      */
     record AvailabilityReport(PeriodResponse period, BigDecimal availabilityPercent, BigDecimal scheduledHours,
             BigDecimal plannedDowntimeHours, BigDecimal unplannedDowntimeHours, BigDecimal operatingHours,
-            List<EquipmentAvailability> equipment) {
+            OperatingTimeSource operatingTimeSource, List<EquipmentAvailability> equipment) {
 
         static AvailabilityReport of(Report report) {
             Reliability total = report.total();
             return new AvailabilityReport(PeriodResponse.of(report.period()), total.availability().orElse(null),
                     Amounts.hours(total.scheduled()), Amounts.hours(total.planned()),
                     Amounts.hours(total.unplanned()), Amounts.hours(total.operating()),
+                    OperatingTimeSource.of(report.meterBased()),
                     rows(report, figures -> true,
                             Comparator.comparing((Reliability figures) -> figures.availability().orElse(null),
                                     Comparator.nullsLast(Comparator.naturalOrder())),
@@ -178,13 +194,15 @@ final class AnalyticsDtos {
     }
 
     record EquipmentAvailability(EquipmentRef equipment, BigDecimal availabilityPercent, BigDecimal scheduledHours,
-            BigDecimal plannedDowntimeHours, BigDecimal unplannedDowntimeHours, BigDecimal operatingHours) {
+            BigDecimal plannedDowntimeHours, BigDecimal unplannedDowntimeHours, BigDecimal operatingHours,
+            OperatingTimeSource operatingTimeSource) {
 
         static EquipmentAvailability of(EquipmentReliability item) {
             Reliability figures = item.figures();
             return new EquipmentAvailability(EquipmentRef.of(item.equipment()), figures.availability().orElse(null),
                     Amounts.hours(figures.scheduled()), Amounts.hours(figures.planned()),
-                    Amounts.hours(figures.unplanned()), Amounts.hours(figures.operating()));
+                    Amounts.hours(figures.unplanned()), Amounts.hours(figures.operating()),
+                    OperatingTimeSource.of(figures.metered() > 0));
         }
     }
 
@@ -248,7 +266,7 @@ final class AnalyticsDtos {
             Report report = dashboard.reliability();
             return new DashboardResponse(PeriodResponse.of(report.period()), report.currency(),
                     OpenWorkOrders.of(dashboard), Preventive.of(dashboard.overdue(), dashboard.compliance()),
-                    DowntimeSummary.of(report), ReliabilitySummary.of(report.total()),
+                    DowntimeSummary.of(report), ReliabilitySummary.of(report),
                     CostResponse.of(dashboard.maintenanceCost().total()), LowStockResponse.of(dashboard.lowStock()));
         }
     }
@@ -301,14 +319,17 @@ final class AnalyticsDtos {
     /**
      * @param mttrHours           {@code null} when no repair ended
      * @param mtbfHours           {@code null} when there were no failures
+     * @param operatingTimeSource where the operating time behind MTBF and availability comes from
      * @param availabilityPercent {@code null} when nothing was scheduled and nothing was down
      */
     record ReliabilitySummary(BigDecimal mttrHours, int repairEvents, BigDecimal mtbfHours, int failures,
-            BigDecimal availabilityPercent) {
+            BigDecimal availabilityPercent, OperatingTimeSource operatingTimeSource) {
 
-        static ReliabilitySummary of(Reliability total) {
+        static ReliabilitySummary of(Report report) {
+            Reliability total = report.total();
             return new ReliabilitySummary(hoursOrNull(total.mttr().orElse(null)), total.repairs(),
-                    hoursOrNull(total.mtbf().orElse(null)), total.failures(), total.availability().orElse(null));
+                    hoursOrNull(total.mtbf().orElse(null)), total.failures(), total.availability().orElse(null),
+                    OperatingTimeSource.of(report.meterBased()));
         }
     }
 

@@ -41,6 +41,12 @@ public interface OrganizationSettingsLookup {
     /** How many days after its due date preventive maintenance counts as overdue (FR-03, default 0). */
     int pmGracePeriodDays();
 
+    /**
+     * Whether operating time is the hour-meter difference where readings cover the period, instead of scheduled time
+     * minus downtime (FR-09, US-12.5; default no).
+     */
+    boolean meterBasedOperatingTime();
+
     /** Weights of the five priority factors (FR-07): equipment criticality, severity, impact, safety, urgency. */
     record PriorityWeights(BigDecimal criticality, BigDecimal severity, BigDecimal impact, BigDecimal safety,
             BigDecimal urgency) {

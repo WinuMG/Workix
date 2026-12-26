@@ -5,9 +5,11 @@ import com.workix.equipment.internal.service.EquipmentCategoryService;
 import com.workix.equipment.internal.service.EquipmentService;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentInput;
 import com.workix.equipment.internal.service.EquipmentService.EquipmentView;
+import com.workix.equipment.internal.service.MeterReadingService;
 import com.workix.identity.CurrentUser;
 import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
+import com.workix.identity.UserDirectory;
 import com.workix.organization.OrganizationStructure;
 import com.workix.shared.error.StaleVersionException;
 import com.workix.shared.tenant.TenantContext;
@@ -15,6 +17,7 @@ import com.workix.testsupport.WorkixModuleTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
@@ -50,6 +53,15 @@ class EquipmentModuleIT {
     EquipmentService equipment;
 
     @Autowired
+    MeterReadingService readings;
+
+    @MockitoBean
+    UserDirectory users;
+
+    @Autowired
+    JdbcTemplate jdbc;
+
+    @Autowired
     EquipmentCategoryService categories;
 
     @Autowired
@@ -68,6 +80,10 @@ class EquipmentModuleIT {
         given(currentUser.require()).willReturn(user);
         given(currentUser.current()).willReturn(Optional.of(user));
         given(structure.defaultDowntimeCostPerHour()).willReturn(BigDecimal.ZERO);
+        jdbc.update("""
+                insert into app_user (id, created_at, updated_at, organization_id, email, password_hash, full_name)
+                values (?, now(), now(), ?, ?, 'x', 'Mia Manager')""",
+                manager, organization, "manager-" + manager + "@example.com");
         press = TenantContext.callAs(organization, () -> {
             UUID category = categories.create("Presses " + organization, "Hydraulic presses").getId();
             return equipment.create(new EquipmentInput("PR-" + organization.toString().substring(0, 8),
@@ -149,6 +165,25 @@ class EquipmentModuleIT {
                 .isInstanceOf(StaleVersionException.class);
 
         assertThat(events.stream(EquipmentStatusChanged.class)).isEmpty();
+    }
+
+    @Test
+    void recordingAMeterReadingPublishesMeterReadingRecorded(Scenario scenario) {
+        UUID id = press.equipment().getId();
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization,
+                            () -> readings.record(id, new BigDecimal("120.5"), null, false, null));
+                })
+                .andWaitForEventOfType(MeterReadingRecorded.class)
+                .matching(event -> event.equipmentId().equals(id))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.eventId()).isNotNull();
+                    assertThat(event.organizationId()).isEqualTo(organization);
+                    assertThat(event.previousReading()).isNull();
+                    assertThat(event.reading()).isEqualByComparingTo("120.5");
+                    assertThat(event.meterReplaced()).isFalse();
+                    assertThat(event.recordedBy()).isEqualTo(manager);
+                });
     }
 
     // US-07.1: editing the criticality publishes EquipmentCriticalityChanged, and other edits do not.

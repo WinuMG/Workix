@@ -54,6 +54,8 @@ export interface ManagementDashboard {
     failures: number
     /** `null` when nothing was meant to run. */
     availabilityPercent: number | null
+    /** Where operating time comes from: working hours minus downtime, or hour meters (US-12.5). */
+    operatingTimeSource: 'SCHEDULED' | 'METER'
   }
   /** Work completed in the period. */
   maintenanceCost: {

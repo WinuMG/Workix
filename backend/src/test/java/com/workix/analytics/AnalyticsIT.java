@@ -197,6 +197,44 @@ class AnalyticsIT {
                 .andExpect(jsonPath("$.noFailuresInPeriod").value(true));
     }
 
+    void read(String equipment, String moment, String hours) {
+        jdbc.update("""
+                insert into meter_reading (id, created_at, organization_id, equipment_id, read_at, reading, running_hours)
+                values (gen_random_uuid(), now(), ?, ?::uuid, ?, ?::numeric, ?::numeric)""",
+                organization, equipment, at(moment), hours, hours);
+    }
+
+    /** US-12.5: the setting switches operating time, for the machine whose readings cover the week. */
+    @Test
+    void operatingTimeComesFromTheMeterWhenTheOrganizationChoosesIt() throws Exception {
+        lastWeek();
+        // Midnight in Colombo at both ends of the week: 90 hours. The pump was read only once.
+        read(press, "2026-10-25T18:30:00Z", "1000");
+        read(press, "2026-11-01T18:30:00Z", "1090");
+        read(pump, "2026-10-28T00:00:00Z", "500");
+        report("/mtbf?" + LAST_WEEK)
+                .andExpect(jsonPath("$.operatingTimeSource").value("SCHEDULED"))
+                .andExpect(jsonPath("$.mtbfHours").value(321));
+
+        jdbc.update("update organization_settings set meter_based_operating_time = true where organization_id = ?",
+                organization);
+
+        // 90 for the press, 168 - 3 - 2 for the pump.
+        report("/mtbf?" + LAST_WEEK)
+                .andExpect(jsonPath("$.operatingTimeSource").value("METER"))
+                .andExpect(jsonPath("$.operatingHours").value(253))
+                .andExpect(jsonPath("$.mtbfHours").value(253))
+                .andExpect(jsonPath("$.equipment[0].equipment.assetCode").value("PRS-01"))
+                .andExpect(jsonPath("$.equipment[0].mtbfHours").value(90))
+                .andExpect(jsonPath("$.equipment[0].operatingTimeSource").value("METER"));
+        report("/availability?" + LAST_WEEK + "&equipmentId=" + pump)
+                .andExpect(jsonPath("$.operatingHours").value(163))
+                .andExpect(jsonPath("$.equipment[0].operatingTimeSource").value("SCHEDULED"));
+        report("/dashboard?" + LAST_WEEK)
+                .andExpect(jsonPath("$.reliability.operatingTimeSource").value("METER"))
+                .andExpect(jsonPath("$.reliability.mtbfHours").value(253));
+    }
+
     @Test
     void openDowntimeCountsUpToNow() throws Exception {
         // Down since 11:30 in Colombo; now it is 13:30.

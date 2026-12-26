@@ -18,3 +18,7 @@ export const DEFINITION = {
   trend:
     'Hours all equipment together was down. Downtime is cut off at the edges of the period, and downtime that is still open counts up to now.',
 } as const
+
+/** Added where operating time counts, when the organization takes it from hour meters (US-12.5). */
+export const METER_BASED =
+  'Operating time is the hour-meter difference for equipment whose readings cover the period, and scheduled time minus downtime for the rest.'

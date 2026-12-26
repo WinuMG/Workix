@@ -86,6 +86,12 @@ class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
         return current().repeatFailureWindowDays();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean meterBasedOperatingTime() {
+        return current().meterBasedOperatingTime();
+    }
+
     /** An organization created before settings existed uses the default settings. */
     private SettingsValues current() {
         return settings.findCurrent()

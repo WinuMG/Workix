@@ -41,9 +41,11 @@ import { EquipmentSelect } from '../workorders/EquipmentSelect'
 import {
   DATE,
   DUE_BASIS,
+  HOURS_HINT,
   INTERVAL_UNIT,
   INTERVAL_UNITS,
   maintenanceApi,
+  maxInterval,
   type DueBasis,
   type IntervalUnit,
   type Schedule,
@@ -58,6 +60,7 @@ interface ScheduleForm {
   intervalUnit: IntervalUnit
   dueBasis: DueBasis
   nextDueDate?: Dayjs | null
+  nextDueReading?: number | null
   leadTimeDays?: number | null
   gracePeriodDays?: number | null
   needsLineShutdown: boolean
@@ -68,6 +71,8 @@ interface ScheduleForm {
 const FIELD_OF_ERROR: Record<string, keyof ScheduleForm> = {
   UNKNOWN_EQUIPMENT: 'equipmentId',
   EQUIPMENT_RETIRED: 'equipmentId',
+  EQUIPMENT_HAS_NO_METER: 'equipmentId',
+  INTERVAL_TOO_LONG: 'intervalValue',
 }
 
 const MAX_TASKS = 50
@@ -81,6 +86,7 @@ function toForm(schedule: Schedule): ScheduleForm {
     intervalUnit: schedule.intervalUnit,
     dueBasis: schedule.dueBasis,
     nextDueDate: dayjs(schedule.nextDueDate, DATE),
+    nextDueReading: schedule.nextDueReading,
     leadTimeDays: schedule.leadTimeDays,
     gracePeriodDays: schedule.gracePeriodDays,
     needsLineShutdown: schedule.needsLineShutdown,
@@ -89,13 +95,16 @@ function toForm(schedule: Schedule): ScheduleForm {
 }
 
 function toPlan(values: ScheduleForm): SchedulePlanRequest {
+  const byHours = values.intervalUnit === 'HOURS'
   return {
     title: values.title.trim(),
     maintenanceInstructions: values.maintenanceInstructions?.trim() || null,
     intervalValue: values.intervalValue,
     intervalUnit: values.intervalUnit,
-    dueBasis: values.dueBasis,
-    nextDueDate: values.nextDueDate!.format(DATE),
+    // Operating hours are always counted from the last completion.
+    dueBasis: byHours ? 'FLOATING' : values.dueBasis,
+    nextDueDate: byHours ? null : values.nextDueDate!.format(DATE),
+    nextDueReading: byHours ? (values.nextDueReading ?? null) : null,
     leadTimeDays: values.leadTimeDays ?? null,
     gracePeriodDays: values.gracePeriodDays ?? null,
     needsLineShutdown: values.needsLineShutdown,
@@ -144,6 +153,8 @@ function ScheduleFormContent({ existing }: { existing?: Schedule }) {
   const { message } = App.useApp()
   const dueBasis = Form.useWatch('dueBasis', form)
   const intervalValue = Form.useWatch('intervalValue', form)
+  const intervalUnit = Form.useWatch('intervalUnit', form)
+  const byHours = intervalUnit === 'HOURS'
 
   const save = useMutation({
     mutationFn: (values: ScheduleForm) =>
@@ -259,7 +270,12 @@ function ScheduleFormContent({ existing }: { existing?: Schedule }) {
                   name="intervalValue"
                   rules={[{ required: true, message: 'Enter the interval.' }]}
                 >
-                  <InputNumber min={1} max={999} precision={0} style={{ width: '100%' }} />
+                  <InputNumber
+                    min={1}
+                    max={maxInterval(intervalUnit ?? 'DAYS')}
+                    precision={0}
+                    style={{ width: '100%' }}
+                  />
                 </Form.Item>
               </Col>
               <Col xs={12} md={6}>
@@ -270,33 +286,56 @@ function ScheduleFormContent({ existing }: { existing?: Schedule }) {
                   />
                 </Form.Item>
               </Col>
-              <Col xs={24} md={12}>
-                <Form.Item
-                  label="Next due date"
-                  name="nextDueDate"
-                  rules={[{ required: true, message: 'Choose the next due date.' }]}
-                  extra={existing ? undefined : 'The day the first job is due.'}
-                >
-                  <DatePicker style={{ width: '100%' }} format={DATE} />
-                </Form.Item>
-              </Col>
-              <Col xs={24}>
-                <Form.Item
-                  label="After each job"
-                  name="dueBasis"
-                  rules={[{ required: true }]}
-                  extra={dueBasis ? DUE_BASIS[dueBasis].hint : undefined}
-                >
-                  <Radio.Group
-                    optionType="button"
-                    buttonStyle="solid"
-                    options={(['FLOATING', 'FIXED'] as const).map((value) => ({
-                      value,
-                      label: DUE_BASIS[value].label,
-                    }))}
-                  />
-                </Form.Item>
-              </Col>
+              {byHours ? (
+                <>
+                  <Col xs={24} md={12}>
+                    <Form.Item
+                      label="Next due at meter reading"
+                      name="nextDueReading"
+                      extra={
+                        existing
+                          ? 'Leave empty to count from the last completion.'
+                          : 'Leave empty for the current reading plus the interval.'
+                      }
+                    >
+                      <InputNumber min={0} precision={1} suffix="h" style={{ width: '100%' }} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24}>
+                    <Typography.Paragraph type="secondary">{HOURS_HINT}</Typography.Paragraph>
+                  </Col>
+                </>
+              ) : (
+                <>
+                  <Col xs={24} md={12}>
+                    <Form.Item
+                      label="Next due date"
+                      name="nextDueDate"
+                      rules={[{ required: true, message: 'Choose the next due date.' }]}
+                      extra={existing ? undefined : 'The day the first job is due.'}
+                    >
+                      <DatePicker style={{ width: '100%' }} format={DATE} />
+                    </Form.Item>
+                  </Col>
+                  <Col xs={24}>
+                    <Form.Item
+                      label="After each job"
+                      name="dueBasis"
+                      rules={[{ required: true }]}
+                      extra={dueBasis ? DUE_BASIS[dueBasis].hint : undefined}
+                    >
+                      <Radio.Group
+                        optionType="button"
+                        buttonStyle="solid"
+                        options={(['FLOATING', 'FIXED'] as const).map((value) => ({
+                          value,
+                          label: DUE_BASIS[value].label,
+                        }))}
+                      />
+                    </Form.Item>
+                  </Col>
+                </>
+              )}
               <Col xs={12} md={6}>
                 <Form.Item
                   label="Lead time"
