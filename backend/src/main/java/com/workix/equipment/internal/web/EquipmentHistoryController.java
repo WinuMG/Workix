@@ -35,9 +35,11 @@ class EquipmentHistoryController {
     @GetMapping
     @RequiresPermission(Permission.EQUIPMENT_READ)
     @Operation(summary = "Get the history of one piece of equipment", description = """
-            Its work orders, breakdowns and downtime in one list, always newest first (US-04.2); sort is ignored. Also \
-            for retired equipment. Records the caller may not read elsewhere are left out: work orders need \
-            WORK_ORDER_READ, breakdowns FAILURE_READ and downtime DOWNTIME_READ. Repeat kind to include several.""")
+            Its work orders, breakdowns, investigations and downtime in one list, always newest first (US-04.2); sort \
+            is ignored. Also for retired equipment. Records the caller may not read elsewhere are left out: work \
+            orders need WORK_ORDER_READ, breakdowns and investigations FAILURE_READ and downtime DOWNTIME_READ; \
+            technicians see only the investigations they investigate or own an action in. Repeat kind to include \
+            several.""")
     PageResponse<HistoryEntryResponse> history(@PathVariable UUID id,
             @RequestParam(name = "kind", required = false) Set<Kind> kinds, @ParameterObject Pageable pageable) {
         return PageResponse.of(history.history(id, kinds, pageable), HistoryEntryResponse::of);
@@ -46,11 +48,11 @@ class EquipmentHistoryController {
     /**
      * One record of the history.
      *
-     * @param id        the work order, breakdown report or downtime event
+     * @param id        the work order, breakdown report, investigation or downtime event
      * @param reference for example {@code WO-000042}; downtime has none
-     * @param title     the work order's title, the symptoms or the downtime's notes
+     * @param title     the work order's title, the symptoms, the downtime's notes or the root cause found
      * @param category  work order type, failure category or downtime reason
-     * @param status    work order status, failure report status, or OPEN or CLOSED for downtime
+     * @param status    work order, failure report or investigation status, or OPEN or CLOSED for downtime
      * @param at        when it happened; the list is in this order
      * @param until     when it was over
      */

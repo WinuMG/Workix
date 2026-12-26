@@ -19,6 +19,10 @@ import { usePermissionCheck } from '../auth/useAuth'
 import { formatDuration, REASON_LABEL, type DowntimeReason } from '../downtime/downtimeApi'
 import { CATEGORY_LABEL, type FailureCategory } from '../failures/failuresApi'
 import {
+  STATUS as INVESTIGATION_STATUS,
+  type InvestigationStatus,
+} from '../investigations/investigationsApi'
+import {
   STATUS as WORK_ORDER_STATUS,
   TYPE,
   type WorkOrderStatus,
@@ -53,7 +57,6 @@ const KIND: Record<
     tone: 'warning',
     permission: Permission.DOWNTIME_READ,
   },
-  // The API returns these once investigations exist (US-10.2).
   INVESTIGATION: {
     label: 'Investigation',
     plural: 'Investigations',
@@ -63,8 +66,16 @@ const KIND: Record<
   },
 }
 
-/** What can be filtered on today. */
-const FILTER_KINDS: HistoryKind[] = ['WORK_ORDER', 'BREAKDOWN', 'DOWNTIME']
+/** In the order of the filter. */
+const FILTER_KINDS: HistoryKind[] = ['WORK_ORDER', 'BREAKDOWN', 'INVESTIGATION', 'DOWNTIME']
+
+/** Records with a page of their own. */
+const PAGE_OF: Partial<Record<HistoryKind, string>> = {
+  WORK_ORDER: '/work-orders',
+  INVESTIGATION: '/investigations',
+}
+
+const LIST = new Intl.ListFormat('en-GB')
 
 const REPORT_STATUS: Record<string, { label: string; tone: Tone }> = {
   REPORTED: { label: 'Reported', tone: 'critical' },
@@ -74,12 +85,17 @@ const REPORT_STATUS: Record<string, { label: string; tone: Tone }> = {
 }
 
 /**
- * Everything that happened to a machine, newest first (US-04.2, sub-task 04.2.2): its work orders, breakdowns and
- * downtime. Retired equipment keeps its history. People see the kinds of records they may read elsewhere.
+ * Everything that happened to a machine, newest first (US-04.2, sub-task 04.2.2): its work orders, breakdowns,
+ * investigations and downtime. Retired equipment keeps its history. People see the records they may read elsewhere.
  */
 export function EquipmentHistoryTab({ equipmentId }: { equipmentId: string }) {
   const can = usePermissionCheck()
   const readable = FILTER_KINDS.filter((kind) => can(KIND[kind].permission))
+  // Technicians: the API leaves out the investigations they have no part in.
+  const ownInvestigationsOnly =
+    can(Permission.FAILURE_READ) &&
+    !can(Permission.FAILURE_INVESTIGATE) &&
+    !can(Permission.REPORT_VIEW)
   const [kinds, setKinds] = useState<HistoryKind[]>([])
   const [page, setPage] = useState(0)
   const history = useQuery({
@@ -95,7 +111,7 @@ export function EquipmentHistoryTab({ equipmentId }: { equipmentId: string }) {
   if (readable.length === 0) {
     return (
       <Card>
-        <Empty description="Your role cannot read work orders, breakdowns or downtime." />
+        <Empty description="Your role cannot read work orders, breakdowns, investigations or downtime." />
       </Card>
     )
   }
@@ -127,8 +143,13 @@ export function EquipmentHistoryTab({ equipmentId }: { equipmentId: string }) {
       <Flex vertical gap={16}>
         {readable.length < FILTER_KINDS.length && (
           <Typography.Text type="secondary">
-            Your role sees {readable.map((kind) => KIND[kind].plural.toLowerCase()).join(' and ')}{' '}
+            Your role sees {LIST.format(readable.map((kind) => KIND[kind].plural.toLowerCase()))}{' '}
             here.
+          </Typography.Text>
+        )}
+        {ownInvestigationsOnly && (
+          <Typography.Text type="secondary">
+            Investigations are listed only if you investigate them or own an action in them.
           </Typography.Text>
         )}
         {history.isError && (
@@ -178,6 +199,7 @@ export function EquipmentHistoryTab({ equipmentId }: { equipmentId: string }) {
 
 function Entry({ entry }: { entry: HistoryEntry }) {
   const { heading, status } = describe(entry)
+  const path = PAGE_OF[entry.kind]
   return (
     <Flex vertical gap={2} style={{ paddingInlineStart: 8, paddingBottom: 8 }}>
       <Flex gap={8} align="center" wrap>
@@ -186,11 +208,7 @@ function Entry({ entry }: { entry: HistoryEntry }) {
           {entry.reference && (
             <>
               {' '}
-              {entry.kind === 'WORK_ORDER' ? (
-                <Link to={`/work-orders/${entry.id}`}>{entry.reference}</Link>
-              ) : (
-                entry.reference
-              )}
+              {path ? <Link to={`${path}/${entry.id}`}>{entry.reference}</Link> : entry.reference}
             </>
           )}
         </Typography.Text>
@@ -203,7 +221,7 @@ function Entry({ entry }: { entry: HistoryEntry }) {
           ellipsis={{ rows: 2, expandable: true, symbol: 'more' }}
           style={{ whiteSpace: 'pre-line', margin: 0 }}
         >
-          {entry.title}
+          {entry.kind === 'INVESTIGATION' ? `Root cause: ${entry.title}` : entry.title}
         </Typography.Paragraph>
       )}
       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
@@ -235,6 +253,11 @@ function describe(entry: HistoryEntry): {
         heading: `${CATEGORY_LABEL[entry.category as FailureCategory]} failure`,
         status: REPORT_STATUS[entry.status],
       }
+    case 'INVESTIGATION':
+      return {
+        heading: `${CATEGORY_LABEL[entry.category as FailureCategory]} failure`,
+        status: INVESTIGATION_STATUS[entry.status as InvestigationStatus],
+      }
     case 'DOWNTIME':
       return {
         heading: REASON_LABEL[entry.category as DowntimeReason],
@@ -243,7 +266,5 @@ function describe(entry: HistoryEntry): {
             ? { label: 'Still down', tone: 'critical' }
             : { label: 'Ended', tone: 'neutral' },
       }
-    default:
-      return { heading: entry.category, status: { label: entry.status, tone: 'neutral' } }
   }
 }

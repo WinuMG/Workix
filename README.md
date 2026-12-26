@@ -147,9 +147,9 @@ Specification 8.4. The organization of a request comes **only from the access to
 
 #### Equipment history (US-04.2)
 
-- `GET /equipment/{id}/history` (`EQUIPMENT_READ`; filter `kind`, repeatable; paged) lists everything that happened to a machine, newest first: work orders, breakdowns and downtime. Retired equipment keeps its history.
+- `GET /equipment/{id}/history` (`EQUIPMENT_READ`; filter `kind`, repeatable; paged) lists everything that happened to a machine, newest first: work orders, breakdowns, investigations and downtime. Retired equipment keeps its history.
 - A user only gets the kinds of record they may read elsewhere (`WORK_ORDER_READ`, `FAILURE_READ`, `DOWNTIME_READ`); the rest is left out of the list and the total.
-- Equipment does not know the other modules. Each one implements `EquipmentHistorySource` for its own records and the history merges them, so a new kind only needs a new bean. The kind `INVESTIGATION` is reserved for US-10.2, which records investigations.
+- Equipment does not know the other modules. Each one implements `EquipmentHistorySource` for its own records and the history merges them, so a new kind only needs a new bean. A source returns and counts only what the current user may see: technicians get the investigations they investigate or own an action in, as in `GET /investigations`.
 - Frontend: the **History** tab on the equipment page (`/equipment/{id}`), with a filter by kind.
 
 ### Work orders
@@ -273,7 +273,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 
 - `FailureReportListener` reacts to `WorkOrderStatusChanged`. It reads the order's current status under a lock on the report instead of trusting the event, so an event that arrives twice or late cannot move the report back.
 - An investigation is required when the severity or safety risk that applies is 4 or more (FR-05). `investigation` in the response is `NOT_REQUIRED`, `OPEN` or `COMPLETE`. Correcting the ratings checks the status again: lowering them can close a waiting report, raising them on a closed report takes it back to `RESOLVED`.
-- **Until US-10.2 records investigations, none can be complete, so a report that requires one stays `RESOLVED`.** US-10.2 implements `Investigations` (replacing `NoInvestigationsYet`) and updates the report when an investigation completes. Repeat failures (US-10.1) also require an investigation and belong in `FailureReport.requiresInvestigation`.
+- A report that requires an investigation stays `RESOLVED` until that investigation is complete (US-10.2, see Coverage under failure investigations).
 - Every change publishes `FailureReportStatusChanged`, which the audit trail records. `V26` gives reports made before this story the status their work order had reached.
 - Frontend: **Failures** (`/failures`) lists the reports with a tile per status; `/failures/:id` shows the progress, what still blocks closing, the ratings and the work order.
 
