@@ -11,10 +11,12 @@ import {
   FundProjectionScreenOutlined,
   FileSearchOutlined,
   EnvironmentOutlined,
+  IdcardOutlined,
   InboxOutlined,
   SafetyOutlined,
   SettingOutlined,
   TeamOutlined,
+  UsergroupAddOutlined,
   ToolOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
@@ -127,6 +129,18 @@ export const NAVIGATION: NavGroup[] = [
         path: '/admin/departments',
         label: 'Departments',
         icon: <ApartmentOutlined />,
+        permission: Permission.ORGANIZATION_MANAGE,
+      },
+      {
+        path: '/admin/employees',
+        label: 'Employees',
+        icon: <IdcardOutlined />,
+        permission: Permission.ORGANIZATION_MANAGE,
+      },
+      {
+        path: '/admin/teams',
+        label: 'Maintenance teams',
+        icon: <UsergroupAddOutlined />,
         permission: Permission.ORGANIZATION_MANAGE,
       },
       {

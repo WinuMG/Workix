@@ -37,6 +37,12 @@ class UserDirectoryService implements UserDirectory {
 
     @Override
     @Transactional(readOnly = true)
+    public List<UserSummary> allUsers() {
+        return users.findAllWithRoles().stream().map(UserDirectoryService::summary).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<UserSummary> activeUsersWith(Permission permission) {
         return users.findActiveWithPermission(permission).stream().map(UserDirectoryService::summary).toList();
     }

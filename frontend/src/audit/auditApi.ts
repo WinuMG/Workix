@@ -34,7 +34,7 @@ export interface AuditActor {
 export interface AuditFilter {
   entityType?: string
   entityId?: string
-  /** The record as people know it: `WO-000012`, or part of an asset code, role code or schedule title. */
+  /** The record as people know it: `WO-000012`, or part of an asset code, role code, team name or schedule title. */
   item?: string
   actorId?: string
   action?: string
@@ -56,6 +56,7 @@ export const ENTITY_TYPE: Record<string, string> = {
   FAILURE_REPORT: 'Breakdown report',
   INVESTIGATION: 'Investigation',
   MAINTENANCE_SCHEDULE: 'Maintenance schedule',
+  MAINTENANCE_TEAM: 'Maintenance team',
 }
 
 /** Every action the audit trail records, with its words and color. */
@@ -72,6 +73,13 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   ROLE_UPDATED: { label: 'Role changed', tone: 'accent' },
   ROLE_DELETED: { label: 'Role deleted', tone: 'neutral' },
   SETTINGS_CHANGED: { label: 'Settings changed', tone: 'accent' },
+  TEAM_CREATED: { label: 'Team created', tone: 'good' },
+  TEAM_UPDATED: { label: 'Team changed', tone: 'accent' },
+  TEAM_DEACTIVATED: { label: 'Team deactivated', tone: 'neutral' },
+  TEAM_ACTIVATED: { label: 'Team activated', tone: 'good' },
+  TEAM_MEMBER_ADDED: { label: 'Team member added', tone: 'accent' },
+  TEAM_MEMBER_REMOVED: { label: 'Team member removed', tone: 'neutral' },
+  DEPARTMENT_CHANGED: { label: 'Department changed', tone: 'accent' },
   STATUS_CHANGED: { label: 'Status changed', tone: 'warning' },
   METER_READING_RECORDED: { label: 'Meter reading recorded', tone: 'neutral' },
   CREATED: { label: 'Created', tone: 'good' },

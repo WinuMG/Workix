@@ -6,6 +6,8 @@ import com.workix.organization.internal.domain.FactoryDetails;
 import com.workix.organization.internal.domain.Location;
 import com.workix.organization.internal.domain.LocationRepository;
 import com.workix.organization.internal.domain.LocationType;
+import com.workix.organization.internal.domain.MaintenanceTeam;
+import com.workix.organization.internal.domain.MaintenanceTeamRepository;
 import com.workix.organization.internal.domain.Organization;
 import com.workix.organization.internal.domain.OrganizationRepository;
 import com.workix.organization.internal.domain.OrganizationSettings;
@@ -25,7 +27,7 @@ import java.util.UUID;
 
 /**
  * Local development only ({@code local} profile): gives the demo organization (the one the identity module's demo
- * users belong to) its factory details, default settings, two departments and a small location tree, when it has
+ * users belong to) its factory details, default settings, two departments, two maintenance teams and a small location tree, when it has
  * none yet. Runs before the equipment demo data, which is placed in them.
  */
 @Component
@@ -37,16 +39,18 @@ class LocalDemoOrganization implements ApplicationRunner {
     private final OrganizationSettingsRepository settings;
     private final DepartmentRepository departments;
     private final LocationRepository locations;
+    private final MaintenanceTeamRepository teams;
     private final TransactionTemplate tx;
     private final UUID organizationId;
 
     LocalDemoOrganization(OrganizationRepository organizations, OrganizationSettingsRepository settings,
-            DepartmentRepository departments, LocationRepository locations, TransactionTemplate tx,
-            @Value("${workix.identity.demo.organization-id}") UUID organizationId) {
+            DepartmentRepository departments, LocationRepository locations, MaintenanceTeamRepository teams,
+            TransactionTemplate tx, @Value("${workix.identity.demo.organization-id}") UUID organizationId) {
         this.organizations = organizations;
         this.settings = settings;
         this.departments = departments;
         this.locations = locations;
+        this.teams = teams;
         this.tx = tx;
         this.organizationId = organizationId;
     }
@@ -63,6 +67,8 @@ class LocalDemoOrganization implements ApplicationRunner {
             }
             department("Production", "PRD", "Presses, assembly and packaging lines", new BigDecimal("2500.00"));
             department("Utilities", "UTL", "Compressed air, water and power", null);
+            team("Mechanical team", "Presses, conveyors and hydraulics");
+            team("Electrical team", "Drives, controls and power");
             if (!locations.existsByParentIsNullAndNameIgnoreCase("Main plant")) {
                 Location plant = locations.save(new Location(LocationType.SITE, null, "Main plant", null));
                 Location pressShop = locations.save(new Location(LocationType.AREA, plant, "Press shop", null));
@@ -72,6 +78,12 @@ class LocalDemoOrganization implements ApplicationRunner {
                 locations.save(new Location(LocationType.AREA, plant, "Utility room", null));
             }
         }));
+    }
+
+    private void team(String name, String description) {
+        if (!teams.existsByNameIgnoreCase(name)) {
+            teams.save(new MaintenanceTeam(name, description));
+        }
     }
 
     private void department(String name, String code, String description, BigDecimal downtimeCostPerHour) {

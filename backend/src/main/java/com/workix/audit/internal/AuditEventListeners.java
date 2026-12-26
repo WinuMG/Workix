@@ -16,7 +16,10 @@ import com.workix.identity.UserDeactivated;
 import com.workix.identity.UserLoggedIn;
 import com.workix.identity.UserRolesChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
+import com.workix.organization.EmployeeDepartmentChanged;
+import com.workix.organization.MaintenanceTeamChanged;
 import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.organization.TeamMembershipChanged;
 import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
 import com.workix.workorder.WorkOrderAssigned;
@@ -49,6 +52,7 @@ class AuditEventListeners {
     static final String FAILURE_REPORT = "FAILURE_REPORT";
     static final String INVESTIGATION = "INVESTIGATION";
     static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
+    static final String MAINTENANCE_TEAM = "MAINTENANCE_TEAM";
 
     private final AuditLog log;
 
@@ -135,6 +139,35 @@ class AuditEventListeners {
         fields.addAll(event.newValues().keySet());
         fields.forEach(field -> entry.change(field, event.previousValues().get(field), event.newValues().get(field)));
         log.append(entry.build());
+    }
+
+    @EventListener
+    void on(MaintenanceTeamChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), MAINTENANCE_TEAM, event.teamId(),
+                        "TEAM_" + event.change().name())
+                .actor(event.changedBy())
+                .change("name", event.previousName(), event.name())
+                .detail("teamName", event.name())
+                .build());
+    }
+
+    /** About the team, with the employee in the details, so a team's entries show its whole history. */
+    @EventListener
+    void on(TeamMembershipChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), MAINTENANCE_TEAM, event.teamId(),
+                        event.joined() ? "TEAM_MEMBER_ADDED" : "TEAM_MEMBER_REMOVED")
+                .actor(event.changedBy())
+                .detail("teamName", event.teamName())
+                .detail("employeeId", event.userId())
+                .build());
+    }
+
+    @EventListener
+    void on(EmployeeDepartmentChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), USER, event.userId(), "DEPARTMENT_CHANGED")
+                .actor(event.changedBy())
+                .change("department", event.previousDepartment(), event.department())
+                .build());
     }
 
     // --- Equipment ------------------------------------------------------------------------------------------------

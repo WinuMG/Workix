@@ -18,7 +18,10 @@ import com.workix.identity.RoleChanged;
 import com.workix.identity.UserDirectory;
 import com.workix.identity.UserLoggedIn;
 import com.workix.maintenance.MaintenanceScheduleChanged;
+import com.workix.organization.EmployeeDepartmentChanged;
+import com.workix.organization.MaintenanceTeamChanged;
 import com.workix.organization.OrganizationSettingsChanged;
+import com.workix.organization.TeamMembershipChanged;
 import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
 import com.workix.shared.tenant.TenantContext;
@@ -165,6 +168,27 @@ class AuditModuleIT {
                         + "\"before\": [\"WORK_ORDER_READ\"]}}",
                 "SETTINGS_CHANGED {\"currency\": {\"after\": \"USD\", \"before\": \"LKR\"}}",
                 "PRIORITY_CALCULATED {\"priority\": {\"after\": \"CRITICAL\", \"before\": \"MEDIUM\"}}");
+    }
+
+    @Test
+    void recordsTeamAndDepartmentChanges() {
+        UUID team = UUID.randomUUID();
+        UUID employee = UUID.randomUUID();
+        publish(new MaintenanceTeamChanged(UUID.randomUUID(), organization, team,
+                MaintenanceTeamChanged.Change.CREATED, null, "Press team", user));
+        publish(new TeamMembershipChanged(UUID.randomUUID(), organization, team, "Press team", employee, true, user));
+        publish(new TeamMembershipChanged(UUID.randomUUID(), organization, team, "Press team", employee, false,
+                user));
+        publish(new EmployeeDepartmentChanged(UUID.randomUUID(), organization, employee, "Press shop",
+                UUID.randomUUID(), "Paint shop", user));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("entity_type") + " " + entry.get("action") + " " + entry.get("changes"))
+                .containsExactly(
+                        "MAINTENANCE_TEAM TEAM_CREATED {\"name\": {\"after\": \"Press team\", \"before\": null}}",
+                        "MAINTENANCE_TEAM TEAM_MEMBER_ADDED {}",
+                        "MAINTENANCE_TEAM TEAM_MEMBER_REMOVED {}",
+                        "USER DEPARTMENT_CHANGED {\"department\": {\"after\": \"Paint shop\", \"before\": \"Press shop\"}}");
     }
 
     @Test
