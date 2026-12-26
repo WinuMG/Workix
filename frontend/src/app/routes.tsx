@@ -6,6 +6,9 @@ import { LocationsPage } from '../admin/locations/LocationsPage'
 import { OrganizationPage } from '../admin/organization/OrganizationPage'
 import { RoleDetailPage } from '../admin/roles/RoleDetailPage'
 import { RolesPage } from '../admin/roles/RolesPage'
+import { EmployeesPage } from '../admin/teams/EmployeesPage'
+import { TeamDetailPage } from '../admin/teams/TeamDetailPage'
+import { TeamsPage } from '../admin/teams/TeamsPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { DowntimeAnalyticsPage } from '../analytics/DowntimeAnalyticsPage'
 import { Permission } from '../auth/permissions'
@@ -109,6 +112,9 @@ export const routes: RouteObject[] = [
           page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
           page('admin/roles/:id', Permission.ROLE_MANAGE, <RoleDetailPage />),
           page('admin/departments', Permission.ORGANIZATION_MANAGE, <DepartmentsPage />),
+          page('admin/employees', Permission.ORGANIZATION_MANAGE, <EmployeesPage />),
+          page('admin/teams', Permission.ORGANIZATION_MANAGE, <TeamsPage />),
+          page('admin/teams/:id', Permission.ORGANIZATION_MANAGE, <TeamDetailPage />),
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
           page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),

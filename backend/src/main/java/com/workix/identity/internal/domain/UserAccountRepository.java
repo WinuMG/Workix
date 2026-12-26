@@ -35,6 +35,10 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>,
     @Query("select distinct u from UserAccount u left join fetch u.roles where u.id in :ids")
     List<UserAccount> findAllWithRolesById(@Param("ids") Collection<UUID> ids);
 
+    /** Every user by name, with their roles loaded in the same query. */
+    @Query("select distinct u from UserAccount u left join fetch u.roles order by u.fullName, u.email")
+    List<UserAccount> findAllWithRoles();
+
     /** Active users who hold the permission through at least one of their roles, by name, with their roles. */
     @Query("select distinct u from UserAccount u left join fetch u.roles where u.enabled = true and u.id in "
             + "(select holder.id from UserAccount holder join holder.roles r join r.permissions p "

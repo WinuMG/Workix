@@ -15,6 +15,9 @@ public interface UserDirectory {
     /** The users with these ids, active or not; ids that are not found are left out. */
     Map<UUID, UserSummary> findUsers(Collection<UUID> ids);
 
+    /** Every user of the organization, active or not, by name. */
+    List<UserSummary> allUsers();
+
     /** Active users who hold the permission through at least one of their roles, by name. */
     List<UserSummary> activeUsersWith(Permission permission);
 

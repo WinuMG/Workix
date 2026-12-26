@@ -83,7 +83,7 @@ class AuditLogController {
             String entityType,
             @RequestParam(required = false) UUID entityId,
             @Parameter(description = "The record as people know it: WO-000012, FR-000003, or part of an asset code, "
-                    + "a role code or a schedule's title") @RequestParam(required = false) @Size(max = 100)
+                    + "a role code, a team's name or a schedule's title") @RequestParam(required = false) @Size(max = 100)
             String item,
             @RequestParam(required = false) UUID actorId,
             @Parameter(description = "For example STATUS_CHANGED, LOGIN_FAILED") @RequestParam(required = false)

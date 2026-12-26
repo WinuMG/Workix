@@ -19,7 +19,8 @@ final class AuditItem {
             "INVESTIGATION", "number",
             "EQUIPMENT", "assetCode",
             "ROLE", "roleCode",
-            "MAINTENANCE_SCHEDULE", "title");
+            "MAINTENANCE_SCHEDULE", "title",
+            "MAINTENANCE_TEAM", "teamName");
 
     private static final Map<String, String> PREFIX = Map.of(
             "WORK_ORDER", "WO",
