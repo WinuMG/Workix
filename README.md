@@ -346,7 +346,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
 - Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
 
-### Failure investigations and CAPA (US-10.1 to US-10.4)
+### Failure investigations and CAPA (US-10.1 to US-10.5)
 
 | Endpoint | Permission | What it does |
 | --- | --- | --- |
@@ -360,14 +360,18 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 | `GET /capa-actions` | `FAILURE_READ` | Filters `investigationId`, `mine`, `overdue`. |
 | `POST /capa-actions/{id}/start`, `/done` | `FAILURE_READ` | The owner or a manager. |
 | `POST /capa-actions/{id}/verify` | `FAILURE_INVESTIGATE` | `effective: true` → VERIFIED; `false` → the action is OPEN again and a completed investigation is reopened. |
+| `GET /investigation-causes`, `GET /investigation-causes/{id}` | `FAILURE_READ` | The fishbone: possible causes, oldest first; filters `investigationId`, `status`. Whoever sees the investigation sees its causes. |
+| `POST /investigation-causes`, `PUT /investigation-causes/{id}` | `FAILURE_READ` | The investigator or a manager adds a cause under a heading, or corrects one that was not checked yet. |
+| `POST /investigation-causes/{id}/review` | `FAILURE_READ` | The investigator or a manager: `CONFIRMED`, `RULED_OUT`, or `POSSIBLE` to take a review back; optional note. |
 
 - **Opened automatically** inside the reporting transaction: a breakdown with severity or safety risk 4 or more (FR-05) opens a SEVERITY investigation due 14 days after the failure; correcting the ratings later opens one, or withdraws a severity investigation that covered only that report.
 - **Repeat failures (US-10.1)**: on every new report, the failures of the same equipment and category in the last `repeatFailureWindowDays` (organization settings, default 30) are counted, this one included. At `repeatFailureThreshold` (default 3) a `repeat_failure_alert` is saved, a REPEAT_FAILURE investigation covering every counted failure is opened and `RepeatFailureDetected` is published. **No second alert while an investigation of that kind is open**: the new failure joins it. Decided under an advisory lock per kind of failure, so two reports at once cannot both open one.
 - **Coverage**: an investigation covers one or more failure reports (`investigation_failure`, a report at most once). A covered report cannot close while its investigation is OPEN or IN_PROGRESS, whatever opened it; this replaces the `NoInvestigationsYet` placeholder of US-06.3 (`Investigations` in `failureanalysis.internal.service`). Completing, reopening or cancelling moves the reports at once (`FailureReportService.refreshStatus`).
 - **Completing** needs a marked root cause, its 6M category (machine, method, material, people, measurement, environment), at least one action and every action done or verified (422 `INVESTIGATION_INCOMPLETE`). The summary defaults to the root cause's answer.
+- **Fishbone (US-10.5)**: possible causes (`investigation_cause`, `V31`) under the six headings, which are the root cause categories above (`MAN` is shown as Manpower). It stands beside the 5 Whys: one investigation can use both, neither changes the other, and completing still needs the root cause marked in the 5 Whys. Causes are never deleted, only ruled out, and change only while the investigation is still to be done (the investigation's row is locked meanwhile). At most 100 per investigation (422 `TOO_MANY_CAUSES`). Every new status publishes `InvestigationCauseReviewed`, which the audit trail records.
 - Changes carry `version` and take a row lock with a new version (like work orders), so of two changes at once the second gets 409 `STALE_VERSION`; findings and new actions lock without a version.
 - Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
-- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
+- Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (fishbone, 5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
 
 ### In-app notifications (US-11.1)
 

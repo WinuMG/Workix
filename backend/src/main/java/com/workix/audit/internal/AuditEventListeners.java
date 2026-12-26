@@ -3,6 +3,7 @@ package com.workix.audit.internal;
 import com.workix.equipment.EquipmentStatusChanged;
 import com.workix.failureanalysis.FailureReportStatusChanged;
 import com.workix.failureanalysis.FailureReported;
+import com.workix.failureanalysis.InvestigationCauseReviewed;
 import com.workix.identity.LoginFailed;
 import com.workix.identity.PermissionDenied;
 import com.workix.identity.RefreshTokenReuseDetected;
@@ -43,6 +44,7 @@ class AuditEventListeners {
     static final String EQUIPMENT = "EQUIPMENT";
     static final String WORK_ORDER = "WORK_ORDER";
     static final String FAILURE_REPORT = "FAILURE_REPORT";
+    static final String INVESTIGATION = "INVESTIGATION";
     static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
 
     private final AuditLog log;
@@ -226,6 +228,19 @@ class AuditEventListeners {
     }
 
     // --- Failure analysis -----------------------------------------------------------------------------------------
+
+    /** A possible cause on the fishbone diagram was confirmed, ruled out or opened again (US-10.5). */
+    @EventListener
+    void on(InvestigationCauseReviewed event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), INVESTIGATION, event.investigationId(),
+                        "CAUSE_REVIEWED")
+                .actor(event.reviewedBy())
+                .change("causeStatus", event.previousStatus(), event.newStatus())
+                .detail("number", event.number())
+                .detail("causeId", event.causeId())
+                .detail("heading", event.heading())
+                .build());
+    }
 
     @EventListener
     void on(FailureReported event) {

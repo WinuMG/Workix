@@ -1,5 +1,6 @@
 import {
   AlertOutlined,
+  ApartmentOutlined,
   ArrowLeftOutlined,
   BulbOutlined,
   CheckCircleOutlined,
@@ -42,6 +43,7 @@ import { WorkOrderNumber } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
 import { InvestigationStatusBadge, OverduePill } from './badges'
 import { CapaPanel } from './CapaPanel'
+import { FishboneCard } from './FishboneCard'
 import { FiveWhysCard } from './FiveWhysCard'
 import { AssignDialog, CompleteDialog, ReasonDialog } from './InvestigationDialogs'
 import {
@@ -56,7 +58,8 @@ const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
 /**
  * One failure investigation (US-10.2, sub-task 10.2.3): the breakdowns it covers, who investigates by when, the
- * findings, the 5 Whys with the root cause (US-10.3) and the corrective and preventive actions (US-10.4).
+ * findings, the fishbone of possible causes (US-10.5), the 5 Whys with the root cause (US-10.3) and the corrective and
+ * preventive actions (US-10.4).
  */
 export function InvestigationDetailPage() {
   const { id } = useParams()
@@ -155,6 +158,10 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
       </div>
 
       <Banner investigation={investigation} />
+
+      <DetailCard icon={<ApartmentOutlined />} title="Fishbone">
+        <FishboneCard investigation={investigation} editable={can.work} />
+      </DetailCard>
 
       <Row gutter={[16, 16]}>
         <Col xs={24} lg={15}>

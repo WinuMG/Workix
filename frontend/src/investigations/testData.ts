@@ -1,6 +1,7 @@
 import { vi } from 'vitest'
 import { page, testUser } from '../test/utils'
 import { mockEquipmentPages } from '../equipment/testData'
+import { causesApi, type Cause } from './causesApi'
 import {
   investigationsApi,
   type CapaAction,
@@ -90,11 +91,29 @@ export function investigation(overrides: Partial<Investigation> = {}): Investiga
   }
 }
 
+export function cause(overrides: Partial<Cause> = {}): Cause {
+  return {
+    id: 'cause-1',
+    investigationId: 'inv-1',
+    heading: 'MACHINE',
+    description: 'Seal worn',
+    status: 'POSSIBLE',
+    reviewNote: null,
+    reviewedBy: null,
+    reviewedAt: null,
+    createdBy: ravi,
+    createdAt: '2026-11-02T08:40:00Z',
+    version: 0,
+    ...overrides,
+  }
+}
+
 /** The calls every investigation page makes. */
 export function mockInvestigationPages(items: InvestigationSummary[] = [summary()]) {
   mockEquipmentPages()
   vi.spyOn(investigationsApi, 'list').mockResolvedValue(page(items))
   vi.spyOn(investigationsApi, 'get').mockResolvedValue(investigation())
+  vi.spyOn(causesApi, 'list').mockResolvedValue([])
   vi.spyOn(investigationsApi, 'summary').mockResolvedValue({
     active: 4,
     overdue: 1,

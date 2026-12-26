@@ -39,6 +39,8 @@ public enum FailureAnalysisErrorCode implements ErrorCode {
     DUE_DATE_IN_PAST,
     /** 422: a 5 Whys chain has 1 to 7 steps, each with a question and an answer, and at most one root cause. */
     INVALID_WHYS,
+    /** 422: the fishbone diagram has as many causes as it can hold. */
+    TOO_MANY_CAUSES,
     /** 422: completing needs a root cause, its category, at least one action and every action done. */
     INVESTIGATION_INCOMPLETE,
     /** 422: only investigations opened by hand can be cancelled; required ones must be completed. */

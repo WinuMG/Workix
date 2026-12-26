@@ -197,6 +197,12 @@ public class Investigation extends OrganizationOwnedEntity {
         begin();
     }
 
+    /** Its fishbone diagram (US-10.5) is being changed; work on it has begun. */
+    public void workOnFishbone() {
+        requireActive("change the fishbone of");
+        begin();
+    }
+
     /**
      * The root cause is known and the actions are done (US-10.2): the failures it covers can close.
      *
