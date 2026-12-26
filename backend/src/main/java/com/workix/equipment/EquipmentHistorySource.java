@@ -25,6 +25,25 @@ public interface EquipmentHistorySource {
     /** The equipment's {@code limit} newest records the current user may see, by {@link Entry#at()}, newest first. */
     List<Entry> newest(UUID equipmentId, int limit);
 
+    /**
+     * How many records {@link #between} returns.
+     *
+     * @param equipmentId {@code null} for all equipment
+     */
+    long countBetween(Instant from, Instant to, UUID equipmentId);
+
+    /**
+     * The records with {@link Entry#at()} in {@code [from, to)}, in any order, whoever asks: for reports (US-12.3),
+     * which can be made in the background without a current user. Whoever offers them checks the permission.
+     *
+     * @param equipmentId {@code null} for all equipment
+     */
+    List<EquipmentEntry> between(Instant from, Instant to, UUID equipmentId);
+
+    /** A record together with the equipment it belongs to. */
+    record EquipmentEntry(UUID equipmentId, Entry entry) {
+    }
+
     /** In the order records of the same moment are listed. */
     enum Kind {
         WORK_ORDER,

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -54,4 +55,18 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, UUID>, Jpa
     @Query(value = "select count(*) from (select pg_advisory_xact_lock(hashtextextended(:key, 0))) as held",
             nativeQuery = true)
     long lockUntilCommit(@Param("key") String key);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select count(w) from WorkOrder w where coalesce(w.startedAt, w.createdAt) >= :from and coalesce(w.startedAt, w.createdAt) < :to
+              and (:anyEquipment = true or w.equipmentId = :equipmentId)""")
+    long countBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select w from WorkOrder w where coalesce(w.startedAt, w.createdAt) >= :from and coalesce(w.startedAt, w.createdAt) < :to
+              and (:anyEquipment = true or w.equipmentId = :equipmentId)""")
+    List<WorkOrder> findBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
 }

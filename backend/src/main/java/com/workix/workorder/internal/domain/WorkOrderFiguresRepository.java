@@ -24,7 +24,13 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
     List<PriorityCount> countByPriority(@Param("statuses") Collection<WorkOrderStatus> statuses);
 
     @Query("""
-            select w.id as id, w.dueDate as dueDate, w.completedAt as completedAt from WorkOrder w
+            select w.equipmentId as equipmentId, count(w) as count from WorkOrder w
+            where w.status in :statuses group by w.equipmentId""")
+    List<EquipmentCount> countByEquipment(@Param("statuses") Collection<WorkOrderStatus> statuses);
+
+    @Query("""
+            select w.id as id, w.equipmentId as equipmentId, w.dueDate as dueDate, w.completedAt as completedAt
+            from WorkOrder w
             where w.type = com.workix.workorder.WorkOrderType.PREVENTIVE
               and w.status <> com.workix.workorder.WorkOrderStatus.CANCELLED
               and w.dueDate between :from and :to
@@ -57,9 +63,18 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
         long getCount();
     }
 
+    interface EquipmentCount {
+
+        UUID getEquipmentId();
+
+        long getCount();
+    }
+
     interface DueRow {
 
         UUID getId();
+
+        UUID getEquipmentId();
 
         LocalDate getDueDate();
 

@@ -1,5 +1,7 @@
 package com.workix.audit;
 
+import com.workix.analytics.ReportExportFinished;
+import com.workix.analytics.ReportExportRequested;
 import com.workix.equipment.EquipmentStatus;
 import com.workix.equipment.EquipmentStatusChanged;
 import com.workix.failureanalysis.CauseStatus;
@@ -226,6 +228,24 @@ class AuditModuleIT {
                 "EFFECTIVENESS_CHECKED {}");
         assertThat((String) entries().getFirst().get("details")).contains("FR-000012");
         assertThat((String) entries().getLast().get("details")).contains(failure.toString(), "RECURRED");
+    }
+
+    @Test
+    void recordsWhoExportedWhat() {
+        UUID export = UUID.randomUUID();
+        publish(new ReportExportRequested(UUID.randomUUID(), organization, export, "Downtime", "CSV", user));
+        publish(new ReportExportFinished(UUID.randomUUID(), organization, export, "Downtime",
+                "1 Oct 2026 to 31 Oct 2026", user, true));
+        publish(new ReportExportFinished(UUID.randomUUID(), organization, export, "Downtime",
+                "1 Oct 2026 to 31 Oct 2026", user, false));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("entity_type") + " " + entry.get("action") + " "
+                        + entry.get("actor_id"))
+                .containsExactly("REPORT_EXPORT REPORT_REQUESTED " + user, "REPORT_EXPORT REPORT_READY null",
+                        "REPORT_EXPORT REPORT_FAILED null");
+        assertThat((String) entries().getFirst().get("details"))
+                .contains("\"report\": \"Downtime\"", "\"format\": \"CSV\"");
     }
 
     @Test

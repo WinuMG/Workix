@@ -16,7 +16,9 @@ public enum NotificationType {
     /** Preventive maintenance was not done in time; for maintenance managers. */
     MAINTENANCE_OVERDUE(Permission.MAINTENANCE_PLAN_MANAGE),
     /** A spare part fell to its reorder level; for inventory managers. */
-    LOW_STOCK(Permission.INVENTORY_MANAGE);
+    LOW_STOCK(Permission.INVENTORY_MANAGE),
+    /** A report file made in the background is ready or failed (US-12.4); for whoever asked for it. */
+    REPORT_EXPORT(Permission.REPORT_VIEW);
 
     private final Set<Permission> audience;
 

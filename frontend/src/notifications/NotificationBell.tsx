@@ -3,6 +3,7 @@ import {
   ArrowLeftOutlined,
   BellOutlined,
   CalendarOutlined,
+  DownloadOutlined,
   InboxOutlined,
   SettingOutlined,
   ToolOutlined,
@@ -36,6 +37,7 @@ const ICON: Record<NotificationType, { icon: ReactNode; tone: Tone }> = {
   CRITICAL_WORK_ORDER: { icon: <AlertOutlined />, tone: 'critical' },
   MAINTENANCE_OVERDUE: { icon: <CalendarOutlined />, tone: 'warning' },
   LOW_STOCK: { icon: <InboxOutlined />, tone: 'warning' },
+  REPORT_EXPORT: { icon: <DownloadOutlined />, tone: 'accent' },
 }
 
 /**

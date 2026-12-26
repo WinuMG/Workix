@@ -8,12 +8,16 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 /** The breakdowns in an equipment's history (US-04.2), at the moment the equipment failed. */
 @Component
 class BreakdownHistorySource implements EquipmentHistorySource {
+
+    /** Stands in for "no equipment chosen": PostgreSQL cannot tell the type of a bare null parameter. */
+    private static final UUID NONE = new UUID(0, 0);
 
     private final FailureReportRepository reports;
 
@@ -41,9 +45,26 @@ class BreakdownHistorySource implements EquipmentHistorySource {
     @Transactional(readOnly = true)
     public List<Entry> newest(UUID equipmentId, int limit) {
         return reports.findByEquipmentIdOrderByFailedAtDescIdDesc(equipmentId, Limit.of(limit)).stream()
-                .map(report -> new Entry(report.getId(), FailureReport.formatNumber(report.getNumber()),
-                        report.getSymptoms(), report.getCategory().name(), report.getStatus().name(),
-                        report.getFailedAt(), null))
+                .map(BreakdownHistorySource::entry)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countBetween(Instant from, Instant to, UUID equipmentId) {
+        return reports.countBetween(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EquipmentEntry> between(Instant from, Instant to, UUID equipmentId) {
+        return reports.findBetween(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId).stream()
+                .map(report -> new EquipmentEntry(report.getEquipmentId(), entry(report)))
+                .toList();
+    }
+
+    private static Entry entry(FailureReport report) {
+        return new Entry(report.getId(), FailureReport.formatNumber(report.getNumber()), report.getSymptoms(),
+                report.getCategory().name(), report.getStatus().name(), report.getFailedAt(), null);
     }
 }

@@ -70,4 +70,18 @@ public interface FailureReportRepository extends JpaRepository<FailureReport, UU
 
     /** The equipment's latest records, newest first (US-04.2). */
     List<FailureReport> findByEquipmentIdOrderByFailedAtDescIdDesc(UUID equipmentId, Limit limit);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select count(f) from FailureReport f where f.failedAt >= :from and f.failedAt < :to
+              and (:anyEquipment = true or f.equipmentId = :equipmentId)""")
+    long countBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
+
+    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    @Query("""
+            select f from FailureReport f where f.failedAt >= :from and f.failedAt < :to
+              and (:anyEquipment = true or f.equipmentId = :equipmentId)""")
+    List<FailureReport> findBetween(@Param("from") Instant from, @Param("to") Instant to,
+            @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
 }

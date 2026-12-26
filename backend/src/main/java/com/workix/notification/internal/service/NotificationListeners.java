@@ -1,5 +1,6 @@
 package com.workix.notification.internal.service;
 
+import com.workix.analytics.ReportExportFinished;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.inventory.StockBelowMinimum;
 import com.workix.priority.PriorityUpdated;
@@ -62,6 +63,11 @@ class NotificationListeners {
     @ApplicationModuleListener
     void on(StockBelowMinimum event) {
         rules.stockBelowMinimum(event);
+    }
+
+    @ApplicationModuleListener
+    void on(ReportExportFinished event) {
+        rules.reportExportFinished(event);
     }
 
     private static boolean becameCritical(WorkOrderPriority previous, WorkOrderPriority current) {

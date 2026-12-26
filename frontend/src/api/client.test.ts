@@ -92,6 +92,23 @@ describe('apiClient', () => {
     expect(refresh).toHaveBeenCalledOnce()
   })
 
+  it('reads the problem of a file that could not be downloaded', async () => {
+    const problem = { code: 'REPORT_TOO_LARGE', detail: 'Too many rows.' }
+    fakeServer(() => ({ status: 422, data: new Blob([JSON.stringify(problem)]) }))
+
+    await expect(apiClient.get('/reports/downtime')).rejects.toMatchObject({
+      status: 422,
+      code: 'REPORT_TOO_LARGE',
+      message: 'Too many rows.',
+    })
+
+    fakeServer(() => ({ status: 502, data: new Blob(['<html>Bad gateway</html>']) }))
+    await expect(apiClient.get('/reports/downtime')).rejects.toMatchObject({
+      status: 502,
+      code: 'UNKNOWN_ERROR',
+    })
+  })
+
   it('does not try to renew the session for other errors', async () => {
     fakeServer(() => ({ status: 403, data: { code: 'ACCESS_DENIED', detail: 'No.' } }))
 

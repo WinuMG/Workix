@@ -79,6 +79,16 @@ class EquipmentHistoryServiceTest {
             public List<Entry> newest(UUID equipmentId, int limit) {
                 return entries.stream().limit(limit).toList();
             }
+
+            @Override
+            public long countBetween(Instant from, Instant to, UUID equipmentId) {
+                throw new UnsupportedOperationException("only for reports");
+            }
+
+            @Override
+            public List<EquipmentEntry> between(Instant from, Instant to, UUID equipmentId) {
+                throw new UnsupportedOperationException("only for reports");
+            }
         });
     }
 

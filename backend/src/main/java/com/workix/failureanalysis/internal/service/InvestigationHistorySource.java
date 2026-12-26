@@ -11,6 +11,7 @@ import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -20,6 +21,9 @@ import java.util.UUID;
  */
 @Component
 class InvestigationHistorySource implements EquipmentHistorySource {
+
+    /** Stands in for "no equipment chosen": PostgreSQL cannot tell the type of a bare null parameter. */
+    private static final UUID NONE = new UUID(0, 0);
 
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
 
@@ -53,6 +57,20 @@ class InvestigationHistorySource implements EquipmentHistorySource {
         List<Investigation> newest = investigations.findBy(visibleOf(equipmentId),
                 query -> query.sortBy(NEWEST_FIRST).limit(limit).all());
         return newest.stream().map(InvestigationHistorySource::entry).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long countBetween(Instant from, Instant to, UUID equipmentId) {
+        return investigations.countBetween(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<EquipmentEntry> between(Instant from, Instant to, UUID equipmentId) {
+        return investigations.findBetween(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId).stream()
+                .map(investigation -> new EquipmentEntry(investigation.getEquipmentId(), entry(investigation)))
+                .toList();
     }
 
     private Specification<Investigation> visibleOf(UUID equipmentId) {

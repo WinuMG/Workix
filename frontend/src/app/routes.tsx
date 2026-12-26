@@ -8,6 +8,7 @@ import { RoleDetailPage } from '../admin/roles/RoleDetailPage'
 import { RolesPage } from '../admin/roles/RolesPage'
 import { UsersPage } from '../admin/users/UsersPage'
 import { DowntimeAnalyticsPage } from '../analytics/DowntimeAnalyticsPage'
+import { ReportsPage } from '../reports/ReportsPage'
 import { Permission } from '../auth/permissions'
 import { EquipmentCategoriesPage } from '../equipment/EquipmentCategoriesPage'
 import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
@@ -105,6 +106,7 @@ export const routes: RouteObject[] = [
           // Downtime is the first report; the others get a path of their own next to it.
           { path: 'analytics', element: <Navigate to="/analytics/downtime" replace /> },
           page('analytics/downtime', Permission.REPORT_VIEW, <DowntimeAnalyticsPage />),
+          page('reports', Permission.REPORT_VIEW, <ReportsPage />),
           page('admin/users', Permission.USER_MANAGE, <UsersPage />),
           page('admin/roles', Permission.ROLE_MANAGE, <RolesPage />),
           page('admin/roles/:id', Permission.ROLE_MANAGE, <RoleDetailPage />),

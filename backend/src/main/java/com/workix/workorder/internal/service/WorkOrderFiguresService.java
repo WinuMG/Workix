@@ -4,6 +4,8 @@ import com.workix.workorder.WorkOrderFigures;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderStatus;
 import com.workix.workorder.internal.domain.WorkOrder;
+import com.workix.workorder.internal.domain.WorkOrderFiguresRepository.DueRow;
+import com.workix.workorder.internal.domain.WorkOrderFiguresRepository.EquipmentCount;
 import com.workix.workorder.internal.domain.WorkOrderFiguresRepository;
 import com.workix.workorder.internal.domain.WorkOrderFiguresRepository.LaborRow;
 import org.springframework.stereotype.Service;
@@ -18,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 @Service
@@ -46,9 +49,24 @@ class WorkOrderFiguresService implements WorkOrderFigures {
 
     @Override
     @Transactional(readOnly = true)
+    public Map<UUID, Long> openByEquipment() {
+        return figures.countByEquipment(WorkOrderStatus.UNFINISHED).stream()
+                .collect(Collectors.toMap(EquipmentCount::getEquipmentId, EquipmentCount::getCount));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, List<DueOrder>> preventiveDueByEquipment(LocalDate from, LocalDate to) {
+        return figures.findPreventiveDue(from, to).stream()
+                .collect(Collectors.groupingBy(DueRow::getEquipmentId,
+                        Collectors.mapping(WorkOrderFiguresService::due, Collectors.toList())));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<DueOrder> preventiveDue(LocalDate from, LocalDate to) {
         return figures.findPreventiveDue(from, to).stream()
-                .map(row -> new DueOrder(row.getId(), row.getDueDate(), row.getCompletedAt()))
+                .map(WorkOrderFiguresService::due)
                 .toList();
     }
 
@@ -65,6 +83,10 @@ class WorkOrderFiguresService implements WorkOrderFigures {
     @Transactional(readOnly = true)
     public Optional<OrderLabor> labor(UUID workOrderId) {
         return figures.findLabor(workOrderId).map(WorkOrderFiguresService::labor);
+    }
+
+    private static DueOrder due(DueRow row) {
+        return new DueOrder(row.getId(), row.getDueDate(), row.getCompletedAt());
     }
 
     private static OrderLabor labor(LaborRow row) {

@@ -83,6 +83,15 @@ workix:
   failure-analysis:
     effectiveness-check:
       cron: "0 20 * * * *"
+  # Report files (US-12.3, US-12.4). Larger reports are made in the background, kept for the retention and deleted by
+  # the clean-up; see ReportProperties.
+  reports:
+    synchronous-row-limit: 50000
+    max-pending: 5
+    retention: 7d
+    give-up-after: 2h
+    cleanup:
+      cron: "0 40 * * * *"
   # Login and tokens (identity module). The JWT signing key has no default: set WORKIX_IDENTITY_JWT_SECRET.
   identity:
     jwt:
