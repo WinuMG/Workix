@@ -2,25 +2,40 @@ import { apiClient } from '../api/client'
 import type { PageResponse } from '../api/types'
 import type { Tone } from '../admin/ui/tones'
 
-/** One entry of the append-only audit trail (US-14.1). */
+/** One entry of the append-only audit trail (US-14.1, US-14.2). */
 export interface AuditEntry {
   id: string
   occurredAt: string
   /** Empty for the system and for refused logins. */
   actorId: string | null
+  actorName: string | null
   entityType: string
   entityId: string
+  /** What people call the record: `WO-000012`, an asset code, a person's name. Empty when it is not known. */
+  entityName: string | null
   action: string
   /** Changed fields: `{ "status": { "before": "RUNNING", "after": "STOPPED" } }`. */
   changes: Record<string, { before?: unknown; after?: unknown }>
   details: Record<string, unknown>
+  /** Names of the users whose ids are in the changes and details. */
+  people: Record<string, string>
   ipAddress: string | null
   requestId: string | null
+}
+
+/** Someone with at least one entry. */
+export interface AuditActor {
+  id: string
+  fullName: string
+  email: string
+  active: boolean
 }
 
 export interface AuditFilter {
   entityType?: string
   entityId?: string
+  /** The record as people know it: `WO-000012`, or part of an asset code, role code or schedule title. */
+  item?: string
   actorId?: string
   action?: string
   /** ISO instant, inclusive. */
@@ -39,6 +54,7 @@ export const ENTITY_TYPE: Record<string, string> = {
   EQUIPMENT: 'Equipment',
   WORK_ORDER: 'Work order',
   FAILURE_REPORT: 'Breakdown report',
+  INVESTIGATION: 'Investigation',
   MAINTENANCE_SCHEDULE: 'Maintenance schedule',
 }
 
@@ -64,6 +80,9 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   PRIORITY_OVERRIDDEN: { label: 'Priority overridden', tone: 'warning' },
   PRIORITY_OVERRIDE_REMOVED: { label: 'Priority override removed', tone: 'neutral' },
   REPORTED: { label: 'Breakdown reported', tone: 'serious' },
+  CAUSE_REVIEWED: { label: 'Possible cause reviewed', tone: 'accent' },
+  INVESTIGATION_REOPENED: { label: 'Investigation reopened', tone: 'warning' },
+  EFFECTIVENESS_CHECKED: { label: 'Effectiveness checked', tone: 'accent' },
   SCHEDULE_CREATED: { label: 'Schedule created', tone: 'good' },
   SCHEDULE_UPDATED: { label: 'Schedule changed', tone: 'accent' },
   SCHEDULE_PAUSED: { label: 'Schedule paused', tone: 'neutral' },
@@ -81,9 +100,24 @@ export function actionInfo(action: string): { label: string; tone: Tone } {
   return { label: words.charAt(0).toUpperCase() + words.slice(1), tone: 'neutral' }
 }
 
+/** The words for a changed field or detail: `leadTechnicianId` becomes "Lead technician". */
+export function fieldLabel(field: string): string {
+  const words = field
+    .replace(/Ids$/, 's')
+    .replace(/Id$/, '')
+    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export const auditApi = {
   async list(filter: AuditFilter): Promise<PageResponse<AuditEntry>> {
     return (await apiClient.get<PageResponse<AuditEntry>>('/audit-log', { params: filter })).data
+  },
+
+  /** Who the log can be filtered by. */
+  async actors(): Promise<AuditActor[]> {
+    return (await apiClient.get<AuditActor[]>('/audit-log/actors')).data
   },
 
   async get(id: string): Promise<AuditEntry> {

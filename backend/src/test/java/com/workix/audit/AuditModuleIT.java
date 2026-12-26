@@ -11,6 +11,7 @@ import com.workix.identity.Permission;
 import com.workix.identity.PermissionDenied;
 import com.workix.identity.RefreshTokenReuseDetected;
 import com.workix.identity.RoleChanged;
+import com.workix.identity.UserDirectory;
 import com.workix.identity.UserLoggedIn;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.OrganizationSettingsChanged;
@@ -51,6 +52,9 @@ class AuditModuleIT {
 
     @MockitoBean
     CurrentUserProvider currentUser;
+
+    @MockitoBean
+    UserDirectory users;
 
     @Autowired
     ApplicationEventPublisher events;

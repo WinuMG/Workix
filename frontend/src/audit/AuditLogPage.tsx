@@ -1,4 +1,10 @@
-import { AuditOutlined, CheckCircleOutlined, LockOutlined, StopOutlined } from '@ant-design/icons'
+import {
+  AuditOutlined,
+  CheckCircleOutlined,
+  HistoryOutlined,
+  LockOutlined,
+  StopOutlined,
+} from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,
@@ -7,8 +13,10 @@ import {
   Drawer,
   Empty,
   Flex,
+  Input,
   Select,
   Table,
+  Tag,
   Typography,
   theme,
   type TableColumnsType,
@@ -20,14 +28,12 @@ import { ListCard } from '../admin/ui/ListCard'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { StatRow, StatTile } from '../admin/ui/StatTile'
 import { StatusPill } from '../admin/ui/StatusPill'
-import { usersApi } from '../admin/users/usersApi'
-import { Permission } from '../auth/permissions'
-import { usePermission } from '../auth/useAuth'
 import {
   ACTION,
   ENTITY_TYPE,
   actionInfo,
   auditApi,
+  fieldLabel,
   type AuditEntry,
   type AuditFilter,
 } from './auditApi'
@@ -37,15 +43,24 @@ const PAGE_SIZE = 50
 /** The first part of an id is enough to tell entries apart on screen; the drawer shows all of it. */
 const shortId = (id: string) => id.slice(0, 8)
 
-/** A changed value as text: lists joined, nothing as a dash. */
-function show(value: unknown): string {
+/** The record as people know it, or the start of its id. */
+const recordName = (entry: AuditEntry) => entry.entityName ?? shortId(entry.entityId)
+
+/** Who did it, or `null` for the system and refused logins. */
+const actorName = (entry: AuditEntry) =>
+  entry.actorId === null ? null : (entry.actorName ?? shortId(entry.actorId))
+
+/** A changed value as text: people by name, lists joined, nothing as a dash. */
+function show(value: unknown, people: Record<string, string>): string {
   if (value === null || value === undefined || value === '') {
     return '–'
   }
   if (Array.isArray(value)) {
-    return value.length === 0 ? '–' : value.join(', ')
+    return value.length === 0 ? '–' : value.map((item) => show(item, people)).join(', ')
   }
-  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+  return typeof value === 'object'
+    ? JSON.stringify(value)
+    : (people[String(value)] ?? String(value))
 }
 
 /** The count of entries for a filter: one row is enough to read the total. */
@@ -57,13 +72,16 @@ function useCount(action: string | undefined) {
 }
 
 /**
- * The audit trail (US-14.1), read-only: who logged in or was refused, and who changed what, newest first. Entries
- * cannot be changed or deleted, by anyone.
+ * The audit trail (US-14.1, US-14.2), read-only: who logged in or was refused, and who changed what, newest first. It
+ * can be narrowed to a user, a record, an action and dates. Entries cannot be changed or deleted, by anyone.
  */
 export function AuditLogPage() {
   const [filter, setFilter] = useState<AuditFilter>({ page: 0, size: PAGE_SIZE })
   const [range, setRange] = useState<[Dayjs | null, Dayjs | null] | null>(null)
   const [open, setOpen] = useState<AuditEntry | null>(null)
+  const [item, setItem] = useState('')
+  /** The one record whose history is shown; `filter.entityId` is its id. */
+  const [record, setRecord] = useState<AuditEntry | null>(null)
 
   const entries = useQuery({
     queryKey: ['audit-log', 'list', filter],
@@ -75,22 +93,36 @@ export function AuditLogPage() {
   const refused = useCount('LOGIN_FAILED')
   const denied = useCount('PERMISSION_DENIED')
 
-  // Names for the ids, for those who may see users; others see the short id.
-  const canSeeUsers = usePermission(Permission.USER_MANAGE)
-  const users = useQuery({
-    queryKey: ['users', 'audit-names'],
-    queryFn: () => usersApi.list({ page: 0, size: 100 }),
-    enabled: canSeeUsers,
+  const actors = useQuery({
+    queryKey: ['audit-log', 'actors'],
+    queryFn: auditApi.actors,
     staleTime: 60_000,
   })
-  const names = new Map(users.data?.content.map((user) => [user.id, user.fullName]))
-  const person = (id: string | null) => (id === null ? null : (names.get(id) ?? shortId(id)))
 
   const update = (changes: Partial<AuditFilter>) =>
     setFilter((previous) => ({ ...previous, ...changes, page: 0 }))
   const showAction = (action: string | undefined) => update({ action })
-  const filtered =
-    filter.action !== undefined || filter.entityType !== undefined || filter.from !== undefined
+  const filtered = Object.entries(filter).some(
+    ([key, value]) => key !== 'page' && key !== 'size' && value !== undefined,
+  )
+  const search = (text: string) => update({ item: text.trim() || undefined })
+  /** Everything that happened to one record, whoever did it and whenever. */
+  const showHistory = (entry: AuditEntry) => {
+    setOpen(null)
+    setItem('')
+    setRange(null)
+    setRecord(entry)
+    setFilter({
+      entityType: entry.entityType,
+      entityId: entry.entityId,
+      page: 0,
+      size: PAGE_SIZE,
+    })
+  }
+  const leaveRecord = () => {
+    setRecord(null)
+    update({ entityId: undefined, entityType: undefined })
+  }
 
   const columns: TableColumnsType<AuditEntry> = [
     {
@@ -115,20 +147,17 @@ export function AuditLogPage() {
         <Flex vertical>
           <span>{ENTITY_TYPE[entry.entityType] ?? entry.entityType}</span>
           <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            {entry.entityType === 'USER' ? person(entry.entityId) : shortId(entry.entityId)}
+            {recordName(entry)}
           </Typography.Text>
         </Flex>
       ),
     },
     {
       title: 'By',
-      dataIndex: 'actorId',
       key: 'actorId',
-      render: (actorId: string | null) =>
-        actorId === null ? (
+      render: (_, entry) =>
+        actorName(entry) ?? (
           <Typography.Text type="secondary">System or not logged in</Typography.Text>
-        ) : (
-          person(actorId)
         ),
     },
     {
@@ -139,7 +168,7 @@ export function AuditLogPage() {
         return fields.length === 0 ? (
           <Typography.Text type="secondary">–</Typography.Text>
         ) : (
-          fields.join(', ')
+          fields.map(fieldLabel).join(', ')
         )
       },
     },
@@ -210,11 +239,43 @@ export function AuditLogPage() {
         toolbar={
           <Flex gap={8} wrap align="center">
             <Select
+              aria-label="User"
+              placeholder="Anyone"
+              allowClear
+              showSearch={{ optionFilterProp: 'label' }}
+              loading={actors.isFetching}
+              style={{ width: 220 }}
+              value={filter.actorId}
+              options={actors.data?.map((actor) => ({
+                value: actor.id,
+                label: `${actor.fullName} (${actor.email})${actor.active ? '' : ', deactivated'}`,
+              }))}
+              onChange={(actorId?: string) => update({ actorId })}
+            />
+            {record ? (
+              <Tag closable onClose={leaveRecord} style={{ margin: 0, paddingBlock: 4 }}>
+                History of {ENTITY_TYPE[record.entityType] ?? record.entityType}{' '}
+                {recordName(record)}
+              </Tag>
+            ) : (
+              <Input.Search
+                aria-label="Item"
+                placeholder="WO-000012 or asset code"
+                allowClear
+                maxLength={100}
+                style={{ width: 230 }}
+                value={item}
+                onChange={(event) => setItem(event.target.value)}
+                onSearch={search}
+              />
+            )}
+            <Select
               aria-label="Record type"
               placeholder="Any record"
               allowClear
               style={{ width: 190 }}
               value={filter.entityType}
+              disabled={record !== null}
               options={Object.entries(ENTITY_TYPE).map(([value, label]) => ({ value, label }))}
               onChange={(entityType?: string) => update({ entityType })}
             />
@@ -245,6 +306,8 @@ export function AuditLogPage() {
                 type="link"
                 onClick={() => {
                   setRange(null)
+                  setItem('')
+                  setRecord(null)
                   setFilter({ page: 0, size: PAGE_SIZE })
                 }}
               >
@@ -284,7 +347,7 @@ export function AuditLogPage() {
         />
       </ListCard>
 
-      <EntryDrawer entry={open} person={person} onClose={() => setOpen(null)} />
+      <EntryDrawer entry={open} onClose={() => setOpen(null)} onShowHistory={showHistory} />
     </Flex>
   )
 }
@@ -292,12 +355,12 @@ export function AuditLogPage() {
 /** Everything one entry holds: the change field by field, the details and where the request came from. */
 function EntryDrawer({
   entry,
-  person,
   onClose,
+  onShowHistory,
 }: {
   entry: AuditEntry | null
-  person: (id: string | null) => string | null
   onClose: () => void
+  onShowHistory: (entry: AuditEntry) => void
 }) {
   const { token } = theme.useToken()
   const changes = entry ? Object.entries(entry.changes) : []
@@ -318,7 +381,19 @@ function EntryDrawer({
               <StatusPill {...actionInfo(entry.action)} />
             </Descriptions.Item>
             <Descriptions.Item label="Record">
-              {ENTITY_TYPE[entry.entityType] ?? entry.entityType}
+              <Flex vertical gap={4} align="flex-start">
+                <span>
+                  {ENTITY_TYPE[entry.entityType] ?? entry.entityType}
+                  {entry.entityName && ` ${entry.entityName}`}
+                </span>
+                <Button
+                  size="small"
+                  icon={<HistoryOutlined />}
+                  onClick={() => onShowHistory(entry)}
+                >
+                  All entries of this record
+                </Button>
+              </Flex>
             </Descriptions.Item>
             <Descriptions.Item label="Record id">
               <Typography.Text copyable style={{ fontFamily: 'monospace', fontSize: 12 }}>
@@ -326,7 +401,7 @@ function EntryDrawer({
               </Typography.Text>
             </Descriptions.Item>
             <Descriptions.Item label="By">
-              {entry.actorId === null ? 'System or not logged in' : person(entry.actorId)}
+              {actorName(entry) ?? 'System or not logged in'}
             </Descriptions.Item>
             <Descriptions.Item label="IP address">{entry.ipAddress ?? '–'}</Descriptions.Item>
             <Descriptions.Item label="Request id">
@@ -358,13 +433,13 @@ function EntryDrawer({
                     background: token.colorFillQuaternary,
                   }}
                 >
-                  <Typography.Text strong>{field}</Typography.Text>
+                  <Typography.Text strong>{fieldLabel(field)}</Typography.Text>
                   <Flex gap={8} align="baseline" wrap>
                     <Typography.Text delete type="secondary">
-                      {show(before)}
+                      {show(before, entry.people)}
                     </Typography.Text>
                     <span aria-label="became">→</span>
-                    <Typography.Text>{show(after)}</Typography.Text>
+                    <Typography.Text>{show(after, entry.people)}</Typography.Text>
                   </Flex>
                 </Flex>
               ))
@@ -378,8 +453,8 @@ function EntryDrawer({
               </Typography.Title>
               <Descriptions column={1} size="small" bordered>
                 {details.map(([key, value]) => (
-                  <Descriptions.Item key={key} label={key}>
-                    {show(value)}
+                  <Descriptions.Item key={key} label={fieldLabel(key)}>
+                    {show(value, entry.people)}
                   </Descriptions.Item>
                 ))}
               </Descriptions>
