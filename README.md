@@ -277,15 +277,17 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - Every change publishes `FailureReportStatusChanged`, which the audit trail records. `V26` gives reports made before this story the status their work order had reached.
 - Frontend: **Failures** (`/failures`) lists the reports with a tile per status; `/failures/:id` shows the progress, what still blocks closing, the ratings and the work order.
 
-### Audit trail (US-14.1)
+### Audit trail (US-14.1, US-14.2)
 
 - `audit_log` is append-only: entries are inserted and read, never changed. Triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every database user (the owner and superusers included), and the application's user only keeps `SELECT` and `INSERT` on the table (`V19`; a separate `workix_app` role gets the same when a deployment has one).
 - Each entry: organization, actor (empty for the system and for refused logins), time, entity type and id, action, changed fields as `{"field": {"before": …, "after": …}}`, details (reason, asset code, …), client IP address and request id. One entry per event (`event_id` is unique), so a repeated event is recorded once.
 - Entries are written from module events by synchronous `@EventListener`s in `AuditEventListeners`, unlike the asynchronous `@ApplicationModuleListener`s elsewhere: the entry is part of the same transaction as the change (no change without its entry), and the request's IP and id are still known. Other modules never call the audit module, so it can listen to all of them without a dependency cycle.
 - Audited today: logins and refused logins (an unknown email belongs to no organization and is only logged), refresh-token reuse, permission denials, role and user-role changes, user (de)activation, organization settings, every equipment status change (manual and automatic), work order creation, status changes and assignments, every priority calculation, breakdown reports with their status changes, and preventive maintenance schedule changes. A new state change is audited by publishing an event and adding a listener method.
 - Every request gets an id (`X-Request-Id`, taken from the caller when it is plausible, otherwise new), echoed in the response and put in the log context (`requestId`). `RequestMetadata` gives the id and client IP to any module. Behind a reverse proxy set `server.forward-headers-strategy` so the IP is the client's.
-- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `actorId`, `action`, `from`, `to`; newest first) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
-- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id. It is read-only.
+- `GET /api/v1/audit-log` (`AUDIT_READ`; filters `entityType`, `entityId`, `item`, `actorId`, `action`, `from`, `to`; newest first, `page` and `size` up to 100) and `GET /api/v1/audit-log/{id}`. There is no endpoint that changes entries.
+- `item` is a record as people know it: `WO-000012`, `FR-000003`, `INV-000001`, or part of an asset code, role code or schedule title. The trail only holds ids, but at least one entry of a record names it in its details (`AuditItem`), so the search finds the record first and then returns all its entries. An event for a new kind of record needs its naming detail there.
+- Names come with the entries (`actorName`, `entityName`, `people` for ids inside the values), and `GET /api/v1/audit-log/actors` lists who the log can be filtered by, so a Factory Manager can read the log without `USER_MANAGE`.
+- The **Audit log** page (Administration › Audit log, `/admin/audit-log`, `AUDIT_READ`) reads the same API: tiles for logins, refused logins and permission denials, filters by user, item, record type, action and dates, and a drawer with each entry's before and after values, details, IP address and request id, and the way to all entries of that record. It is read-only.
 
 ### Downtime events (US-06.2)
 
