@@ -178,6 +178,23 @@ class WorkOrderModuleIT {
     }
 
     @Test
+    void changingThePriorityInThePlanPublishesWorkOrderPriorityChanged(Scenario scenario) {
+        WorkOrder order = TenantContext.callAs(organization, () -> workOrders.create(input(null))).workOrder();
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> workOrders.update(order.getId(),
+                            order.getVersion(), new WorkOrderPlan("Replace seal", null, null,
+                                    WorkOrderPriority.CRITICAL, null, null, List.of())));
+                })
+                .andWaitForEventOfType(WorkOrderPriorityChanged.class)
+                .matching(event -> event.workOrderId().equals(order.getId()))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.previousPriority()).isEqualTo(WorkOrderPriority.HIGH);
+                    assertThat(event.priority()).isEqualTo(WorkOrderPriority.CRITICAL);
+                    assertThat(event.changedBy()).isEqualTo(manager);
+                });
+    }
+
+    @Test
     void assigningPublishesWorkOrderAssignedAndTheStatusChange(Scenario scenario) {
         WorkOrderView open = TenantContext.callAs(organization, () -> workOrders.create(input(null)));
         UUID id = open.workOrder().getId();

@@ -19,6 +19,7 @@ import {
 import { useMemo, useState } from 'react'
 import { Outlet, useLocation, useNavigate } from 'react-router'
 import { useAuth, usePermissionCheck } from '../auth/useAuth'
+import { NotificationBell } from '../notifications/NotificationBell'
 import { NAVIGATION, selectedNavKey, visibleNavigation } from './navigation'
 
 const { Header, Sider, Content } = Layout
@@ -146,14 +147,17 @@ export function AppLayout() {
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsedByUser(!collapsed)}
             />
-            <Dropdown menu={userMenu} trigger={['click']} placement="bottomRight">
-              <Button type="text" aria-label="User menu" style={{ height: 48 }}>
-                <Flex align="center" gap={8}>
-                  <Avatar size="small" icon={<UserOutlined />} />
-                  {!isPhone && <span>{user?.fullName}</span>}
-                </Flex>
-              </Button>
-            </Dropdown>
+            <Flex align="center" gap={4}>
+              <NotificationBell />
+              <Dropdown menu={userMenu} trigger={['click']} placement="bottomRight">
+                <Button type="text" aria-label="User menu" style={{ height: 48 }}>
+                  <Flex align="center" gap={8}>
+                    <Avatar size="small" icon={<UserOutlined />} />
+                    {!isPhone && <span>{user?.fullName}</span>}
+                  </Flex>
+                </Button>
+              </Dropdown>
+            </Flex>
           </Flex>
         </Header>
         <Content style={{ padding: isPhone ? 12 : 24 }}>
