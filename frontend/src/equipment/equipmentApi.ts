@@ -150,14 +150,15 @@ export type HistoryKind = 'WORK_ORDER' | 'BREAKDOWN' | 'DOWNTIME' | 'INVESTIGATI
 /** One record in a machine's history (US-04.2). */
 export interface HistoryEntry {
   kind: HistoryKind
-  /** The work order, breakdown report or downtime event. */
+  /** The work order, breakdown report, investigation or downtime event. */
   id: string
   /** For example `WO-000042`; downtime has none. */
   reference: string | null
+  /** For an investigation the root cause, once it is complete. */
   title: string | null
   /** Work order type, failure category or downtime reason. */
   category: string
-  /** Work order status, failure report status, or OPEN or CLOSED for downtime. */
+  /** Work order, failure report or investigation status, or OPEN or CLOSED for downtime. */
   status: string
   at: string
   until: string | null

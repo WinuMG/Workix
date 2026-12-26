@@ -1,0 +1,72 @@
+package com.workix.failureanalysis.internal.service;
+
+import com.workix.equipment.EquipmentHistorySource;
+import com.workix.failureanalysis.InvestigationStatus;
+import com.workix.failureanalysis.internal.domain.Investigation;
+import com.workix.failureanalysis.internal.domain.InvestigationRepository;
+import com.workix.identity.CurrentUserProvider;
+import com.workix.identity.Permission;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * The failure investigations in an equipment's history (US-04.2, US-10.2), at the moment they were opened. Technicians
+ * see the same ones as in the list of investigations: those they investigate or own an action in.
+ */
+@Component
+class InvestigationHistorySource implements EquipmentHistorySource {
+
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+
+    private final InvestigationRepository investigations;
+    private final CurrentUserProvider currentUser;
+
+    InvestigationHistorySource(InvestigationRepository investigations, CurrentUserProvider currentUser) {
+        this.investigations = investigations;
+        this.currentUser = currentUser;
+    }
+
+    @Override
+    public Kind kind() {
+        return Kind.INVESTIGATION;
+    }
+
+    @Override
+    public Permission readPermission() {
+        return Permission.FAILURE_READ;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public long count(UUID equipmentId) {
+        return investigations.count(visibleOf(equipmentId));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Entry> newest(UUID equipmentId, int limit) {
+        List<Investigation> newest = investigations.findBy(visibleOf(equipmentId),
+                query -> query.sortBy(NEWEST_FIRST).limit(limit).all());
+        return newest.stream().map(InvestigationHistorySource::entry).toList();
+    }
+
+    private Specification<Investigation> visibleOf(UUID equipmentId) {
+        Specification<Investigation> ofEquipment = (root, query, cb) -> cb.equal(root.get("equipmentId"), equipmentId);
+        return ofEquipment.and(InvestigationAccess.visibleTo(currentUser.require()));
+    }
+
+    private static Entry entry(Investigation investigation) {
+        // A reopened investigation keeps its old root cause, but that is in doubt again.
+        String rootCause = investigation.getStatus() == InvestigationStatus.COMPLETED
+                ? investigation.getRootCauseSummary() : null;
+        return new Entry(investigation.getId(), Investigation.formatNumber(investigation.getNumber()), rootCause,
+                investigation.getCategory().name(), investigation.getStatus().name(), investigation.getCreatedAt(),
+                investigation.getCancelledAt() != null ? investigation.getCancelledAt()
+                        : investigation.getCompletedAt());
+    }
+}
