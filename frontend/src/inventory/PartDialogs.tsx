@@ -35,6 +35,7 @@ interface PartValues {
   minimumStock?: number | null
   reorderQuantity?: number | null
   active: boolean
+  critical: boolean
   openingQuantity?: number | null
   openingUnitCost?: number | null
 }
@@ -70,6 +71,7 @@ export function PartFormModal({
         minimumStock: values.minimumStock ?? null,
         reorderQuantity: values.reorderQuantity ?? null,
         active: values.active,
+        critical: values.critical,
       }
       return editing
         ? inventoryApi.update(part.id, { ...request, version: part.version })
@@ -126,7 +128,7 @@ export function PartFormModal({
                 category: part.category ?? undefined,
                 storageLocation: part.storageLocation ?? undefined,
               }
-            : { unit: 'EA', minimumStock: 0, active: true }
+            : { unit: 'EA', minimumStock: 0, active: true, critical: false }
         }
         onFinish={(values) => save.mutate(values)}
       >
@@ -208,7 +210,17 @@ export function PartFormModal({
               <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} />
             </Form.Item>
           </Col>
-          <Col xs={24}>
+          <Col xs={24} sm={12}>
+            <Form.Item
+              name="critical"
+              label="Critical spare"
+              valuePropName="checked"
+              extra="Falling below the minimum stock leads to a recommendation."
+            >
+              <Switch />
+            </Form.Item>
+          </Col>
+          <Col xs={24} sm={12}>
             <Form.Item
               name="active"
               label="Active"

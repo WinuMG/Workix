@@ -7,6 +7,7 @@ import com.workix.identity.UserDirectory;
 import com.workix.inventory.internal.domain.AdjustmentReason;
 import com.workix.inventory.internal.service.SparePartService.Adjustment;
 import com.workix.inventory.internal.service.SparePartService;
+import com.workix.inventory.internal.service.WorkOrderPartService;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
 import com.workix.workorder.IssuedParts.OutstandingPart;
@@ -28,6 +29,9 @@ import org.springframework.test.context.event.RecordApplicationEvents;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
@@ -58,6 +62,12 @@ class InventoryModuleIT {
 
     @Autowired
     SparePartService spareParts;
+
+    @Autowired
+    WorkOrderPartService workOrderParts;
+
+    @Autowired
+    CriticalSpares criticalSpares;
 
     @Autowired
     ApplicationEvents recorded;
@@ -132,6 +142,48 @@ class InventoryModuleIT {
 
         jdbc.update("update work_order_part set quantity_returned = 1 where id = ?", line);
         assertThat(TenantContext.callAs(organization, () -> issuedParts.outstanding(workOrder))).isEmpty();
+    }
+
+    /** Only for critical spares, each time one falls below its minimum or is back (US-13.1). */
+    @Test
+    void aCriticalSpareCrossingItsMinimumIsAnnouncedBothWays() {
+        jdbc.update("update spare_part set minimum_stock = 3, critical = true where id = ?", part);
+        assertThat(TenantContext.callAs(organization, criticalSpares::belowMinimum)).as("3 available").isEmpty();
+        jdbc.update("update spare_part set minimum_stock = 4 where id = ?", part);
+        assertThat(TenantContext.callAs(organization, criticalSpares::belowMinimum)).singleElement()
+                .satisfies(spare -> assertThat(spare.available()).isEqualByComparingTo("3"));
+
+        TenantContext.runAs(organization, () -> workOrderParts.releaseAll(workOrder));
+        assertThat(recorded.stream(CriticalStockChanged.class).filter(event -> event.partId().equals(part)))
+                .singleElement().satisfies(event -> assertThat(event.belowMinimum()).isFalse());
+    }
+
+    void movement(String type, int quantity, int after, String at) {
+        jdbc.update("""
+                insert into stock_movement (id, created_at, organization_id, part_id, type, quantity, unit_cost,
+                                            quantity_after, average_cost_after, adjustment_reason)
+                values (gen_random_uuid(), ?, ?, ?, ?, ?, 10, ?, 10, ?)""", OffsetDateTime.parse(at), organization,
+                part, type, quantity, after, type.equals("ADJUSTMENT") ? "DAMAGED" : null);
+    }
+
+    /** Counted from the ledger, at the end of each day; the days before the part existed do not count (US-13.4). */
+    @Test
+    void theDaysACriticalSpareWasBelowItsMinimumAreCounted() {
+        jdbc.update("""
+                update spare_part set minimum_stock = 4, critical = true, created_at = '2026-01-10T08:00:00Z'
+                where id = ?""", part);
+        movement("RECEIPT", 6, 6, "2026-01-10T08:00:00Z");
+        movement("ADJUSTMENT", -3, 3, "2026-01-12T08:00:00Z");
+        movement("RECEIPT", 2, 5, "2026-01-15T08:00:00Z");
+
+        TenantContext.runAs(organization, () -> {
+            assertThat(criticalSpares.daysBelowMinimum(part, LocalDate.of(2026, 1, 1), LocalDate.of(2026, 1, 31),
+                    ZoneOffset.UTC)).as("12, 13 and 14 January").isEqualTo(3);
+            assertThat(criticalSpares.daysBelowMinimum(part, LocalDate.of(2026, 1, 14), LocalDate.of(2026, 1, 31),
+                    ZoneOffset.UTC)).isEqualTo(1);
+            assertThat(criticalSpares.find(part)).get()
+                    .satisfies(spare -> assertThat(spare.toOrder()).as("4 minus 3 available").isEqualByComparingTo("1"));
+        });
     }
 
     /** Specification 8.3: announced when available stock falls to the reorder level, and only then. */

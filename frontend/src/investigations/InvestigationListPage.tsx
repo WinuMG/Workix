@@ -18,7 +18,6 @@ import { PageHeader } from '../admin/ui/PageHeader'
 import { Permission } from '../auth/permissions'
 import { usePermission } from '../auth/useAuth'
 import { AssetCode } from '../equipment/badges'
-import { CATEGORY_LABEL } from '../failures/failuresApi'
 import { EquipmentSelect } from '../workorders/EquipmentSelect'
 import { WorkOrderNumber } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
@@ -26,6 +25,7 @@ import { InvestigationStatusBadge, OverduePill } from './badges'
 import {
   ACTIVE,
   investigationsApi,
+  investigationSubject,
   STATUS,
   STATUSES,
   TRIGGER,
@@ -96,7 +96,7 @@ export function InvestigationListPage() {
             >
               <WorkOrderNumber label={label} />
             </Link>
-            <Typography.Text>{CATEGORY_LABEL[investigation.category]} failure</Typography.Text>
+            <Typography.Text>{investigationSubject(investigation)}</Typography.Text>
           </Flex>
           {investigation.equipment && (
             <Flex gap={6} align="center">

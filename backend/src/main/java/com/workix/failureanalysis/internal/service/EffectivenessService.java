@@ -73,7 +73,8 @@ public class EffectivenessService {
      * Where an investigation stands.
      *
      * @param window   the window running now or, once it passed, the one that was checked; empty while the
-     *                 investigation is not complete
+     *                 investigation is not complete, or when a recommendation led to it: then the recommendation is
+     *                 reviewed instead
      * @param checks   the results so far, latest first
      * @param failures the similar failures the checks found, by id
      */
@@ -88,7 +89,7 @@ public class EffectivenessService {
         Map<UUID, FailureReport> failures = reports.findAllById(results.stream()
                         .map(EffectivenessCheck::getFailureReportId).filter(id -> id != null).toList()).stream()
                 .collect(Collectors.toMap(FailureReport::getId, Function.identity()));
-        if (investigation.getStatus() != InvestigationStatus.COMPLETED) {
+        if (investigation.getStatus() != InvestigationStatus.COMPLETED || investigation.getCategory() == null) {
             return new EffectivenessView(null, false, results, failures);
         }
         boolean passed = !results.isEmpty() && results.getFirst().getRound() == investigation.getReopenedCount();

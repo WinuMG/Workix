@@ -80,10 +80,13 @@ class InvestigationHistorySource implements EquipmentHistorySource {
 
     private static Entry entry(Investigation investigation) {
         // A reopened investigation keeps its old root cause, but that is in doubt again.
-        String rootCause = investigation.getStatus() == InvestigationStatus.COMPLETED
-                ? investigation.getRootCauseSummary() : null;
-        return new Entry(investigation.getId(), Investigation.formatNumber(investigation.getNumber()), rootCause,
-                investigation.getCategory().name(), investigation.getStatus().name(), investigation.getCreatedAt(),
+        String title = investigation.getStatus() == InvestigationStatus.COMPLETED
+                ? investigation.getRootCauseSummary() : investigation.getSubject();
+        // One that a recommendation led to is not about a kind of failure; its trigger says what it is.
+        String category = investigation.getCategory() != null ? investigation.getCategory().name()
+                : investigation.getTrigger().name();
+        return new Entry(investigation.getId(), Investigation.formatNumber(investigation.getNumber()), title,
+                category, investigation.getStatus().name(), investigation.getCreatedAt(),
                 investigation.getCancelledAt() != null ? investigation.getCancelledAt()
                         : investigation.getCompletedAt());
     }

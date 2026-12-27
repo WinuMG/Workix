@@ -47,6 +47,26 @@ public interface OrganizationSettingsLookup {
      */
     boolean meterBasedOperatingTime();
 
+    /** The thresholds of the recommendation rules (FR-10). */
+    RecommendationThresholds recommendationThresholds();
+
+    /**
+     * Thresholds of the recommendation rules (FR-10).
+     *
+     * @param pmOverdueDays                PM_OVERDUE: overdue by more than this many days (default 3)
+     * @param comparisonWindowDays         how long the two periods are that trends compare (default 90)
+     * @param mtbfDeclinePercent           MTBF_DECLINING: at least this much lower (default 20)
+     * @param mttrIncreasePercent          MTTR_INCREASING: at least this much higher (default 20)
+     * @param minEventsPerWindow           failures or repairs each period needs before it is compared (default 3)
+     * @param repeatedCorrectiveCount      REPEATED_CORRECTIVE: at least this many corrective orders (default 3)
+     * @param repeatedCorrectiveDays       within this many days (default 60)
+     * @param monthlyDowntimeCostThreshold HIGH_DOWNTIME_COST: above this cost a month; {@code null} turns the rule off
+     */
+    record RecommendationThresholds(int pmOverdueDays, int comparisonWindowDays, int mtbfDeclinePercent,
+            int mttrIncreasePercent, int minEventsPerWindow, int repeatedCorrectiveCount, int repeatedCorrectiveDays,
+            BigDecimal monthlyDowntimeCostThreshold) {
+    }
+
     /** Weights of the five priority factors (FR-07): equipment criticality, severity, impact, safety, urgency. */
     record PriorityWeights(BigDecimal criticality, BigDecimal severity, BigDecimal impact, BigDecimal safety,
             BigDecimal urgency) {

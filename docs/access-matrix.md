@@ -66,7 +66,7 @@ A permission opens a feature for a role. Where 5.2 limits a role to some records
 - **Parts on work orders:** reserving, issuing and returning parts for an order (`WORK_ORDER_EXECUTE`) follows the same rule: the lead technician or a user with `WORK_ORDER_MANAGE`.
 - **Breakdown ratings:** confirming or correcting the reported severity, production impact and safety risk (US-06.1) needs `FAILURE_INVESTIGATE`.
 - **Failure investigations, Tech "assigned":** without `FAILURE_INVESTIGATE` or `REPORT_VIEW` (so technicians), a user sees only the investigations they investigate or own an action in; others are not found. Findings, fishbone, 5 Whys and completing: the investigator or `FAILURE_INVESTIGATE`. Actions are started and finished by their owner or `FAILURE_INVESTIGATE`; only `FAILURE_INVESTIGATE` assigns, verifies, reopens and cancels.
-- **Review recommendations, Inv "stock":** the inventory manager only sees stock-related recommendations.
+- **Review recommendations, Inv "stock":** without `RECOMMENDATION_REVIEW` a user only sees the recommendations about spare parts (others are not found), and accepts or rejects them, and confirms their result, with `INVENTORY_MANAGE`.
 - **Equipment history:** `EQUIPMENT_READ` opens the history (US-04.2), but it only lists the kinds of record the user may read elsewhere: work orders need `WORK_ORDER_READ`, breakdowns and investigations `FAILURE_READ`, downtime `DOWNTIME_READ`; technicians see only the investigations they investigate or own an action in. So a factory manager sees breakdowns, investigations and downtime but no work orders, and an administrator sees an empty history.
 - **Dashboards ○:** each role's dashboard only shows its own area; full reports need `REPORT_VIEW`.
 

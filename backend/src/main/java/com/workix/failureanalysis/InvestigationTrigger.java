@@ -8,5 +8,7 @@ public enum InvestigationTrigger {
     /** The same kind of failure on the same equipment too often (US-10.1). */
     REPEAT_FAILURE,
     /** Opened by a maintenance manager. */
-    MANUAL
+    MANUAL,
+    /** A recommendation about the equipment was accepted (US-13.3); it covers no breakdown of its own. */
+    RECOMMENDATION
 }

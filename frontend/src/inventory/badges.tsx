@@ -18,3 +18,8 @@ export function StockBadge({
   }
   return <StatusPill tone="good" label="In stock" />
 }
+
+/** Marks a part the factory cannot run long without. */
+export function CriticalSpareTag() {
+  return <StatusPill tone="serious" label="Critical spare" />
+}

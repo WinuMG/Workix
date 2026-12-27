@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -25,6 +26,14 @@ public interface SparePartRepository extends JpaRepository<SparePart, UUID>, Jpa
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from SparePart p where p.id = :id")
     Optional<SparePart> findLockedById(@Param("id") UUID id);
+
+    /** Critical spares of which less than the minimum is available, as {@link SparePart#isCriticallyShort()}. */
+    @Query("""
+            select p from SparePart p
+            where p.active = true and p.critical = true
+              and p.quantityOnHand - p.quantityReserved < p.minimumStock
+            order by p.partNumber""")
+    List<SparePart> findCriticallyShort();
 
     /** The numbers behind the inventory tiles, in one pass. */
     @Query("""

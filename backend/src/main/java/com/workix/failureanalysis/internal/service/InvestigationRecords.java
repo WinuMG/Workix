@@ -1,5 +1,6 @@
 package com.workix.failureanalysis.internal.service;
 
+import com.workix.failureanalysis.EquipmentInvestigations;
 import com.workix.failureanalysis.FailureAnalysisErrorCode;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.InvestigationStatus;
@@ -24,9 +25,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -39,9 +42,9 @@ import java.util.stream.Collectors;
  * per kind, so two reports at the same moment cannot both open one.
  */
 @Component
-class InvestigationRecords implements Investigations {
+class InvestigationRecords implements Investigations, EquipmentInvestigations {
 
-    /** How long an investigation the system opens has, from the day of the failure. */
+    /** How long an investigation the system opens has, from the day of the failure or the accepted recommendation. */
     static final int DAYS_TO_INVESTIGATE = 14;
 
     static final Set<InvestigationStatus> ACTIVE = EnumSet.of(InvestigationStatus.OPEN,
@@ -98,17 +101,40 @@ class InvestigationRecords implements Investigations {
         List<UUID> similar = reports.findSimilarSince(report.getEquipmentId(), report.getCategory(),
                 clock.instant().minus(Duration.ofDays(windowDays)));
         if (similar.size() >= threshold) {
-            Investigation investigation = newInvestigation(report, InvestigationTrigger.REPEAT_FAILURE, null);
-            Set<UUID> elsewhere = coverage(similar).keySet();
-            similar.stream().filter(id -> !elsewhere.contains(id)).forEach(investigation::cover);
-            investigations.saveAndFlush(investigation);
-            alerts.save(new RepeatFailureAlert(report, investigation, similar.size(), threshold, windowDays));
-            events.publishEvent(new RepeatFailureDetected(UUID.randomUUID(), report.getOrganizationId(),
-                    investigation.getId(), report.getId(), report.getEquipmentId(), report.getCategory(),
-                    similar.size(), threshold, windowDays));
+            raiseRepeatFailure(report, similar, threshold, windowDays, null);
         } else if (report.requiresInvestigation()) {
             investigations.saveAndFlush(newInvestigation(report, InvestigationTrigger.SEVERITY, null));
         }
+    }
+
+    /** The caller holds the lock of the kind; {@code report} is one of {@code similar} that nothing covers yet. */
+    private Investigation raiseRepeatFailure(FailureReport report, List<UUID> similar, int threshold, int windowDays,
+            UUID openedBy) {
+        Investigation investigation = newInvestigation(report, InvestigationTrigger.REPEAT_FAILURE, openedBy);
+        Set<UUID> elsewhere = coverage(similar).keySet();
+        similar.stream().filter(id -> !elsewhere.contains(id)).forEach(investigation::cover);
+        investigations.saveAndFlush(investigation);
+        alerts.save(new RepeatFailureAlert(report, investigation, similar.size(), threshold, windowDays));
+        events.publishEvent(new RepeatFailureDetected(UUID.randomUUID(), report.getOrganizationId(),
+                investigation.getId(), report.getId(), report.getEquipmentId(), report.getCategory(),
+                similar.size(), threshold, windowDays));
+        return investigation;
+    }
+
+    /**
+     * Someone accepted the recommendation to investigate a repeat failure that has no investigation (US-13.2), for
+     * example because the limit was lowered after the failures were reported. The caller holds the lock of the kind.
+     *
+     * @param failures every failure of the kind in the window, at least one of them covered by no investigation
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    Investigation openForRepeatFailure(List<FailureReport> failures, UUID openedBy) {
+        List<UUID> similar = failures.stream().map(FailureReport::getId).toList();
+        Set<UUID> elsewhere = coverage(similar).keySet();
+        FailureReport latest = failures.stream().filter(report -> !elsewhere.contains(report.getId()))
+                .max(Comparator.comparing(FailureReport::getFailedAt)).orElseThrow();
+        return raiseRepeatFailure(latest, similar, settings.repeatFailureThreshold(),
+                settings.repeatFailureWindowDays(), openedBy);
     }
 
     /**
@@ -159,6 +185,15 @@ class InvestigationRecords implements Investigations {
         return investigations.saveAndFlush(newInvestigation(report, InvestigationTrigger.MANUAL, by));
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID open(UUID equipmentId, String subject, UUID recommendationId, UUID openedBy) {
+        reports.lockUntilCommit("investigation_number:" + organization());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), settings.timeZone());
+        return investigations.saveAndFlush(Investigation.forRecommendation(investigations.findHighestNumber() + 1,
+                equipmentId, subject, recommendationId, today.plusDays(DAYS_TO_INVESTIGATE), openedBy)).getId();
+    }
+
     /** All counted failures of one kind are decided one after the other. */
     private void lockKind(FailureReport report) {
         lockKind(report.getEquipmentId(), report.getCategory());
@@ -169,8 +204,17 @@ class InvestigationRecords implements Investigations {
     }
 
     private Investigation activeOfKind(FailureReport report) {
-        return investigations.findFirstByEquipmentIdAndCategoryAndStatusInOrderByCreatedAtAsc(
-                report.getEquipmentId(), report.getCategory(), ACTIVE).orElse(null);
+        return activeOfKind(report.getEquipmentId(), report.getCategory()).orElse(null);
+    }
+
+    private Optional<Investigation> activeOfKind(UUID equipmentId, FailureCategory category) {
+        return investigations.findFirstByEquipmentIdAndCategoryAndStatusInOrderByCreatedAtAsc(equipmentId, category,
+                ACTIVE);
+    }
+
+    /** The investigation of this kind of failure being worked on, or {@code null}. */
+    UUID activeInvestigation(UUID equipmentId, FailureCategory category) {
+        return activeOfKind(equipmentId, category).map(Investigation::getId).orElse(null);
     }
 
     private Investigation newInvestigation(FailureReport report, InvestigationTrigger trigger, UUID openedBy) {

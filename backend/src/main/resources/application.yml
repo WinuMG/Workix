@@ -83,6 +83,20 @@ workix:
   failure-analysis:
     effectiveness-check:
       cron: "0 20 * * * *"
+  # Recommendations (US-13.1): every rule runs once a night, on the first run at or after run-at in the factory's time
+  # zone. Hourly, because each organization's night comes at its own hour; a missed night is caught up the same day.
+  recommendation:
+    nightly:
+      cron: "0 30 * * * *"
+      run-at: "02:00"
+    # A rejected recommendation is not repeated for this long while its problem stays.
+    quiet-after-rejection: 30d
+    # Whether a completed recommendation helped is measured after this many days (US-13.4). A difference below the
+    # percentage is suggested as no change.
+    effectiveness:
+      cron: "0 45 * * * *"
+      days: 90
+      no-change-percent: 10
   # Report files (US-12.3, US-12.4). Larger reports are made in the background, kept for the retention and deleted by
   # the clean-up; see ReportProperties.
   reports:

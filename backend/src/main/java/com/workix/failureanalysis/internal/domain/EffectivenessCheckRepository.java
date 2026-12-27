@@ -16,11 +16,15 @@ public interface EffectivenessCheckRepository extends JpaRepository<Effectivenes
     /** The results so far, latest first. */
     List<EffectivenessCheck> findByInvestigationIdOrderByRoundDesc(UUID investigationId);
 
-    /** Completed investigations whose latest completion was before {@code before} and has no result yet. */
+    /**
+     * Completed investigations whose latest completion was before {@code before} and has no result yet. Those without a
+     * kind of failure have no similar one to look for: the review of their recommendation compares figures (US-13.4).
+     */
     @Query("""
             select i.id as id, i.number as number, i.equipmentId as equipmentId, i.category as category
             from Investigation i
             where i.status = com.workix.failureanalysis.InvestigationStatus.COMPLETED and i.completedAt < :before
+              and i.category is not null
               and not exists (select c.id from EffectivenessCheck c
                               where c.investigationId = i.id and c.round = i.reopenedCount)
             order by i.completedAt, i.id""")

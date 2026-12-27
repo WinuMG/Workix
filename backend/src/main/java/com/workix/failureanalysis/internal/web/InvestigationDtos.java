@@ -110,16 +110,20 @@ final class InvestigationDtos {
     record VerifyRequest(@NotNull Boolean effective, @Size(max = 1000) String note, @NotNull Long version) {
     }
 
-    /** @param overdue past its due date and still to be done */
+    /**
+     * @param category the kind of failure; empty when a recommendation led to it, then {@code subject} says what is
+     *                 investigated
+     * @param overdue  past its due date and still to be done
+     */
     record InvestigationSummaryResponse(String numberLabel, UUID id, InvestigationStatus status,
-            InvestigationTrigger trigger, FailureCategory category, EquipmentReference equipment,
+            InvestigationTrigger trigger, FailureCategory category, String subject, EquipmentReference equipment,
             PersonReference investigator, LocalDate dueDate, boolean overdue, Instant createdAt, long version) {
 
         static InvestigationSummaryResponse of(ListItem item) {
             Investigation investigation = item.investigation();
             return new InvestigationSummaryResponse(Investigation.formatNumber(investigation.getNumber()),
                     investigation.getId(), investigation.getStatus(), investigation.getTrigger(),
-                    investigation.getCategory(), EquipmentReference.of(item.equipment()),
+                    investigation.getCategory(), investigation.getSubject(), EquipmentReference.of(item.equipment()),
                     PersonReference.of(investigation.getInvestigatorId(), item.people()), investigation.getDueDate(),
                     investigation.isOverdue(item.today()), investigation.getCreatedAt(), investigation.getVersion());
         }
@@ -203,12 +207,16 @@ final class InvestigationDtos {
     /**
      * One investigation with everything on its page.
      *
-     * @param reports the failure reports it covers; they close only once it is complete
-     * @param alert   the repeat failure it was opened for; empty for other triggers
+     * @param category         the kind of failure; empty when a recommendation led to it, then {@code subject} says
+     *                         what is investigated
+     * @param recommendationId the recommendation that led to it; empty for other triggers
+     * @param reports          the failure reports it covers; they close only once it is complete
+     * @param alert            the repeat failure it was opened for; empty for other triggers
      */
     record InvestigationResponse(UUID id, String numberLabel, InvestigationStatus status,
-            InvestigationTrigger trigger, FailureCategory category, EquipmentReference equipment,
-            PersonReference investigator, Instant assignedAt, LocalDate dueDate, boolean overdue,
+            InvestigationTrigger trigger, FailureCategory category, String subject, UUID recommendationId,
+            EquipmentReference equipment, PersonReference investigator, Instant assignedAt, LocalDate dueDate,
+            boolean overdue,
             RootCauseCategory rootCauseCategory, String rootCauseSummary, PersonReference completedBy,
             Instant completedAt, String cancellationReason, int reopenedCount, PersonReference openedBy,
             List<CoveredReport> reports, AlertResponse alert, List<WhyResponse> whys, List<FindingResponse> findings,
@@ -219,7 +227,8 @@ final class InvestigationDtos {
             Map<UUID, UserSummary> people = view.people();
             return new InvestigationResponse(investigation.getId(),
                     Investigation.formatNumber(investigation.getNumber()), investigation.getStatus(),
-                    investigation.getTrigger(), investigation.getCategory(), EquipmentReference.of(view.equipment()),
+                    investigation.getTrigger(), investigation.getCategory(), investigation.getSubject(),
+                    investigation.getRecommendationId(), EquipmentReference.of(view.equipment()),
                     PersonReference.of(investigation.getInvestigatorId(), people), investigation.getAssignedAt(),
                     investigation.getDueDate(), investigation.isOverdue(view.today()),
                     investigation.getRootCauseCategory(), investigation.getRootCauseSummary(),

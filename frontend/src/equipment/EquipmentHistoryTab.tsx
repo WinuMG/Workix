@@ -221,7 +221,9 @@ function Entry({ entry }: { entry: HistoryEntry }) {
           ellipsis={{ rows: 2, expandable: true, symbol: 'more' }}
           style={{ whiteSpace: 'pre-line', margin: 0 }}
         >
-          {entry.kind === 'INVESTIGATION' ? `Root cause: ${entry.title}` : entry.title}
+          {entry.kind === 'INVESTIGATION' && entry.status === 'COMPLETED'
+            ? `Root cause: ${entry.title}`
+            : entry.title}
         </Typography.Paragraph>
       )}
       <Typography.Text type="secondary" style={{ fontSize: 13 }}>
@@ -255,7 +257,11 @@ function describe(entry: HistoryEntry): {
       }
     case 'INVESTIGATION':
       return {
-        heading: `${CATEGORY_LABEL[entry.category as FailureCategory]} failure`,
+        // One that a recommendation led to has no kind of failure.
+        heading:
+          entry.category === 'RECOMMENDATION'
+            ? 'Investigation of a recommendation'
+            : `${CATEGORY_LABEL[entry.category as FailureCategory]} failure`,
         status: INVESTIGATION_STATUS[entry.status as InvestigationStatus],
       }
     case 'DOWNTIME':

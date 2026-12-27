@@ -33,6 +33,9 @@ public interface MaintenanceScheduleRepository extends JpaRepository<Maintenance
     /** Active schedules due on or before {@code date}, soonest first: the upcoming and overdue list. */
     Page<MaintenanceSchedule> findByActiveTrueAndNextDueDateLessThanEqual(LocalDate date, Pageable pageable);
 
+    /** Active schedules that were due before {@code date}. */
+    List<MaintenanceSchedule> findByActiveTrueAndNextDueDateLessThan(LocalDate date);
+
     /** Active schedules by operating hours, whose expected due date follows the meter readings. */
     @Query("select s.id from MaintenanceSchedule s where s.active = true "
             + "and s.intervalUnit = com.workix.maintenance.IntervalUnit.HOURS "

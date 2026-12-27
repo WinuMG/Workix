@@ -15,6 +15,7 @@ export function part(overrides: Partial<SparePart> = {}): SparePart {
     minimumStock: 5,
     reorderQuantity: 20,
     active: true,
+    critical: false,
     quantityOnHand: 10,
     quantityReserved: 3,
     quantityAvailable: 7,

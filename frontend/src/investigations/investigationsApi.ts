@@ -2,11 +2,15 @@ import { apiClient } from '../api/client'
 import type { PageParams, PageResponse } from '../api/types'
 import type { Tone } from '../admin/ui/tones'
 import type { EquipmentStatus } from '../equipment/equipmentApi'
-import type { FailureCategory, FailureReportStatus } from '../failures/failuresApi'
+import {
+  CATEGORY_LABEL,
+  type FailureCategory,
+  type FailureReportStatus,
+} from '../failures/failuresApi'
 import type { PersonReference } from '../workorders/workOrdersApi'
 
 export type InvestigationStatus = 'OPEN' | 'IN_PROGRESS' | 'COMPLETED' | 'CANCELLED'
-export type InvestigationTrigger = 'SEVERITY' | 'REPEAT_FAILURE' | 'MANUAL'
+export type InvestigationTrigger = 'SEVERITY' | 'REPEAT_FAILURE' | 'MANUAL' | 'RECOMMENDATION'
 export type RootCauseCategory =
   'MACHINE' | 'METHOD' | 'MATERIAL' | 'MAN' | 'MEASUREMENT' | 'ENVIRONMENT'
 export type CapaActionType = 'CORRECTIVE' | 'PREVENTIVE'
@@ -28,6 +32,7 @@ export const TRIGGER: Record<InvestigationTrigger, string> = {
   SEVERITY: 'Serious failure',
   REPEAT_FAILURE: 'Repeat failure',
   MANUAL: 'Opened by hand',
+  RECOMMENDATION: 'Recommendation',
 }
 
 /** The 6M of a fishbone diagram, with what each covers. */
@@ -65,13 +70,36 @@ export interface InvestigationSummary {
   numberLabel: string
   status: InvestigationStatus
   trigger: InvestigationTrigger
-  category: FailureCategory
+  /** The kind of failure; empty when a recommendation led to it. */
+  category: FailureCategory | null
+  /** What it is about when a recommendation led to it. */
+  subject: string | null
   equipment: { id: string; assetCode: string; name: string; status: EquipmentStatus } | null
   investigator: PersonReference | null
   dueDate: string
   overdue: boolean
   createdAt: string
   version: number
+}
+
+/** What it is about: "Hydraulic failure", or the subject of the recommendation it was opened for. */
+export function investigationSubject({
+  category,
+  subject,
+}: Pick<InvestigationSummary, 'category' | 'subject'>): string {
+  return subject ?? (category ? `${CATEGORY_LABEL[category]} failure` : 'Investigation')
+}
+
+/** The same with the equipment: "Hydraulic failure on PRS-01", "PRS-01: Repairs take longer than before". */
+export function investigationTitle(
+  investigation: Pick<InvestigationSummary, 'category' | 'subject' | 'equipment'>,
+): string {
+  const text = investigationSubject(investigation)
+  const code = investigation.equipment?.assetCode
+  if (!code) {
+    return text
+  }
+  return investigation.subject ? `${code}: ${text}` : `${text} on ${code}`
 }
 
 export interface Why {
@@ -127,6 +155,8 @@ export interface Investigation extends InvestigationSummary {
   whys: Why[]
   findings: { id: string; text: string; author: PersonReference; createdAt: string }[]
   actions: CapaAction[]
+  /** The recommendation it was opened for. */
+  recommendationId: string | null
   updatedAt: string
 }
 
