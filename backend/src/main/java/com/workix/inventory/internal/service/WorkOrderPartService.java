@@ -11,6 +11,7 @@ import com.workix.inventory.internal.domain.StockMovementRepository;
 import com.workix.inventory.internal.domain.WorkOrderPart;
 import com.workix.inventory.internal.domain.WorkOrderPartRepository;
 import com.workix.inventory.internal.domain.WorkOrderPartRepository.LineKeys;
+import com.workix.inventory.internal.service.LowStockAlerts.Level;
 import com.workix.shared.error.BusinessRuleException;
 import com.workix.shared.error.NotFoundException;
 import com.workix.workorder.WorkOrderDirectory;
@@ -122,13 +123,13 @@ public class WorkOrderPartService {
         WorkOrderPart line = lines.findByWorkOrderIdAndPartId(workOrderId, partId)
                 .orElseGet(() -> new WorkOrderPart(workOrderId, partId, user.userId()));
         line.require(quantity);
-        boolean wasLow = part.isLowStock();
+        Level before = LowStockAlerts.levelOf(part);
         if (reserve) {
             part.reserve(quantity);
             line.reserved(quantity);
         }
         lines.saveAndFlush(line);
-        lowStock.check(part, wasLow);
+        lowStock.check(part, before);
         return new LineView(line, part, order);
     }
 
@@ -136,11 +137,11 @@ public class WorkOrderPartService {
     @Transactional
     public LineView reserve(UUID lineId, BigDecimal quantity) {
         Locked locked = lock(lineId, RESERVABLE, "reserve parts for");
-        boolean wasLow = locked.part().isLowStock();
+        Level before = LowStockAlerts.levelOf(locked.part());
         locked.part().reserve(quantity);
         locked.line().reserved(quantity);
         LineView view = flushed(locked);
-        lowStock.check(locked.part(), wasLow);
+        lowStock.check(locked.part(), before);
         return view;
     }
 
@@ -154,9 +155,12 @@ public class WorkOrderPartService {
                     "Nothing is reserved for this work order.");
         }
         locked.line().checkRelease(amount);
+        Level before = LowStockAlerts.levelOf(locked.part());
         locked.part().release(amount);
         locked.line().released(amount);
-        return flushed(locked);
+        LineView view = flushed(locked);
+        lowStock.check(locked.part(), before);
+        return view;
     }
 
     /**
@@ -170,12 +174,12 @@ public class WorkOrderPartService {
         SparePart part = locked.part();
         WorkOrderPart line = locked.line();
         BigDecimal fromReservation = line.fromReservation(quantity);
-        boolean wasLow = part.isLowStock();
+        Level before = LowStockAlerts.levelOf(part);
         BigDecimal cost = part.issue(quantity, fromReservation);
         line.issued(quantity, fromReservation, cost);
         movements.save(StockMovement.issue(part, line, quantity, part.getAverageUnitCost(), user.userId()));
         LineView view = flushed(locked);
-        lowStock.check(part, wasLow);
+        lowStock.check(part, before);
         return view;
     }
 
@@ -187,10 +191,13 @@ public class WorkOrderPartService {
         SparePart part = locked.part();
         WorkOrderPart line = locked.line();
         BigDecimal unitCost = line.returnUnitCost(quantity);
+        Level before = LowStockAlerts.levelOf(part);
         part.giveBack(quantity, unitCost);
         line.returned(quantity);
         movements.save(StockMovement.giveBack(part, line, quantity, unitCost, user.userId()));
-        return flushed(locked);
+        LineView view = flushed(locked);
+        lowStock.check(part, before);
+        return view;
     }
 
     /** Removes a part added by mistake, releasing what was held for it. A line with parts issued stays. */
@@ -202,11 +209,13 @@ public class WorkOrderPartService {
             throw new BusinessRuleException(InventoryErrorCode.PART_ALREADY_ISSUED,
                     "Parts of this line were issued; return them instead of removing the line.");
         }
+        Level before = LowStockAlerts.levelOf(locked.part());
         if (line.getQuantityReserved().signum() > 0) {
             locked.part().release(line.getQuantityReserved());
         }
         lines.delete(line);
         lines.flush();
+        lowStock.check(locked.part(), before);
     }
 
     /**
@@ -223,8 +232,10 @@ public class WorkOrderPartService {
             SparePart part = locked.get(line.getPartId());
             BigDecimal reserved = line.getQuantityReserved();
             if (part != null && reserved.signum() > 0) {
+                Level before = LowStockAlerts.levelOf(part);
                 part.release(reserved);
                 line.released(reserved);
+                lowStock.check(part, before);
             }
         }
         lines.flush();

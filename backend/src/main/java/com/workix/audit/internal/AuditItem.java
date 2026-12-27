@@ -21,14 +21,16 @@ final class AuditItem {
             "EQUIPMENT", "assetCode",
             "ROLE", "roleCode",
             "MAINTENANCE_SCHEDULE", "title",
-            "MAINTENANCE_TEAM", "teamName");
+            "MAINTENANCE_TEAM", "teamName",
+            "RECOMMENDATION", "number");
 
     private static final Map<String, String> PREFIX = Map.of(
             "WORK_ORDER", "WO",
             "FAILURE_REPORT", "FR",
-            "INVESTIGATION", "INV");
+            "INVESTIGATION", "INV",
+            "RECOMMENDATION", "REC");
 
-    private static final Pattern NUMBER = Pattern.compile("(?:(WO|FR|INV)-?)?0*(\\d{1,18})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NUMBER = Pattern.compile("(?:(WO|FR|INV|REC)-?)?0*(\\d{1,18})", Pattern.CASE_INSENSITIVE);
 
     private AuditItem() {
     }

@@ -92,6 +92,16 @@ class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
         return current().meterBasedOperatingTime();
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public RecommendationThresholds recommendationThresholds() {
+        SettingsValues.RecommendationThresholds thresholds = current().recommendations();
+        return new RecommendationThresholds(thresholds.pmOverdueDays(), thresholds.comparisonWindowDays(),
+                thresholds.mtbfDeclinePercent(), thresholds.mttrIncreasePercent(), thresholds.minEventsPerWindow(),
+                thresholds.repeatedCorrectiveCount(), thresholds.repeatedCorrectiveDays(),
+                thresholds.monthlyDowntimeCostThreshold());
+    }
+
     /** An organization created before settings existed uses the default settings. */
     private SettingsValues current() {
         return settings.findCurrent()

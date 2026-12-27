@@ -44,6 +44,20 @@ public interface FailureReportRepository extends JpaRepository<FailureReport, UU
     List<UUID> findSimilarSince(@Param("equipmentId") UUID equipmentId,
             @Param("category") FailureCategory category, @Param("since") Instant since);
 
+    /** The kinds of failure that happened at least {@code times} times on the same equipment since {@code since}. */
+    @Query("""
+            select f.equipmentId as equipmentId, f.category as category from FailureReport f
+            where f.failedAt >= :since group by f.equipmentId, f.category having count(f) >= :times
+            order by f.equipmentId, f.category""")
+    List<FailureKind> findKindsRepeatedSince(@Param("since") Instant since, @Param("times") long times);
+
+    interface FailureKind {
+
+        UUID getEquipmentId();
+
+        FailureCategory getCategory();
+    }
+
     /** The failures of this kind on this equipment between the two moments (both exclusive), oldest first (US-10.6). */
     @Query("""
             select f from FailureReport f

@@ -13,6 +13,7 @@ import com.workix.inventory.internal.domain.SparePartRepository;
 import com.workix.inventory.internal.domain.SparePartRepository.StockSummary;
 import com.workix.inventory.internal.domain.StockMovement;
 import com.workix.inventory.internal.domain.StockMovementRepository;
+import com.workix.inventory.internal.service.LowStockAlerts.Level;
 import com.workix.shared.error.BusinessRuleException;
 import com.workix.shared.error.ConflictException;
 import com.workix.shared.error.NotFoundException;
@@ -114,12 +115,15 @@ public class SparePartService {
         CurrentUser user = currentUser.require();
         requirePartNumberFree(details.partNumber(), null);
         SparePart part = save(new SparePart(details));
+        Level before = Level.FINE;
         if (opening != null && opening.quantity() != null && opening.quantity().signum() > 0) {
             part.receive(opening.quantity(), Objects.requireNonNullElse(opening.unitCost(), BigDecimal.ZERO));
             movements.save(StockMovement.receipt(part, opening.quantity(), part.getAverageUnitCost(),
                     null, "Opening balance", user.userId()));
             parts.flush();
         }
+        // Registering a critical spare the store does not have yet is a shortage; ordinary parts are not announced.
+        lowStock.checkCritical(part, before);
         return part;
     }
 
@@ -129,10 +133,10 @@ public class SparePartService {
         SparePart part = lock(id);
         part.checkVersion(version);
         requirePartNumberFree(details.partNumber(), id);
-        boolean wasLow = part.isLowStock();
+        Level before = LowStockAlerts.levelOf(part);
         part.change(details);
         save(part);
-        lowStock.check(part, wasLow);
+        lowStock.check(part, before);
         return part;
     }
 
@@ -141,10 +145,12 @@ public class SparePartService {
     public SparePart receive(UUID id, Receipt receipt) {
         CurrentUser user = currentUser.require();
         SparePart part = lock(id);
+        Level before = LowStockAlerts.levelOf(part);
         part.receive(receipt.quantity(), receipt.unitCost());
         movements.save(StockMovement.receipt(part, receipt.quantity(), receipt.unitCost(),
                 blankToNull(receipt.reference()), blankToNull(receipt.notes()), user.userId()));
         parts.flush();
+        lowStock.check(part, before);
         return part;
     }
 
@@ -158,12 +164,12 @@ public class SparePartService {
                     "Say what happened when the reason is Other.");
         }
         SparePart part = lock(id);
-        boolean wasLow = part.isLowStock();
+        Level before = LowStockAlerts.levelOf(part);
         part.adjust(adjustment.change());
         movements.save(StockMovement.adjustment(part, adjustment.change(), adjustment.reason(),
                 blankToNull(adjustment.reference()), notes, user.userId()));
         parts.flush();
-        lowStock.check(part, wasLow);
+        lowStock.check(part, before);
         return part;
     }
 

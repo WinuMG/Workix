@@ -4,6 +4,7 @@ import {
   ApartmentOutlined,
   AppstoreOutlined,
   BarChartOutlined,
+  BulbOutlined,
   CalendarOutlined,
   CarryOutOutlined,
   DashboardOutlined,
@@ -90,6 +91,12 @@ export const NAVIGATION: NavGroup[] = [
         label: 'Investigations',
         icon: <FileSearchOutlined />,
         permission: Permission.FAILURE_READ,
+      },
+      {
+        path: '/recommendations',
+        label: 'Recommendations',
+        icon: <BulbOutlined />,
+        permission: Permission.RECOMMENDATION_READ,
       },
       {
         path: '/downtime',

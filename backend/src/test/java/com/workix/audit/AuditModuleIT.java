@@ -26,6 +26,11 @@ import com.workix.organization.OrganizationSettingsChanged;
 import com.workix.organization.TeamMembershipChanged;
 import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
+import com.workix.recommendation.RecommendationGenerated;
+import com.workix.recommendation.RecommendationRule;
+import com.workix.recommendation.RecommendationStatus;
+import com.workix.recommendation.RecommendationStatusChanged;
+import com.workix.recommendation.RecommendationSubject;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
 import com.workix.workorder.WorkOrderPriority;
@@ -287,6 +292,27 @@ class AuditModuleIT {
                         "REPORT_EXPORT REPORT_FAILED null");
         assertThat((String) entries().getFirst().get("details"))
                 .contains("\"report\": \"Downtime\"", "\"format\": \"CSV\"");
+    }
+
+    @Test
+    void recordsARecommendationAndWhatWasDecided() {
+        UUID recommendation = UUID.randomUUID();
+        UUID press = UUID.randomUUID();
+        publish(new RecommendationGenerated(UUID.randomUUID(), organization, recommendation, 7,
+                RecommendationRule.PM_OVERDUE, RecommendationSubject.EQUIPMENT, press, WorkOrderPriority.HIGH,
+                "Lubricate bearings is 4 days overdue."));
+        publish(new RecommendationStatusChanged(UUID.randomUUID(), organization, recommendation, 7,
+                RecommendationRule.PM_OVERDUE, RecommendationStatus.PENDING_REVIEW, RecommendationStatus.REJECTED,
+                user, "Machine is replaced"));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("entity_type") + " " + entry.get("action") + " "
+                        + entry.get("actor_id") + " " + entry.get("changes"))
+                .containsExactly("RECOMMENDATION RECOMMENDATION_GENERATED null {}",
+                        "RECOMMENDATION STATUS_CHANGED " + user
+                                + " {\"status\": {\"after\": \"REJECTED\", \"before\": \"PENDING_REVIEW\"}}");
+        assertThat((String) entries().getFirst().get("details")).contains(press.toString(), "\"rule\": \"PM_OVERDUE\"");
+        assertThat((String) entries().getLast().get("details")).contains("Machine is replaced");
     }
 
     @Test

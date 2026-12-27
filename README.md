@@ -403,6 +403,30 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `InvestigationEffectivenessChecked`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
 - Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (fishbone, 5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
 
+### Maintenance recommendations (US-13.1, US-13.2)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /recommendations`, `GET /recommendations/{id}` | `RECOMMENDATION_READ` | Most urgent first; filters `status`, `rule`, `priority`, `subjectId`; sort by `priority`, `generatedAt` or `number`. Each one carries its evidence, the decision and the work it led to. |
+| `GET /recommendations/summary` | `RECOMMENDATION_READ` | How many wait for a decision, how many of those are High or Critical, how many are accepted and not finished, and when the rules last ran. |
+| `POST /recommendations/{id}/accept` | `RECOMMENDATION_REVIEW`, or `INVENTORY_MANAGE` for a stock recommendation | Optional note. Starts the work (see the table below); 422 `PROBLEM_ALREADY_SOLVED` when nothing is left to start. |
+| `POST /recommendations/{id}/reject` | the same | Reason required. The rule stays quiet about this problem for 30 days (`workix.recommendation.quiet-after-rejection`), unless it goes away and comes back. |
+
+| Rule | Finds | Accepting it | Runs |
+| --- | --- | --- | --- |
+| `REPEAT_FAILURE` | The same kind of failure on one machine as often as the organization's repeat failure settings (US-10.1) | Links the open investigation, or opens one | At night and on `FailureReported` |
+| `PM_OVERDUE` | Preventive maintenance overdue (due date + grace period) by more than `pmOverdueDays` (settings, default 3) | Links or creates the work order of every overdue schedule | At night |
+| `CRITICAL_STOCK_LOW` | A critical spare (`spare_part.critical`, `V38`) with less available than its minimum stock | Only an acknowledgement | At night and on `CriticalStockChanged` |
+
+- **Lifecycle**: PENDING_REVIEW → REJECTED, or ACCEPTED → IN_PROGRESS (it has work) → COMPLETED when every work order is closed or investigation completed. When all of that work was cancelled it expires, and the rule may raise the problem again. An acknowledged stock recommendation is completed once enough is in stock. A problem that is gone before anyone decided expires.
+- **One per problem**: at most one open recommendation per rule and machine or part (`uk_recommendation_organization_open`), decided under an advisory lock. While it waits its evidence follows the latest figures; from the decision on it stays as the reviewer saw it.
+- **Evidence** (`jsonb`): the measured values, the limits they passed and links to up to 20 records behind them.
+- **Priority**: halfway between the rule's own severity and the machine's criticality, rounded up (`Finding.priority`). A spare has no machine: it counts as High, or as Critical when none is available.
+- **Nightly job**: `RecommendationJob` runs hourly (`workix.recommendation.nightly.cron`) and does each organization once a day after 02:00 in its own time zone, after the preventive work orders of 01:00. A missed night is caught up (`recommendation_run`). With the `local` profile the rules run every minute, so the demo data shows recommendations soon after the start.
+- **Adding a rule**: a value in `RecommendationRule` (and in the check constraint) and a `RuleCheck` bean; the engine does the rest.
+- Events: `RecommendationGenerated` and `RecommendationStatusChanged`, both in the audit trail.
+- Frontend: `/recommendations` (tiles, filters, evidence in the row, accept and reject), `/recommendations/{id}`, and the most urgent ones on the dashboard. The spare part form has a "Critical spare" switch.
+
 ### In-app notifications (US-11.1)
 
 Under `/api/v1`. Every logged-in user may call these; they only ever reach the caller's **own** notifications (someone else's is 404).

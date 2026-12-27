@@ -36,6 +36,8 @@ export interface SparePart {
   minimumStock: number
   reorderQuantity: number | null
   active: boolean
+  /** The factory cannot run long without it: falling below the minimum leads to a recommendation. */
+  critical: boolean
   quantityOnHand: number
   /** Held for work orders. */
   quantityReserved: number
@@ -75,6 +77,7 @@ export interface PartRequest {
   minimumStock: number | null
   reorderQuantity: number | null
   active: boolean
+  critical: boolean
 }
 
 export interface StockMovement {

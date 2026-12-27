@@ -7,6 +7,11 @@ spring:
     password: workix
 
 workix:
+  # The rules run every minute instead of once a night, so new recommendations show up while trying things out.
+  recommendation:
+    nightly:
+      cron: "0 * * * * *"
+      every-time: true
   identity:
     jwt:
       # Local-only signing key. Every other environment must set WORKIX_IDENTITY_JWT_SECRET
