@@ -24,6 +24,9 @@ import com.workix.organization.OrganizationSettingsChanged;
 import com.workix.organization.TeamMembershipChanged;
 import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
+import com.workix.recommendation.RecommendationGenerated;
+import com.workix.recommendation.RecommendationStatusChanged;
+import com.workix.recommendation.RecommendationSubject;
 import com.workix.workorder.WorkOrderAssigned;
 import com.workix.workorder.WorkOrderCreated;
 import com.workix.workorder.WorkOrderStatusChanged;
@@ -36,7 +39,7 @@ import java.util.TreeSet;
 /**
  * Writes an audit entry for every state change other modules announce (US-14.1, sub-task 14.1.2): logins and refused
  * logins, role and user changes, organization settings, equipment status, work orders, priorities, breakdown
- * reports and report exports, plus permission denials and refresh-token reuse (14.1.4).
+ * reports, recommendations and report exports, plus permission denials and refresh-token reuse (14.1.4).
  * <p>
  * These are synchronous listeners, unlike the {@code @ApplicationModuleListener}s elsewhere: the entry is written in
  * the same transaction as the change, so a change is never saved without its entry (and an entry never without its
@@ -56,6 +59,7 @@ class AuditEventListeners {
     static final String INVESTIGATION = "INVESTIGATION";
     static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
     static final String MAINTENANCE_TEAM = "MAINTENANCE_TEAM";
+    static final String RECOMMENDATION = "RECOMMENDATION";
 
     private final AuditLog log;
 
@@ -343,6 +347,35 @@ class AuditEventListeners {
                 .detail("number", event.number())
                 .detail("outcome", event.outcome())
                 .detail("failureReportId", event.failureReportId())
+                .build());
+    }
+
+    // --- Recommendations ------------------------------------------------------------------------------------------
+
+    /** A rule recommended something (US-13.1), so without an actor. */
+    @EventListener
+    void on(RecommendationGenerated event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), RECOMMENDATION, event.recommendationId(),
+                        "RECOMMENDATION_GENERATED")
+                .detail("number", event.number())
+                .detail("rule", event.rule())
+                .detail("priority", event.priority())
+                .detail("summary", event.summary())
+                .detail(event.subject() == RecommendationSubject.EQUIPMENT ? "equipmentId" : "partId",
+                        event.subjectId())
+                .build());
+    }
+
+    /** Accepted or rejected by someone, or completed or expired by the application, then without an actor (US-13.2). */
+    @EventListener
+    void on(RecommendationStatusChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), RECOMMENDATION, event.recommendationId(),
+                        "STATUS_CHANGED")
+                .actor(event.changedBy())
+                .change("status", event.previousStatus(), event.newStatus())
+                .detail("number", event.number())
+                .detail("rule", event.rule())
+                .detail("reason", event.reason())
                 .build());
     }
 

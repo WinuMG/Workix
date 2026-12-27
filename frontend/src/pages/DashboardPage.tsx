@@ -2,6 +2,7 @@ import {
   AlertOutlined,
   AppstoreOutlined,
   ArrowRightOutlined,
+  BulbOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
   FileSearchOutlined,
@@ -29,6 +30,7 @@ import {
 } from '../equipment/equipmentApi'
 import { OverdueInvestigationsPanel } from '../investigations/OverdueInvestigationsPanel'
 import { NAVIGATION } from '../layout/navigation'
+import { PendingRecommendationsPanel } from '../recommendations/PendingRecommendationsPanel'
 import { PriorityBadge, WorkOrderNumber } from '../workorders/badges'
 import {
   PRIORITY,
@@ -91,6 +93,7 @@ export function DashboardPage() {
   const seesWork = can(Permission.WORK_ORDER_READ)
   const seesEquipment = can(Permission.EQUIPMENT_READ)
   const managesInvestigations = can(Permission.FAILURE_INVESTIGATE)
+  const seesRecommendations = can(Permission.RECOMMENDATION_READ)
 
   return (
     <Flex vertical gap={20}>
@@ -109,6 +112,15 @@ export function DashboardPage() {
             </Col>
           )}
         </Row>
+      )}
+      {seesRecommendations && (
+        <PendingRecommendationsPanel
+          style={PANEL}
+          styles={PANEL_STYLES}
+          title={
+            <PanelTitle icon={<BulbOutlined />} tone="warning" title="Recommendations to review" />
+          }
+        />
       )}
       {managesInvestigations && (
         <OverdueInvestigationsPanel

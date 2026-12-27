@@ -12,11 +12,27 @@ class SparePartTest {
 
     static SparePart bearing(String minimumStock) {
         return new SparePart(new PartDetails(" brg-6204 ", "Ball bearing 6204", null, "Bearings", "ea", null,
-                new BigDecimal(minimumStock), null, true));
+                new BigDecimal(minimumStock), null, true, true));
     }
 
     static BigDecimal qty(String value) {
         return new BigDecimal(value);
+    }
+
+    /** Below the minimum, not at it (FR-10), and only for an active critical spare. */
+    @Test
+    void aCriticalSpareIsShortBelowItsMinimum() {
+        SparePart part = bearing("5");
+        part.receive(qty("5"), qty("1"));
+        assertThat(part.isLowStock()).isTrue();
+        assertThat(part.isCriticallyShort()).isFalse();
+
+        part.reserve(qty("0.5"));
+        assertThat(part.isCriticallyShort()).isTrue();
+
+        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, qty("5"), null, true,
+                false));
+        assertThat(part.isCriticallyShort()).isFalse();
     }
 
     @Test
@@ -111,7 +127,7 @@ class SparePartTest {
         SparePart part = bearing("0");
         part.receive(qty("5"), qty("1"));
         part.reserve(qty("2"));
-        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, null, null, false));
+        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, null, null, false, false));
 
         assertThatThrownBy(() -> part.receive(qty("1"), qty("1"))).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> part.reserve(qty("1"))).isInstanceOf(BusinessRuleException.class);

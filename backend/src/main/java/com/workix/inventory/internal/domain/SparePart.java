@@ -53,6 +53,10 @@ public class SparePart extends OrganizationOwnedEntity {
     @Column(name = "active", nullable = false)
     private boolean active = true;
 
+    /** A critical spare (FR-08): production waits when it is missing, so falling short is acted on at once. */
+    @Column(name = "critical", nullable = false)
+    private boolean critical;
+
     @OptimisticLock(excluded = true)
     @Column(name = "quantity_on_hand", nullable = false, precision = 12, scale = 3)
     private BigDecimal quantityOnHand = Quantities.ZERO;
@@ -88,6 +92,7 @@ public class SparePart extends OrganizationOwnedEntity {
         minimumStock = details.minimumStock();
         reorderQuantity = details.reorderQuantity();
         active = details.active();
+        critical = details.critical();
     }
 
     /** On hand and not reserved for any work order. */
@@ -98,6 +103,11 @@ public class SparePart extends OrganizationOwnedEntity {
     /** Active and what is available is at or below the reorder level (out of stock counts as low). */
     public boolean isLowStock() {
         return active && available().compareTo(minimumStock) <= 0;
+    }
+
+    /** An active critical spare of which less than the minimum is available (FR-10: CRITICAL_STOCK_LOW). */
+    public boolean isCriticallyShort() {
+        return active && critical && available().compareTo(minimumStock) < 0;
     }
 
     /**
@@ -232,6 +242,10 @@ public class SparePart extends OrganizationOwnedEntity {
 
     public boolean isActive() {
         return active;
+    }
+
+    public boolean isCritical() {
+        return critical;
     }
 
     public BigDecimal getQuantityOnHand() {

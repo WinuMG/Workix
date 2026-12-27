@@ -17,7 +17,7 @@ import { StatRow, StatTile } from '../admin/ui/StatTile'
 import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { AssetCode } from '../equipment/badges'
-import { StockBadge } from './badges'
+import { CriticalSpareTag, StockBadge } from './badges'
 import { formatQuantity, inventoryApi, type PartFilter, type SparePart } from './inventoryApi'
 import { PartFormModal } from './PartDialogs'
 
@@ -83,6 +83,7 @@ export function PartsListPage() {
             <Link to={`/inventory/parts/${part.id}`} onClick={(event) => event.stopPropagation()}>
               <Typography.Text strong>{part.name}</Typography.Text>
             </Link>
+            {part.critical && <CriticalSpareTag />}
           </Flex>
           <Typography.Text type="secondary" style={{ fontSize: 13 }}>
             {[part.category, part.storageLocation && `Bin ${part.storageLocation}`]

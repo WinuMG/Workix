@@ -41,6 +41,7 @@ final class InventoryDtos {
      * @param partNumber      unique in the organization, stored in upper case
      * @param unit            for example EA, SET, L, KG, M
      * @param minimumStock    the reorder level; empty for none
+     * @param critical        a critical spare: a recommendation is raised when it falls below its minimum
      * @param openingQuantity stock already in the store, recorded as the first receipt
      * @param openingUnitCost what the opening stock cost per unit
      */
@@ -54,12 +55,13 @@ final class InventoryDtos {
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal minimumStock,
             @Positive @Digits(integer = 9, fraction = 3) BigDecimal reorderQuantity,
             Boolean active,
+            Boolean critical,
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal openingQuantity,
             @DecimalMin("0.0000") @Digits(integer = 10, fraction = 4) BigDecimal openingUnitCost) {
 
         PartDetails toDetails() {
             return new PartDetails(partNumber, name, description, category, unit, storageLocation, minimumStock,
-                    reorderQuantity, active == null || active);
+                    reorderQuantity, active == null || active, Boolean.TRUE.equals(critical));
         }
 
         OpeningStock toOpening() {
@@ -67,7 +69,11 @@ final class InventoryDtos {
         }
     }
 
-    /** A part's details as they should be; its stock changes through receipts, adjustments and work orders only. */
+    /**
+     * A part's details as they should be; its stock changes through receipts, adjustments and work orders only.
+     *
+     * @param critical a critical spare; empty means no
+     */
     record UpdatePartRequest(
             @NotBlank @Size(max = 50) String partNumber,
             @NotBlank @Size(max = 200) String name,
@@ -78,11 +84,12 @@ final class InventoryDtos {
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal minimumStock,
             @Positive @Digits(integer = 9, fraction = 3) BigDecimal reorderQuantity,
             @NotNull Boolean active,
+            Boolean critical,
             @NotNull Long version) {
 
         PartDetails toDetails() {
             return new PartDetails(partNumber, name, description, category, unit, storageLocation, minimumStock,
-                    reorderQuantity, active);
+                    reorderQuantity, active, Boolean.TRUE.equals(critical));
         }
     }
 
@@ -134,15 +141,15 @@ final class InventoryDtos {
      */
     record PartResponse(UUID id, String partNumber, String name, String description, String category, String unit,
             String storageLocation, BigDecimal minimumStock, BigDecimal reorderQuantity, boolean active,
-            BigDecimal quantityOnHand, BigDecimal quantityReserved, BigDecimal quantityAvailable,
+            boolean critical, BigDecimal quantityOnHand, BigDecimal quantityReserved, BigDecimal quantityAvailable,
             BigDecimal averageUnitCost, BigDecimal stockValue, boolean lowStock, Instant createdAt, Instant updatedAt,
             long version) {
 
         static PartResponse of(SparePart part) {
             return new PartResponse(part.getId(), part.getPartNumber(), part.getName(), part.getDescription(),
                     part.getCategory(), part.getUnit(), part.getStorageLocation(), part.getMinimumStock(),
-                    part.getReorderQuantity(), part.isActive(), part.getQuantityOnHand(), part.getQuantityReserved(),
-                    part.available(), part.getAverageUnitCost(), part.stockValue(), part.isLowStock(),
+                    part.getReorderQuantity(), part.isActive(), part.isCritical(), part.getQuantityOnHand(),
+                    part.getQuantityReserved(), part.available(), part.getAverageUnitCost(), part.stockValue(), part.isLowStock(),
                     part.getCreatedAt(), part.getUpdatedAt(), part.getVersion());
         }
     }

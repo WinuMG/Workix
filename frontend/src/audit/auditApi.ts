@@ -56,6 +56,7 @@ export const ENTITY_TYPE: Record<string, string> = {
   WORK_ORDER: 'Work order',
   FAILURE_REPORT: 'Breakdown report',
   INVESTIGATION: 'Investigation',
+  RECOMMENDATION: 'Recommendation',
   MAINTENANCE_SCHEDULE: 'Maintenance schedule',
   MAINTENANCE_TEAM: 'Maintenance team',
 }
@@ -93,6 +94,7 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   CAUSE_REVIEWED: { label: 'Possible cause reviewed', tone: 'accent' },
   INVESTIGATION_REOPENED: { label: 'Investigation reopened', tone: 'warning' },
   EFFECTIVENESS_CHECKED: { label: 'Effectiveness checked', tone: 'accent' },
+  RECOMMENDATION_GENERATED: { label: 'Recommendation made', tone: 'accent' },
   SCHEDULE_CREATED: { label: 'Schedule created', tone: 'good' },
   SCHEDULE_UPDATED: { label: 'Schedule changed', tone: 'accent' },
   SCHEDULE_PAUSED: { label: 'Schedule paused', tone: 'neutral' },

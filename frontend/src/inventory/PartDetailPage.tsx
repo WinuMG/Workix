@@ -34,7 +34,7 @@ import { usePermission } from '../auth/useAuth'
 import { AssetCode } from '../equipment/badges'
 import { WorkOrderNumber, WorkOrderStatusBadge } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
-import { StockBadge } from './badges'
+import { CriticalSpareTag, StockBadge } from './badges'
 import {
   ADJUSTMENT_REASON,
   formatQuantity,
@@ -96,6 +96,7 @@ function PartDetail({ part }: { part: SparePart }) {
               <Flex gap={8} align="center" wrap>
                 <AssetCode code={part.partNumber} />
                 <StockBadge part={part} />
+                {part.critical && <CriticalSpareTag />}
               </Flex>
               <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
                 {part.name}

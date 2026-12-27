@@ -7,6 +7,7 @@ import com.workix.identity.UserDirectory;
 import com.workix.inventory.internal.domain.AdjustmentReason;
 import com.workix.inventory.internal.service.SparePartService.Adjustment;
 import com.workix.inventory.internal.service.SparePartService;
+import com.workix.inventory.internal.service.WorkOrderPartService;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
 import com.workix.workorder.IssuedParts.OutstandingPart;
@@ -58,6 +59,12 @@ class InventoryModuleIT {
 
     @Autowired
     SparePartService spareParts;
+
+    @Autowired
+    WorkOrderPartService workOrderParts;
+
+    @Autowired
+    CriticalSpares criticalSpares;
 
     @Autowired
     ApplicationEvents recorded;
@@ -132,6 +139,20 @@ class InventoryModuleIT {
 
         jdbc.update("update work_order_part set quantity_returned = 1 where id = ?", line);
         assertThat(TenantContext.callAs(organization, () -> issuedParts.outstanding(workOrder))).isEmpty();
+    }
+
+    /** Only for critical spares, each time one falls below its minimum or is back (US-13.1). */
+    @Test
+    void aCriticalSpareCrossingItsMinimumIsAnnouncedBothWays() {
+        jdbc.update("update spare_part set minimum_stock = 3, critical = true where id = ?", part);
+        assertThat(TenantContext.callAs(organization, criticalSpares::belowMinimum)).as("3 available").isEmpty();
+        jdbc.update("update spare_part set minimum_stock = 4 where id = ?", part);
+        assertThat(TenantContext.callAs(organization, criticalSpares::belowMinimum)).singleElement()
+                .satisfies(spare -> assertThat(spare.available()).isEqualByComparingTo("3"));
+
+        TenantContext.runAs(organization, () -> workOrderParts.releaseAll(workOrder));
+        assertThat(recorded.stream(CriticalStockChanged.class).filter(event -> event.partId().equals(part)))
+                .singleElement().satisfies(event -> assertThat(event.belowMinimum()).isFalse());
     }
 
     /** Specification 8.3: announced when available stock falls to the reorder level, and only then. */

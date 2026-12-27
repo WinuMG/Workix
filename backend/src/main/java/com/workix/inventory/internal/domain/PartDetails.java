@@ -10,9 +10,11 @@ import java.util.Objects;
  *
  * @param minimumStock    the reorder level; zero when none is set
  * @param reorderQuantity how much is usually ordered; empty when not set
+ * @param critical        a critical spare (FR-08): production waits when it is missing
  */
 public record PartDetails(String partNumber, String name, String description, String category, String unit,
-        String storageLocation, BigDecimal minimumStock, BigDecimal reorderQuantity, boolean active) {
+        String storageLocation, BigDecimal minimumStock, BigDecimal reorderQuantity, boolean active,
+        boolean critical) {
 
     public PartDetails {
         partNumber = SparePart.normalizePartNumber(Objects.requireNonNull(partNumber, "partNumber"));
