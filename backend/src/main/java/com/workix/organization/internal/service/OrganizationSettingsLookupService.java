@@ -106,6 +106,6 @@ class OrganizationSettingsLookupService implements OrganizationSettingsLookup {
     private SettingsValues current() {
         return settings.findCurrent()
                 .map(found -> found.values())
-                .orElseGet(() -> SettingsValues.defaults("UTC", "USD"));
+                .orElseGet(() -> SettingsValues.defaults());
     }
 }

@@ -80,7 +80,7 @@ export function RegisterPage() {
           layout="vertical"
           requiredMark="optional"
           disabled={submitting}
-          initialValues={{ timeZone: browserTimeZone(), currency: 'USD' }}
+          initialValues={{ timeZone: browserTimeZone(), currency: 'LKR' }}
           onFinish={(values) => void onFinish(values)}
         >
           <Divider titlePlacement="start">Factory</Divider>

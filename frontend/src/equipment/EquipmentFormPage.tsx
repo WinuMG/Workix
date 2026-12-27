@@ -2,11 +2,11 @@ import {
   AppstoreOutlined,
   ArrowLeftOutlined,
   CalendarOutlined,
-  DollarOutlined,
   EnvironmentOutlined,
   IdcardOutlined,
   PlusOutlined,
   ShopOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -403,7 +403,7 @@ function EquipmentFormContent({ existing }: { existing?: Equipment }) {
           </FormSection>
 
           <FormSection
-            icon={<DollarOutlined />}
+            icon={<WalletOutlined />}
             title="Cost and hour meter"
             extra="What an hour of unplanned downtime costs, used in every downtime report."
           >

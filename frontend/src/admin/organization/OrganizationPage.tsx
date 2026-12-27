@@ -2,13 +2,13 @@ import {
   BarChartOutlined,
   BulbOutlined,
   CalendarOutlined,
-  DollarOutlined,
   GlobalOutlined,
   ReloadOutlined,
   SettingOutlined,
   ShopOutlined,
   SlidersOutlined,
   ToolOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -222,7 +222,7 @@ function SettingsTab({ response }: { response: SettingsResponse }) {
       </Section>
 
       <Section
-        icon={<DollarOutlined />}
+        icon={<WalletOutlined />}
         title="Costs"
         extra="What an hour of downtime and an hour of work are worth."
       >

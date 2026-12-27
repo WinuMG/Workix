@@ -1,10 +1,10 @@
 import {
   BarChartOutlined,
   CalendarOutlined,
-  DollarOutlined,
   FieldTimeOutlined,
   TableOutlined,
   ThunderboltOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
@@ -264,7 +264,7 @@ function Totals({ total, currency }: { total: Figures | undefined; currency: str
         definition={DEFINITION.cost}
         value={total && formatRoundedMoney(total.cost, currency)}
         hint="Of unplanned downtime"
-        icon={<DollarOutlined />}
+        icon={<WalletOutlined />}
       />
     </StatRow>
   )
