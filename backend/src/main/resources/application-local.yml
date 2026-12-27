@@ -12,6 +12,8 @@ workix:
     nightly:
       cron: "0 * * * * *"
       every-time: true
+    effectiveness:
+      cron: "30 * * * * *"
   identity:
     jwt:
       # Local-only signing key. Every other environment must set WORKIX_IDENTITY_JWT_SECRET

@@ -51,7 +51,9 @@ class RecommendationTest {
     @CsvSource({
             "REPEAT_FAILURE, LOW, MEDIUM", "REPEAT_FAILURE, MEDIUM, HIGH", "REPEAT_FAILURE, HIGH, HIGH",
             "REPEAT_FAILURE, CRITICAL, CRITICAL", "PM_OVERDUE, LOW, MEDIUM", "PM_OVERDUE, MEDIUM, MEDIUM",
-            "PM_OVERDUE, HIGH, HIGH", "PM_OVERDUE, CRITICAL, HIGH"})
+            "PM_OVERDUE, HIGH, HIGH", "PM_OVERDUE, CRITICAL, HIGH", "MTBF_DECLINING, CRITICAL, HIGH",
+            "MTTR_INCREASING, LOW, MEDIUM", "REPEATED_CORRECTIVE, HIGH, HIGH",
+            "HIGH_DOWNTIME_COST, CRITICAL, CRITICAL"})
     void thePriorityComesFromTheRuleAndTheEquipment(RecommendationRule rule, Criticality criticality,
             WorkOrderPriority expected) {
         assertThat(Finding.priority(rule, criticality)).isEqualTo(expected);
@@ -141,6 +143,30 @@ class RecommendationTest {
         Recommendation working = inProgress(1);
         assertThat(working.conditionCleared(NOW)).isFalse();
         assertThat(working.getStatus()).isEqualTo(RecommendationStatus.IN_PROGRESS);
+    }
+
+    /** The part is back, whichever way it came; the request itself is followed by whoever orders. */
+    @Test
+    void oneThatOnlyWaitsForAPurchaseIsCompletedWhenTheProblemIsGone() {
+        Recommendation ordered = pending();
+        ordered.accept(null, MANAGER, NOW);
+        ordered.startWork(List.of(new Work(ActionType.PURCHASE_REQUEST, UUID.randomUUID())));
+
+        assertThat(ordered.conditionCleared(NOW)).isTrue();
+        assertThat(ordered.getStatus()).isEqualTo(RecommendationStatus.COMPLETED);
+        assertThat(ordered.getActions().getFirst().getStatus()).isEqualTo(ActionStatus.DONE);
+    }
+
+    @Test
+    void itsEffectIsReviewedOnceAfterItWasCompleted() {
+        Recommendation recommendation = inProgress(1);
+        assertThatThrownBy(recommendation::effectivenessReviewed).isInstanceOf(InvalidStateTransitionException.class);
+
+        recommendation.workFinished(recommendation.getActions().getFirst(), ActionStatus.DONE, NOW);
+        recommendation.closeWhenWorkIsFinished(NOW);
+        recommendation.effectivenessReviewed();
+        assertThat(recommendation.getStatus()).isEqualTo(RecommendationStatus.EFFECTIVENESS_REVIEWED);
+        assertThatThrownBy(recommendation::effectivenessReviewed).isInstanceOf(InvalidStateTransitionException.class);
     }
 
     @Test

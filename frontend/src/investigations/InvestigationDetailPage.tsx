@@ -37,9 +37,10 @@ import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { formatDateTime } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
+import { Permission } from '../auth/permissions'
+import { usePermission } from '../auth/useAuth'
 import { AssetCode } from '../equipment/badges'
 import { FailureStatusBadge } from '../failures/badges'
-import { CATEGORY_LABEL } from '../failures/failuresApi'
 import { WorkOrderNumber } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
 import { InvestigationStatusBadge, OverduePill } from './badges'
@@ -50,6 +51,7 @@ import { FiveWhysCard } from './FiveWhysCard'
 import { AssignDialog, CompleteDialog, ReasonDialog } from './InvestigationDialogs'
 import {
   investigationsApi,
+  investigationTitle,
   ROOT_CAUSE_LABEL,
   TRIGGER,
   type Investigation,
@@ -93,7 +95,10 @@ type Dialog = 'assign' | 'complete' | 'reopen' | 'cancel'
 function InvestigationDetail({ investigation }: { investigation: Investigation }) {
   const { token } = theme.useToken()
   const can = useInvestigationAbilities(investigation)
+  const readsRecommendations = usePermission(Permission.RECOMMENDATION_READ)
   const [dialog, setDialog] = useState<Dialog | null>(null)
+  // It is about the equipment, not about breakdowns; the recommendation itself is reviewed after 90 days.
+  const recommended = investigation.trigger === 'RECOMMENDATION'
   const close = () => setDialog(null)
 
   return (
@@ -121,8 +126,7 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                 <Typography.Text type="secondary">{TRIGGER[investigation.trigger]}</Typography.Text>
               </Flex>
               <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {CATEGORY_LABEL[investigation.category]} failure
-                {investigation.equipment ? ` on ${investigation.equipment.assetCode}` : ''}
+                {investigationTitle(investigation)}
               </Typography.Title>
               <Flex gap={8} wrap>
                 <InvestigationStatusBadge status={investigation.status} />
@@ -150,7 +154,7 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                 Reopen
               </Button>
             )}
-            {can.manage && can.active && investigation.trigger === 'MANUAL' && (
+            {can.manage && can.active && (investigation.trigger === 'MANUAL' || recommended) && (
               <Button danger icon={<StopOutlined />} onClick={() => setDialog('cancel')}>
                 Cancel
               </Button>
@@ -211,6 +215,13 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                     ? ` by ${personName(investigation.openedBy)}`
                     : ' automatically'}
                 </Descriptions.Item>
+                {investigation.recommendationId && readsRecommendations && (
+                  <Descriptions.Item label="Opened for">
+                    <Link to={`/recommendations/${investigation.recommendationId}`}>
+                      The recommendation and its evidence
+                    </Link>
+                  </Descriptions.Item>
+                )}
                 {investigation.reopenedCount > 0 && (
                   <Descriptions.Item label="Reopened">
                     {investigation.reopenedCount}{' '}
@@ -219,37 +230,39 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                 )}
               </Descriptions>
             </DetailCard>
-            <DetailCard icon={<AlertOutlined />} title="Breakdowns">
-              {investigation.alert && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  style={{ marginBottom: 12 }}
-                  title={`Repeat failure: ${investigation.alert.failureCount} in ${investigation.alert.windowDays} days`}
-                  description={`The limit is ${investigation.alert.threshold}. These breakdowns close once the investigation is complete.`}
-                />
-              )}
-              <Timeline
-                items={investigation.reports.map((report) => ({
-                  key: report.id,
-                  content: (
-                    <Flex vertical gap={2}>
-                      <Flex gap={8} align="center" wrap>
-                        <Link to={`/failures/${report.id}`}>
-                          <WorkOrderNumber label={report.numberLabel} />
-                        </Link>
-                        <FailureStatusBadge status={report.status} />
+            {!recommended && (
+              <DetailCard icon={<AlertOutlined />} title="Breakdowns">
+                {investigation.alert && (
+                  <Alert
+                    type="warning"
+                    showIcon
+                    style={{ marginBottom: 12 }}
+                    title={`Repeat failure: ${investigation.alert.failureCount} in ${investigation.alert.windowDays} days`}
+                    description={`The limit is ${investigation.alert.threshold}. These breakdowns close once the investigation is complete.`}
+                  />
+                )}
+                <Timeline
+                  items={investigation.reports.map((report) => ({
+                    key: report.id,
+                    content: (
+                      <Flex vertical gap={2}>
+                        <Flex gap={8} align="center" wrap>
+                          <Link to={`/failures/${report.id}`}>
+                            <WorkOrderNumber label={report.numberLabel} />
+                          </Link>
+                          <FailureStatusBadge status={report.status} />
+                        </Flex>
+                        <Typography.Text>{report.symptoms}</Typography.Text>
+                        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                          Failed {formatDateTime(report.failedAt)}
+                        </Typography.Text>
                       </Flex>
-                      <Typography.Text>{report.symptoms}</Typography.Text>
-                      <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                        Failed {formatDateTime(report.failedAt)}
-                      </Typography.Text>
-                    </Flex>
-                  ),
-                }))}
-              />
-            </DetailCard>
-            {investigation.status !== 'CANCELLED' && (
+                    ),
+                  }))}
+                />
+              </DetailCard>
+            )}
+            {investigation.status !== 'CANCELLED' && !recommended && (
               <DetailCard icon={<SafetyCertificateOutlined />} title="Did it work?">
                 <EffectivenessCard investigationId={investigation.id} />
               </DetailCard>

@@ -8,6 +8,7 @@ import com.workix.recommendation.internal.domain.Recommendation;
 import com.workix.recommendation.internal.service.RecommendationService;
 import com.workix.recommendation.internal.service.RecommendationService.RecommendationFilter;
 import com.workix.recommendation.internal.web.RecommendationDtos.AcceptRequest;
+import com.workix.recommendation.internal.web.RecommendationDtos.ConfirmEffectRequest;
 import com.workix.recommendation.internal.web.RecommendationDtos.RecommendationResponse;
 import com.workix.recommendation.internal.web.RecommendationDtos.RejectRequest;
 import com.workix.recommendation.internal.web.RecommendationDtos.SummaryResponse;
@@ -39,7 +40,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping(ApiPaths.V1 + "/recommendations")
-@Tag(name = "Recommendations", description = "What the rules recommend, and what was decided (US-13.1, US-13.2)")
+@Tag(name = "Recommendations", description = "What the rules recommend, and what was decided (US-13.1 to US-13.4)")
 class RecommendationController {
 
     private static final String WHO = " Needs RECOMMENDATION_REVIEW; stock recommendations also INVENTORY_MANAGE.";
@@ -62,14 +63,16 @@ class RecommendationController {
     @RequiresPermission(Permission.RECOMMENDATION_READ)
     @Operation(summary = "List recommendations", description = """
             Highest priority first, then the newest; sortable by priority, generatedAt and number. Without \
-            RECOMMENDATION_REVIEW only the stock recommendations.""")
+            RECOMMENDATION_REVIEW only the stock recommendations. toConfirm=true lists those whose measured effect \
+            waits to be confirmed.""")
     PageResponse<RecommendationResponse> list(
             @RequestParam(name = "status", required = false) Set<RecommendationStatus> statuses,
             @RequestParam(name = "rule", required = false) Set<RecommendationRule> rules,
             @RequestParam(name = "priority", required = false) Set<WorkOrderPriority> priorities,
-            @RequestParam(required = false) UUID subjectId, @ParameterObject Pageable pageable) {
+            @RequestParam(required = false) UUID subjectId,
+            @RequestParam(defaultValue = "false") boolean toConfirm, @ParameterObject Pageable pageable) {
         return PageResponse.of(recommendations.list(
-                new RecommendationFilter(statuses, rules, priorities, subjectId), sorted(pageable)),
+                new RecommendationFilter(statuses, rules, priorities, subjectId, toConfirm), sorted(pageable)),
                 RecommendationResponse::of);
     }
 
@@ -91,8 +94,10 @@ class RecommendationController {
     @RequiresPermission(Permission.RECOMMENDATION_READ)
     @Operation(summary = "Accept a recommendation", description = """
             Overdue maintenance leads to its work orders and a repeat failure to its investigation; the recommendation \
-            is completed when they are finished. A stock recommendation is acknowledged and completed when enough is \
-            in stock again. 422 PROBLEM_ALREADY_SOLVED when nothing is left to start.""" + WHO)
+            is completed when they are finished. The trend, corrective work and downtime cost recommendations open an \
+            investigation of the equipment. A stock recommendation leads to a draft purchase request, or is only \
+            acknowledged, and is completed when enough is in stock again. 422 PROBLEM_ALREADY_SOLVED when nothing is \
+            left to start.""" + WHO)
     RecommendationResponse accept(@PathVariable UUID id, @Valid @RequestBody AcceptRequest request) {
         return RecommendationResponse.of(recommendations.accept(id, request.version(), request.note()));
     }
@@ -103,6 +108,16 @@ class RecommendationController {
             The same problem is not recommended again for 30 days, unless it goes away and comes back.""" + WHO)
     RecommendationResponse reject(@PathVariable UUID id, @Valid @RequestBody RejectRequest request) {
         return RecommendationResponse.of(recommendations.reject(id, request.version(), request.reason()));
+    }
+
+    @PostMapping("/{id}/effectiveness")
+    @RequiresPermission(Permission.RECOMMENDATION_READ)
+    @Operation(summary = "Confirm whether a completed recommendation helped", description = """
+            The effect is measured 90 days after the completion; the outcome may differ from the suggested one. \
+            422 REVIEW_NOT_READY before that.""" + WHO)
+    RecommendationResponse confirmEffect(@PathVariable UUID id, @Valid @RequestBody ConfirmEffectRequest request) {
+        return RecommendationResponse.of(recommendations.confirmEffect(id, request.version(), request.outcome(),
+                request.note()));
     }
 
     /**

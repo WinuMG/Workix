@@ -1,4 +1,10 @@
-import { BulbOutlined, CheckCircleOutlined, FireOutlined, InboxOutlined } from '@ant-design/icons'
+import {
+  BulbOutlined,
+  CheckCircleOutlined,
+  FireOutlined,
+  InboxOutlined,
+  SafetyCertificateOutlined,
+} from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button, Empty, Flex, Select, Table, Typography, type TableColumnsType } from 'antd'
 import { Link, useSearchParams } from 'react-router'
@@ -25,7 +31,7 @@ import {
 } from './recommendationsApi'
 import { SubjectName } from './SubjectName'
 
-const FILTERS = ['status', 'rule', 'priority'] as const
+const FILTERS = ['status', 'rule', 'priority', 'toConfirm'] as const
 const URGENT: WorkOrderPriority[] = ['CRITICAL', 'HIGH']
 
 function same(picked: string[], values: string[]) {
@@ -34,17 +40,21 @@ function same(picked: string[], values: string[]) {
 
 /**
  * What the rules recommend (US-13.2, sub-task 13.2.2): most urgent first, each with the evidence behind it one click
- * away, and accept and reject for those who may decide.
+ * away, and accept and reject for those who may decide. A tile leads to the finished ones whose result a manager still
+ * has to confirm (US-13.4).
  */
 export function RecommendationListPage() {
   const [params, setParams] = useSearchParams()
   const statuses = params.getAll('status') as RecommendationStatus[]
   const rules = params.getAll('rule') as RecommendationRule[]
   const priorities = params.getAll('priority') as WorkOrderPriority[]
+  const toConfirm = params.get('toConfirm') === 'true'
   const filter: RecommendationFilter = {
-    status: statuses.length > 0 ? statuses : OPEN,
+    // Results to confirm are of completed ones, so they are not limited to what is open.
+    status: statuses.length > 0 ? statuses : toConfirm ? undefined : OPEN,
     rule: rules.length > 0 ? rules : undefined,
     priority: priorities.length > 0 ? priorities : undefined,
+    toConfirm: toConfirm || undefined,
     page: Number(params.get('page') ?? 0),
     size: Number(params.get('size') ?? 20),
     sort: params.get('sort') ?? undefined,
@@ -82,7 +92,7 @@ export function RecommendationListPage() {
   const showsAccepted = same(statuses, ['ACCEPTED', 'IN_PROGRESS'])
   /** A tile shows exactly what it counts, or everything open again when it is already on. */
   const show = (active: boolean, status: string[], priority?: string[]) =>
-    active ? clear() : update({ status, priority, rule: undefined })
+    active ? clear() : update({ status, priority, rule: undefined, toConfirm: undefined })
 
   const columns: TableColumnsType<Recommendation> = [
     {
@@ -150,7 +160,7 @@ export function RecommendationListPage() {
       <PageHeader
         icon={<BulbOutlined />}
         title="Recommendations"
-        description="Problems the rules found in your failures, maintenance and stock, with the evidence. Accept one to start the work, or reject it with a reason."
+        description="Problems the rules found in your failures, maintenance and stock, with the evidence. Accept one to start the work, or reject it with a reason, and confirm 90 days later whether it helped."
       />
       <StatRow>
         <StatTile
@@ -178,6 +188,24 @@ export function RecommendationListPage() {
           active={showsAccepted}
           onClick={() => show(showsAccepted, ['ACCEPTED', 'IN_PROGRESS'])}
         />
+        <StatTile
+          label="Results to confirm"
+          hint="Finished 90 days ago: did it help?"
+          value={summary.data?.toConfirm}
+          icon={<SafetyCertificateOutlined />}
+          tone="good"
+          active={toConfirm}
+          onClick={() =>
+            toConfirm
+              ? clear()
+              : update({
+                  toConfirm: 'true',
+                  status: undefined,
+                  rule: undefined,
+                  priority: undefined,
+                })
+          }
+        />
       </StatRow>
       <ListCard
         toolbar={
@@ -185,13 +213,15 @@ export function RecommendationListPage() {
             <Select
               aria-label="Status"
               mode="multiple"
-              placeholder="Not finished"
+              placeholder={toConfirm ? 'Results to confirm' : 'Not finished'}
               allowClear
               maxTagCount="responsive"
               style={{ width: 220 }}
               value={statuses}
               options={STATUSES.map((value) => ({ value, label: STATUS[value].label }))}
-              onChange={(status: RecommendationStatus[]) => update({ status })}
+              onChange={(status: RecommendationStatus[]) =>
+                update({ status, toConfirm: undefined })
+              }
             />
             <Select
               aria-label="Problem"
@@ -248,7 +278,7 @@ export function RecommendationListPage() {
                 description={
                   filtered
                     ? 'No recommendations match these filters.'
-                    : 'Nothing to recommend. The rules look for repeat failures, overdue maintenance and low critical spares.'
+                    : 'Nothing to recommend. The rules look for failures that repeat or become more frequent, long repairs, overdue maintenance, low critical spares and costly downtime.'
                 }
                 style={{ padding: 24 }}
               />

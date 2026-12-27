@@ -36,8 +36,9 @@ import java.util.UUID;
  * <p>
  * PENDING_REVIEW until someone decides; while it waits, its evidence follows what the rule finds, and it expires when
  * the problem is gone. Rejected with a reason, or accepted: ACCEPTED when only acknowledged, IN_PROGRESS when it led
- * to a work order or an investigation, COMPLETED when that is finished. From the decision on the evidence stays as the
- * person who decided saw it.
+ * to a work order, an investigation or a purchase request, COMPLETED when that is finished. From the decision on the
+ * evidence stays as the person who decided saw it. After 90 days its effect is measured, and EFFECTIVENESS_REVIEWED
+ * once a manager confirmed the result (US-13.4, {@link RecommendationReview}).
  */
 @Entity
 @Table(name = "recommendation")
@@ -66,7 +67,7 @@ public class Recommendation extends OrganizationOwnedEntity {
     private Short priorityRank;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "status", nullable = false, length = 20)
+    @Column(name = "status", nullable = false, length = 30)
     private RecommendationStatus status = RecommendationStatus.PENDING_REVIEW;
 
     @Column(name = "summary", nullable = false, length = 500)
@@ -219,8 +220,9 @@ public class Recommendation extends OrganizationOwnedEntity {
     }
 
     /**
-     * The rule no longer finds the problem. Undecided it expires; one that was only acknowledged is completed. One with
-     * work of its own waits for that, and a rejected one lets the rule speak up again the next time.
+     * The rule no longer finds the problem. Undecided it expires; one that was only acknowledged, or that only waits
+     * for a purchase, is completed. One with other work waits for that, and a rejected one lets the rule speak up again
+     * the next time.
      *
      * @return whether the status changed
      */
@@ -231,6 +233,15 @@ public class Recommendation extends OrganizationOwnedEntity {
                 return true;
             }
             case ACCEPTED -> {
+                close(RecommendationStatus.COMPLETED, null, at);
+                return true;
+            }
+            case IN_PROGRESS -> {
+                // The spare is back in stock, whichever way it came: that was the point of the purchase request.
+                if (actions.stream().anyMatch(action -> action.getType() != ActionType.PURCHASE_REQUEST)) {
+                    return false;
+                }
+                actions.forEach(action -> action.finish(ActionStatus.DONE, at));
                 close(RecommendationStatus.COMPLETED, null, at);
                 return true;
             }
@@ -250,6 +261,18 @@ public class Recommendation extends OrganizationOwnedEntity {
     public boolean keepsQuiet(Duration quiet, Instant now) {
         return status == RecommendationStatus.REJECTED && conditionClearedAt == null
                 && now.isBefore(reviewedAt.plus(quiet));
+    }
+
+    /**
+     * A manager confirmed whether it helped (US-13.4).
+     *
+     * @throws InvalidStateTransitionException unless it is completed and not reviewed yet
+     */
+    public void effectivenessReviewed() {
+        if (status != RecommendationStatus.COMPLETED) {
+            throw new InvalidStateTransitionException("recommendation", status, "review the effect of");
+        }
+        status = RecommendationStatus.EFFECTIVENESS_REVIEWED;
     }
 
     private void close(RecommendationStatus result, String note, Instant at) {

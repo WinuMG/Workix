@@ -3,13 +3,20 @@ package com.workix.recommendation.internal.service;
 import com.workix.equipment.Criticality;
 import com.workix.inventory.CriticalSpares;
 import com.workix.inventory.CriticalSpares.SpareStock;
+import com.workix.inventory.DraftPurchaseRequests;
+import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.recommendation.RecommendationRule;
+import com.workix.recommendation.internal.domain.ActionType;
+import com.workix.recommendation.internal.domain.Comparison;
 import com.workix.recommendation.internal.domain.Evidence;
 import com.workix.recommendation.internal.domain.Evidence.LinkedRecord;
 import com.workix.recommendation.internal.domain.Evidence.Metric;
 import com.workix.recommendation.internal.domain.Evidence.RecordType;
 import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
+import com.workix.recommendation.internal.domain.ReviewPeriods;
+import com.workix.recommendation.internal.domain.ReviewPeriods.Days;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -19,8 +26,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * CRITICAL_STOCK_LOW (FR-10): less of a critical spare is available than its minimum stock. The inventory manager
- * acknowledges it (US-13.2); it is completed once enough is in stock again.
+ * CRITICAL_STOCK_LOW (FR-10): less of a critical spare is available than its minimum stock. Accepting it creates a
+ * draft purchase request (US-13.3); without {@link DraftPurchaseRequests} (US-09.4) it is only acknowledged. Either
+ * way it is completed once enough is in stock again.
  * <p>
  * A part has no equipment whose criticality could count, so a critical spare counts like High equipment, and like
  * Critical equipment when nothing at all is available.
@@ -29,9 +37,14 @@ import java.util.UUID;
 class CriticalStockRule implements RuleCheck {
 
     private final CriticalSpares spares;
+    private final ObjectProvider<DraftPurchaseRequests> purchaseRequests;
+    private final OrganizationSettingsLookup settings;
 
-    CriticalStockRule(CriticalSpares spares) {
+    CriticalStockRule(CriticalSpares spares, ObjectProvider<DraftPurchaseRequests> purchaseRequests,
+            OrganizationSettingsLookup settings) {
         this.spares = spares;
+        this.purchaseRequests = purchaseRequests;
+        this.settings = settings;
     }
 
     @Override
@@ -69,8 +82,25 @@ class CriticalStockRule implements RuleCheck {
     }
 
     @Override
-    public List<Work> startWork(UUID partId, UUID acceptedBy) {
-        return List.of();
+    public List<Work> startWork(UUID partId, Acceptance acceptance) {
+        DraftPurchaseRequests requests = purchaseRequests.getIfAvailable();
+        if (requests == null) {
+            return List.of();
+        }
+        return spares.find(partId).filter(part -> part.toOrder().signum() > 0)
+                .map(part -> new Work(ActionType.PURCHASE_REQUEST, requests.create(partId, part.toOrder(),
+                        finding(part).summary(), acceptance.by())))
+                .map(List::of).orElse(List.of());
+    }
+
+    @Override
+    public Comparison compare(UUID partId, ReviewPeriods periods) {
+        return Comparison.lowerIsBetter("Days with less than the minimum on hand", "days",
+                days(partId, periods.before()), days(partId, periods.after()));
+    }
+
+    private BigDecimal days(UUID partId, Days days) {
+        return BigDecimal.valueOf(spares.daysBelowMinimum(partId, days.from(), days.to(), settings.timeZone()));
     }
 
     @Override

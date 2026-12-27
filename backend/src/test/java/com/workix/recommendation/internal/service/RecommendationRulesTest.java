@@ -4,25 +4,35 @@ import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.equipment.EquipmentStatus;
+import com.workix.failureanalysis.EquipmentFailures.FailureSummary;
+import com.workix.failureanalysis.EquipmentFailures;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.RepeatFailures;
 import com.workix.failureanalysis.RepeatFailures.Failure;
 import com.workix.failureanalysis.RepeatFailures.RepeatFailure;
 import com.workix.inventory.CriticalSpares;
 import com.workix.inventory.CriticalSpares.SpareStock;
+import com.workix.inventory.DraftPurchaseRequests;
 import com.workix.maintenance.OverdueSchedules;
 import com.workix.maintenance.OverdueSchedules.OverdueSchedule;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.organization.OrganizationSettingsLookup.RecommendationThresholds;
+import com.workix.recommendation.ReviewOutcome;
 import com.workix.recommendation.internal.domain.ActionType;
+import com.workix.recommendation.internal.domain.Comparison;
 import com.workix.recommendation.internal.domain.Evidence.LinkedRecord;
 import com.workix.recommendation.internal.domain.Evidence.Metric;
 import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
+import com.workix.recommendation.internal.domain.ReviewPeriods;
+import com.workix.recommendation.internal.service.RuleCheck.Acceptance;
+import com.workix.workorder.WorkOrderFigures.DueOrder;
+import com.workix.workorder.WorkOrderFigures;
 import com.workix.workorder.WorkOrderPriority;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -32,20 +42,27 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 
-/** Each rule on its own (US-13.1, sub-task 13.1.4): when it fires, its priority and evidence, and what accepting does. */
+/** Each rule on its own (US-13.1, sub-task 13.1.4): when it fires, its priority and evidence, what accepting does. */
 class RecommendationRulesTest {
 
     static final Instant NOW = Instant.parse("2026-11-02T20:00:00Z");
     static final Clock CLOCK = Clock.fixed(NOW, ZoneOffset.UTC);
     static final UUID MANAGER = UUID.randomUUID();
+    static final Acceptance ACCEPTANCE = new Acceptance(UUID.randomUUID(), MANAGER);
+    /** The 90 days before 2 November, and the 90 days after 1 December. */
+    static final ReviewPeriods PERIODS =
+            ReviewPeriods.of(LocalDate.of(2026, 11, 2), LocalDate.of(2026, 12, 1), 90);
 
     final UUID press = UUID.randomUUID();
     final EquipmentCatalog equipment = mock(EquipmentCatalog.class);
@@ -64,7 +81,9 @@ class RecommendationRulesTest {
     class RepeatedFailures {
 
         final RepeatFailures failures = mock(RepeatFailures.class);
-        final RepeatFailureRule rule = new RepeatFailureRule(failures, equipment);
+        final EquipmentFailures reports = mock(EquipmentFailures.class);
+        final OrganizationSettingsLookup settings = mock(OrganizationSettingsLookup.class);
+        final RepeatFailureRule rule = new RepeatFailureRule(failures, reports, equipment, settings);
 
         RepeatFailure repeated(FailureCategory category, int times) {
             List<Failure> found = new ArrayList<>();
@@ -108,8 +127,31 @@ class RecommendationRulesTest {
 
             assertThat(rule.check(press).orElseThrow().summary())
                     .isEqualTo("3 electrical failures and 3 hydraulic failures within 30 days.");
-            assertThat(rule.startWork(press, MANAGER)).containsExactly(
+            assertThat(rule.startWork(press, ACCEPTANCE)).containsExactly(
                     new Work(ActionType.INVESTIGATION, electrical), new Work(ActionType.INVESTIGATION, hydraulic));
+        }
+
+        void reported(ReviewPeriods.Days days, FailureCategory... kinds) {
+            given(reports.between(press, days.from().atStartOfDay(ZoneOffset.UTC).toInstant(),
+                    days.to().plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant())).willReturn(Stream.of(kinds)
+                            .map(kind -> new FailureSummary(UUID.randomUUID(), "FR-000001", kind, NOW, true)).toList());
+        }
+
+        /** A new kind of failure afterwards says nothing about the one that was investigated. */
+        @Test
+        void theReviewCountsTheKindsThatRepeated() {
+            given(settings.timeZone()).willReturn(ZoneOffset.UTC);
+            given(settings.repeatFailureThreshold()).willReturn(3);
+            reported(PERIODS.before(), FailureCategory.HYDRAULIC, FailureCategory.HYDRAULIC,
+                    FailureCategory.HYDRAULIC, FailureCategory.ELECTRICAL);
+            reported(PERIODS.after(), FailureCategory.HYDRAULIC, FailureCategory.ELECTRICAL,
+                    FailureCategory.ELECTRICAL);
+
+            Comparison comparison = rule.compare(press, PERIODS);
+
+            assertThat(comparison.before()).isEqualByComparingTo("3");
+            assertThat(comparison.after()).isEqualByComparingTo("1");
+            assertThat(comparison.suggestion(10)).contains(ReviewOutcome.IMPROVED);
         }
 
         @Test
@@ -128,7 +170,9 @@ class RecommendationRulesTest {
 
         final OverdueSchedules schedules = mock(OverdueSchedules.class);
         final OrganizationSettingsLookup settings = mock(OrganizationSettingsLookup.class);
-        final OverdueMaintenanceRule rule = new OverdueMaintenanceRule(schedules, equipment, settings, CLOCK);
+        final WorkOrderFigures orders = mock(WorkOrderFigures.class);
+        final OverdueMaintenanceRule rule =
+                new OverdueMaintenanceRule(schedules, orders, equipment, settings, CLOCK);
 
         @BeforeEach
         void settings() {
@@ -180,23 +224,54 @@ class RecommendationRulesTest {
 
             assertThat(rule.check(press).orElseThrow().summary())
                     .isEqualTo("2 preventive maintenance jobs are overdue, Grease by 9 days.");
-            assertThat(rule.startWork(press, MANAGER)).containsExactly(new Work(ActionType.WORK_ORDER, created),
+            assertThat(rule.startWork(press, ACCEPTANCE)).containsExactly(new Work(ActionType.WORK_ORDER, created),
                     new Work(ActionType.WORK_ORDER, filter.workOrderId()));
+        }
+
+        /** 4 and 0 days late before, done in time afterwards; an order that is still open counts up to today. */
+        @Test
+        void theReviewComparesHowLateTheWorkWasDone() {
+            LocalDate due = LocalDate.of(2026, 10, 10);
+            given(orders.preventiveDueByEquipment(PERIODS.before().from(), PERIODS.before().to())).willReturn(Map.of(
+                    press, List.of(new DueOrder(UUID.randomUUID(), due, at(due.plusDays(4))),
+                            new DueOrder(UUID.randomUUID(), due, at(due.minusDays(1))))));
+            given(orders.preventiveDueByEquipment(PERIODS.after().from(), PERIODS.after().to())).willReturn(Map.of(
+                    press, List.of(new DueOrder(UUID.randomUUID(), TODAY.minusDays(1), null))));
+
+            Comparison comparison = rule.compare(press, PERIODS);
+
+            assertThat(comparison.before()).isEqualByComparingTo("2");
+            assertThat(comparison.after()).isEqualByComparingTo("1");
+            assertThat(comparison.suggestion(10)).contains(ReviewOutcome.IMPROVED);
+        }
+
+        @Test
+        void withoutPreventiveWorkThereIsNothingToCompare() {
+            given(orders.preventiveDueByEquipment(any(), any())).willReturn(Map.of());
+            assertThat(rule.compare(press, PERIODS).suggestion(10)).isEmpty();
+        }
+
+        static Instant at(LocalDate day) {
+            return day.atTime(12, 0).toInstant(ZoneOffset.UTC);
         }
     }
 
     @Nested
     class CriticalStock {
 
+        @SuppressWarnings("unchecked")
+        final ObjectProvider<DraftPurchaseRequests> purchaseRequests = mock(ObjectProvider.class);
+        final OrganizationSettingsLookup settings = mock(OrganizationSettingsLookup.class);
+
         final UUID part = UUID.randomUUID();
         final CriticalSpares spares = mock(CriticalSpares.class);
-        final CriticalStockRule rule = new CriticalStockRule(spares);
+        final CriticalStockRule rule = new CriticalStockRule(spares, purchaseRequests, settings);
 
         void stock(String onHand, String reserved, String minimum, boolean belowMinimum) {
             BigDecimal available = new BigDecimal(onHand).subtract(new BigDecimal(reserved));
             given(spares.find(part)).willReturn(Optional.of(new SpareStock(part, "SEAL-63", "Seal kit", "SET",
                     new BigDecimal(onHand), new BigDecimal(reserved), available, new BigDecimal(minimum),
-                    belowMinimum)));
+                    new BigDecimal("10"), belowMinimum)));
         }
 
         @Test
@@ -230,11 +305,33 @@ class RecommendationRulesTest {
         }
 
         @Test
-        void acceptingIsOnlyAnAcknowledgement() {
+        void acceptingWithoutPurchaseRequestsIsOnlyAnAcknowledgement() {
             assertThat(rule.acknowledgedOnly()).isTrue();
-            assertThat(rule.startWork(part, MANAGER)).isEmpty();
+            assertThat(rule.startWork(part, ACCEPTANCE)).isEmpty();
             given(spares.belowMinimum()).willReturn(List.of());
             assertThat(Set.copyOf(rule.candidates())).isEmpty();
+        }
+
+        @Test
+        void acceptingCreatesADraftPurchaseRequest() {
+            stock("3", "2", "2", true);
+            DraftPurchaseRequests requests = mock(DraftPurchaseRequests.class);
+            UUID request = UUID.randomUUID();
+            given(purchaseRequests.getIfAvailable()).willReturn(requests);
+            given(requests.create(part, BigDecimal.TEN, "Only 1 SET available, the minimum is 2 SET.", MANAGER))
+                    .willReturn(request);
+
+            assertThat(rule.startWork(part, ACCEPTANCE)).containsExactly(
+                    new Work(ActionType.PURCHASE_REQUEST, request));
+        }
+
+        @Test
+        void theReviewComparesTheDaysTheStockWasTooLow() {
+            given(settings.timeZone()).willReturn(ZoneOffset.UTC);
+            given(spares.daysBelowMinimum(part, PERIODS.before().from(), PERIODS.before().to(), ZoneOffset.UTC))
+                    .willReturn(12);
+            assertThat(rule.compare(part, PERIODS).before()).isEqualByComparingTo("12");
+            assertThat(rule.compare(part, PERIODS).suggestion(10)).contains(ReviewOutcome.IMPROVED);
         }
     }
 }

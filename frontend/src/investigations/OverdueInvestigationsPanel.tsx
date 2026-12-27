@@ -6,10 +6,9 @@ import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { TONES } from '../admin/ui/tones'
 import { AssetCode } from '../equipment/badges'
-import { CATEGORY_LABEL } from '../failures/failuresApi'
 import { WorkOrderNumber } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
-import { investigationsApi } from './investigationsApi'
+import { investigationsApi, investigationSubject } from './investigationsApi'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -76,7 +75,7 @@ export function OverdueInvestigationsPanel({
                   {investigation.equipment && (
                     <AssetCode code={investigation.equipment.assetCode} />
                   )}
-                  <span>{CATEGORY_LABEL[investigation.category]} failure</span>
+                  <span>{investigationSubject(investigation)}</span>
                 </Flex>
                 <Typography.Text type="danger" style={{ fontSize: 13 }}>
                   Due {dateFormat.format(dayjs(investigation.dueDate).toDate())} ·{' '}

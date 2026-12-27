@@ -403,29 +403,39 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - Events: `RepeatFailureDetected`, `InvestigationAssigned`, `InvestigationCompleted`, `InvestigationReopened`, `InvestigationEffectivenessChecked`, `CapaActionAssigned`, `CapaActionVerified` (for notifications and the audit trail).
 - Frontend: `/investigations` (list, overdue filter) and `/investigations/{id}` (fishbone, 5 Whys editor, findings, actions with start/done/verify, assign, complete, reopen, cancel); breakdown reports link to their investigation and managers can open one from a report; the dashboard shows overdue investigations to maintenance managers.
 
-### Maintenance recommendations (US-13.1, US-13.2)
+### Maintenance recommendations (US-13.1 to US-13.4)
 
 | Endpoint | Permission | What it does |
 | --- | --- | --- |
-| `GET /recommendations`, `GET /recommendations/{id}` | `RECOMMENDATION_READ` | Most urgent first; filters `status`, `rule`, `priority`, `subjectId`; sort by `priority`, `generatedAt` or `number`. Each one carries its evidence, the decision and the work it led to. |
-| `GET /recommendations/summary` | `RECOMMENDATION_READ` | How many wait for a decision, how many of those are High or Critical, how many are accepted and not finished, and when the rules last ran. |
+| `GET /recommendations`, `GET /recommendations/{id}` | `RECOMMENDATION_READ` | Most urgent first; filters `status`, `rule`, `priority`, `subjectId`, and `toConfirm=true` for measured results waiting for a manager; sort by `priority`, `generatedAt` or `number`. Each one carries its evidence, the decision, the work it led to and, once completed, its `effect`. |
+| `GET /recommendations/summary` | `RECOMMENDATION_READ` | How many wait for a decision, how many of those are High or Critical, how many are accepted and not finished, how many results wait to be confirmed, and when the rules last ran. |
 | `POST /recommendations/{id}/accept` | `RECOMMENDATION_REVIEW`, or `INVENTORY_MANAGE` for a stock recommendation | Optional note. Starts the work (see the table below); 422 `PROBLEM_ALREADY_SOLVED` when nothing is left to start. |
 | `POST /recommendations/{id}/reject` | the same | Reason required. The rule stays quiet about this problem for 30 days (`workix.recommendation.quiet-after-rejection`), unless it goes away and comes back. |
+| `POST /recommendations/{id}/effectiveness` | the same | Confirms whether a completed one helped: `IMPROVED`, `NO_CHANGE` or `WORSE`, with an optional note. 422 `REVIEW_NOT_READY` until it was measured. |
 
 | Rule | Finds | Accepting it | Runs |
 | --- | --- | --- | --- |
 | `REPEAT_FAILURE` | The same kind of failure on one machine as often as the organization's repeat failure settings (US-10.1) | Links the open investigation, or opens one | At night and on `FailureReported` |
 | `PM_OVERDUE` | Preventive maintenance overdue (due date + grace period) by more than `pmOverdueDays` (settings, default 3) | Links or creates the work order of every overdue schedule | At night |
-| `CRITICAL_STOCK_LOW` | A critical spare (`spare_part.critical`, `V38`) with less available than its minimum stock | Only an acknowledgement | At night and on `CriticalStockChanged` |
+| `CRITICAL_STOCK_LOW` | A critical spare (`spare_part.critical`, `V38`) with less available than its minimum stock | Creates a draft purchase request once purchase requests exist (see below); until then only an acknowledgement | At night and on `CriticalStockChanged` |
+| `MTBF_DECLINING` | Mean time between failures at least 20% lower than in the period before (two periods of 90 days, at least 3 failures in each) | Opens an investigation of the machine | At night |
+| `MTTR_INCREASING` | Mean time to repair at least 20% higher, the same periods, at least 3 repairs in each | Opens an investigation of the machine | At night |
+| `REPEATED_CORRECTIVE` | 3 corrective work orders on one machine within 60 days, cancelled ones not counted. A breakdown creates such an order too | Opens an investigation of the machine | At night |
+| `HIGH_DOWNTIME_COST` | Unplanned downtime of one machine that cost more in this month, or the month before, than the monthly limit. Without a limit the rule is off | Opens an investigation of the machine | At night |
 
 - **Lifecycle**: PENDING_REVIEW → REJECTED, or ACCEPTED → IN_PROGRESS (it has work) → COMPLETED when every work order is closed or investigation completed. When all of that work was cancelled it expires, and the rule may raise the problem again. An acknowledged stock recommendation is completed once enough is in stock. A problem that is gone before anyone decided expires.
+- **Limits**: all of them are organization settings (`/settings`, `OrganizationSettingsLookup.recommendationThresholds`). MTBF, MTTR and cost are the figures of the reliability reports (`ReliabilityFigures`), so both always agree.
+- **Investigations from recommendations**: trigger `RECOMMENDATION`, with a `subject` and `recommendationId` instead of a failure category and breakdowns (`V40`). A manager may cancel one. They are not in the 90-day check for similar failures (US-10.6), because the recommendation is reviewed itself.
+- **Draft purchase requests**: `CriticalStockRule` calls the interface `DraftPurchaseRequests` of the inventory module. Nothing implements it before the purchase requests of E09.4: a bean that does is picked up without a change here.
+- **Did it help?** (US-13.4): `EffectivenessReviewJob` runs hourly. When the 90 days after the completion are over it compares the measure of the rule in those days with the 90 days before the problem was found, and stores both with a suggestion in `recommendation_review` (`V41`). A difference below 10% is "no change". A manager confirms the result, which may differ from the suggestion: COMPLETED → EFFECTIVENESS_REVIEWED. Settings: `workix.recommendation.effectiveness`.
+- **Quiet after completion**: a rule that looks back in time does not raise the same problem again until its period no longer contains the time before the work was done.
 - **One per problem**: at most one open recommendation per rule and machine or part (`uk_recommendation_organization_open`), decided under an advisory lock. While it waits its evidence follows the latest figures; from the decision on it stays as the reviewer saw it.
 - **Evidence** (`jsonb`): the measured values, the limits they passed and links to up to 20 records behind them.
 - **Priority**: halfway between the rule's own severity and the machine's criticality, rounded up (`Finding.priority`). A spare has no machine: it counts as High, or as Critical when none is available.
 - **Nightly job**: `RecommendationJob` runs hourly (`workix.recommendation.nightly.cron`) and does each organization once a day after 02:00 in its own time zone, after the preventive work orders of 01:00. A missed night is caught up (`recommendation_run`). With the `local` profile the rules run every minute, so the demo data shows recommendations soon after the start.
 - **Adding a rule**: a value in `RecommendationRule` (and in the check constraint) and a `RuleCheck` bean; the engine does the rest.
 - Events: `RecommendationGenerated` and `RecommendationStatusChanged`, both in the audit trail.
-- Frontend: `/recommendations` (tiles, filters, evidence in the row, accept and reject), `/recommendations/{id}`, and the most urgent ones on the dashboard. The spare part form has a "Critical spare" switch.
+- Frontend: `/recommendations` (tiles, filters, evidence in the row, accept, reject and confirm the result), `/recommendations/{id}`, and the most urgent ones on the dashboard. The spare part form has a "Critical spare" switch.
 
 ### In-app notifications (US-11.1)
 

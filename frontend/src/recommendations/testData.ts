@@ -35,7 +35,9 @@ export function recommendation(overrides: Partial<Recommendation> = {}): Recomme
     closedAt: null,
     closingNote: null,
     actions: [],
+    effect: null,
     mayReview: true,
+    mayConfirm: false,
     version: 2,
     ...overrides,
   }
@@ -57,6 +59,33 @@ export const lowStock = recommendation({
   },
 })
 
+/** Completed more than 90 days ago, and measured. */
+export const measured = recommendation({
+  id: 'rec-3',
+  numberLabel: 'REC-000003',
+  rule: 'MTBF_DECLINING',
+  status: 'COMPLETED',
+  summary:
+    'It ran 60 hours between failures in the last 90 days, 40% less than the 100 hours before.',
+  mayReview: false,
+  mayConfirm: true,
+  effect: {
+    dueOn: null,
+    measure: 'Mean time between failures',
+    unit: 'hours',
+    before: 60,
+    after: 105,
+    beforePeriod: { from: '2026-03-05', to: '2026-06-02' },
+    afterPeriod: { from: '2026-06-21', to: '2026-09-18' },
+    suggested: 'IMPROVED',
+    note: null,
+    outcome: null,
+    confirmedAt: null,
+    confirmedBy: null,
+    confirmationNote: null,
+  },
+})
+
 /** The calls the recommendation pages make. */
 export function mockRecommendationPages(items: Recommendation[] = [recommendation()]) {
   vi.spyOn(recommendationsApi, 'list').mockResolvedValue(page(items))
@@ -65,6 +94,7 @@ export function mockRecommendationPages(items: Recommendation[] = [recommendatio
     pending: 4,
     urgent: 2,
     accepted: 1,
+    toConfirm: 3,
     lastRunAt: '2026-12-02T02:00:00Z',
   })
 }

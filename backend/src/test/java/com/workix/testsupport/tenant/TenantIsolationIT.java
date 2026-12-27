@@ -109,6 +109,8 @@ class TenantIsolationIT {
                     + "endpoint; another organization's is checked to be 404 in RecommendationsIT"),
             Map.entry("POST /api/v1/recommendations/{id}/reject", "found by the rules, so there is no create "
                     + "endpoint; another organization's is checked to be 404 in RecommendationsIT"),
+            Map.entry("POST /api/v1/recommendations/{id}/effectiveness", "found by the rules, so there is no create "
+                    + "endpoint; another organization's is checked to be 404 in RecommendationsIT"),
             Map.entry("GET /api/v1/test/permission-probe/", "test-only permission probes, no records"),
             Map.entry("GET " + TenantFixtureApi.LEAKY_PATH + "/{id}",
                     "deliberately leaky test fixture; the suite's self-test proves it is caught"));

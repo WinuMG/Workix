@@ -13,12 +13,14 @@ public enum RecommendationStatus {
     ACCEPTED,
     /** Accepted, and the work order or investigation it led to is being worked on. */
     IN_PROGRESS,
-    /** The work is finished. Final. */
+    /** The work is finished. After 90 days its effect is measured (US-13.4). */
     COMPLETED,
     /** Not followed, with a reason. Final. */
     REJECTED,
     /** The problem was gone before anyone decided, or the work was cancelled. Final. */
-    EXPIRED;
+    EXPIRED,
+    /** A manager confirmed whether it helped. Final. */
+    EFFECTIVENESS_REVIEWED;
 
     /** Not final: at most one recommendation per rule and subject has one of these. */
     public static final Set<RecommendationStatus> OPEN =

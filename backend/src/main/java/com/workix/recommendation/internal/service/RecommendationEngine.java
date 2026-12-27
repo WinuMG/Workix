@@ -1,5 +1,6 @@
 package com.workix.recommendation.internal.service;
 
+import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.recommendation.RecommendationRule;
 import com.workix.recommendation.RecommendationStatus;
 import com.workix.recommendation.internal.domain.Finding;
@@ -16,6 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -41,16 +43,19 @@ class RecommendationEngine {
     private final Map<RecommendationRule, RuleCheck> checks = new EnumMap<>(RecommendationRule.class);
     private final RecommendationRepository recommendations;
     private final RecommendationEvents events;
+    private final OrganizationSettingsLookup settings;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final Duration quietAfterRejection;
 
     RecommendationEngine(List<RuleCheck> checks, RecommendationRepository recommendations,
-            RecommendationEvents events, PlatformTransactionManager transactionManager, Clock clock,
+            RecommendationEvents events, OrganizationSettingsLookup settings,
+            PlatformTransactionManager transactionManager, Clock clock,
             @Value("${workix.recommendation.quiet-after-rejection:30d}") Duration quietAfterRejection) {
         checks.forEach(check -> this.checks.put(check.rule(), check));
         this.recommendations = recommendations;
         this.events = events;
+        this.settings = settings;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.quietAfterRejection = quietAfterRejection;
@@ -116,9 +121,19 @@ class RecommendationEngine {
             }
         } else if (latest != null && latest.getStatus().isOpen()) {
             latest.update(finding.get(), now);
-        } else if (mayRaise && (latest == null || !latest.keepsQuiet(quietAfterRejection, now))) {
+        } else if (mayRaise && (latest == null || !keepsQuiet(latest, now))) {
             raise(rule, subjectId, finding.get(), now);
         }
+    }
+
+    /** Rejected a short while ago, or completed so recently that the rule still sees the time before. */
+    private boolean keepsQuiet(Recommendation latest, Instant now) {
+        return switch (latest.getStatus()) {
+            case COMPLETED, EFFECTIVENESS_REVIEWED -> LocalDate.ofInstant(now, settings.timeZone())
+                    .isBefore(check(latest.getRule()).quietUntil(
+                            LocalDate.ofInstant(latest.getClosedAt(), settings.timeZone())));
+            default -> latest.keepsQuiet(quietAfterRejection, now);
+        };
     }
 
     private void clear(Recommendation latest, Instant now) {

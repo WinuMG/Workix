@@ -1,5 +1,6 @@
 package com.workix.failureanalysis.internal.service;
 
+import com.workix.failureanalysis.EquipmentInvestigations;
 import com.workix.failureanalysis.FailureAnalysisErrorCode;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.InvestigationStatus;
@@ -41,9 +42,9 @@ import java.util.stream.Collectors;
  * per kind, so two reports at the same moment cannot both open one.
  */
 @Component
-class InvestigationRecords implements Investigations {
+class InvestigationRecords implements Investigations, EquipmentInvestigations {
 
-    /** How long an investigation the system opens has, from the day of the failure. */
+    /** How long an investigation the system opens has, from the day of the failure or the accepted recommendation. */
     static final int DAYS_TO_INVESTIGATE = 14;
 
     static final Set<InvestigationStatus> ACTIVE = EnumSet.of(InvestigationStatus.OPEN,
@@ -182,6 +183,15 @@ class InvestigationRecords implements Investigations {
                             + Investigation.formatNumber(existing.number()) + ".");
         }
         return investigations.saveAndFlush(newInvestigation(report, InvestigationTrigger.MANUAL, by));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID open(UUID equipmentId, String subject, UUID recommendationId, UUID openedBy) {
+        reports.lockUntilCommit("investigation_number:" + organization());
+        LocalDate today = LocalDate.ofInstant(clock.instant(), settings.timeZone());
+        return investigations.saveAndFlush(Investigation.forRecommendation(investigations.findHighestNumber() + 1,
+                equipmentId, subject, recommendationId, today.plusDays(DAYS_TO_INVESTIGATE), openedBy)).getId();
     }
 
     /** All counted failures of one kind are decided one after the other. */

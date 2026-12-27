@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -35,6 +36,14 @@ public interface RecommendationRepository extends JpaRepository<Recommendation, 
 
     @Query("select r.id from Recommendation r where r.status = :status order by r.number")
     List<UUID> findIdsByStatus(@Param("status") RecommendationStatus status);
+
+    /** Completed before this moment, and their effect was not measured yet (US-13.4). */
+    @Query("""
+            select r.id from Recommendation r
+            where r.status = com.workix.recommendation.RecommendationStatus.COMPLETED and r.closedAt < :before
+              and not exists (select v.id from RecommendationReview v where v.recommendationId = r.id)
+            order by r.closedAt, r.id""")
+    List<UUID> findIdsToMeasure(@Param("before") Instant before);
 
     /** Recommendations waiting for this work order or investigation. */
     @Query("""

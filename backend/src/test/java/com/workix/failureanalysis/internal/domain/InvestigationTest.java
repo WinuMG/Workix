@@ -56,6 +56,26 @@ class InvestigationTest {
         assertThat(investigation.coveredReportIds()).hasSize(1);
     }
 
+    /** Opened by accepting a recommendation (US-13.3): about the machine, not about a breakdown. */
+    @Test
+    void oneFromARecommendationCoversNoFailureAndCanBeCancelled() {
+        UUID press = UUID.randomUUID();
+        UUID recommendation = UUID.randomUUID();
+        Investigation investigation = Investigation.forRecommendation(8, press, "Repairs take longer than before",
+                recommendation, DUE, manager);
+
+        assertThat(investigation.getTrigger()).isEqualTo(InvestigationTrigger.RECOMMENDATION);
+        assertThat(investigation.getSubject()).isEqualTo("Repairs take longer than before");
+        assertThat(investigation.getRecommendationId()).isEqualTo(recommendation);
+        assertThat(investigation.getCategory()).isNull();
+        assertThat(investigation.coveredReportIds()).isEmpty();
+        assertThatThrownBy(() -> Investigation.forRecommendation(9, press, " ", recommendation, DUE, manager))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        investigation.cancel("Not worth it", manager, NOW);
+        assertThat(investigation.getStatus()).isEqualTo(InvestigationStatus.CANCELLED);
+    }
+
     @Test
     void assigningOrWorkingOnItPutsItInProgress() {
         Investigation investigation = investigation(InvestigationTrigger.SEVERITY);

@@ -1,5 +1,13 @@
-import { Alert, Form, Input, Modal, Typography } from 'antd'
-import { RULE, recommendationsApi, type Recommendation } from './recommendationsApi'
+import { Alert, Form, Input, Modal, Radio, Typography } from 'antd'
+import { EffectFigures } from './RecommendationEffect'
+import {
+  OUTCOME,
+  OUTCOMES,
+  RULE,
+  recommendationsApi,
+  type Recommendation,
+  type ReviewOutcome,
+} from './recommendationsApi'
 import { useRecommendationChange } from './useRecommendationChange'
 
 interface DialogProps {
@@ -105,6 +113,63 @@ export function RejectDialog({ recommendation, open, onClose }: DialogProps) {
             { max: 500 },
           ]}
         >
+          <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} />
+        </Form.Item>
+      </Form>
+    </Modal>
+  )
+}
+
+/**
+ * Confirms whether a completed recommendation helped (US-13.4, sub-task 13.4.2). What the figures suggest is chosen
+ * already; the manager may know better, for example that the machine stood still.
+ */
+export function ConfirmEffectDialog({ recommendation, open, onClose }: DialogProps) {
+  const [form] = Form.useForm<{ outcome: ReviewOutcome; note?: string }>()
+  const confirm = useRecommendationChange(
+    ({ outcome, note }: { outcome: ReviewOutcome; note?: string }) =>
+      recommendationsApi.confirmEffect(recommendation.id, {
+        outcome,
+        note: note?.trim() || null,
+        version: recommendation.version,
+      }),
+    { success: (saved) => `Result of ${saved.numberLabel} confirmed.`, onDone: onClose },
+  )
+
+  return (
+    <Modal
+      title={`Did ${recommendation.numberLabel} help?`}
+      open={open}
+      onCancel={onClose}
+      onOk={() => form.submit()}
+      okText="Confirm result"
+      confirmLoading={confirm.isPending}
+      destroyOnHidden
+      afterOpenChange={(visible) => visible && confirm.clearError()}
+    >
+      <Problem recommendation={recommendation} />
+      {recommendation.effect && <EffectFigures effect={recommendation.effect} />}
+      {confirm.error && (
+        <Alert type="error" title={confirm.error} showIcon style={{ marginTop: 16 }} />
+      )}
+      <Form
+        form={form}
+        layout="vertical"
+        preserve={false}
+        style={{ marginTop: 16 }}
+        initialValues={{ outcome: recommendation.effect?.suggested ?? undefined }}
+        onFinish={(values) => confirm.mutate(values)}
+      >
+        <Form.Item
+          name="outcome"
+          label="Result"
+          rules={[{ required: true, message: 'Choose a result.' }]}
+        >
+          <Radio.Group
+            options={OUTCOMES.map((value) => ({ value, label: OUTCOME[value].label }))}
+          />
+        </Form.Item>
+        <Form.Item name="note" label="Note (optional)" rules={[{ max: 500 }]}>
           <Input.TextArea autoSize={{ minRows: 2, maxRows: 4 }} />
         </Form.Item>
       </Form>

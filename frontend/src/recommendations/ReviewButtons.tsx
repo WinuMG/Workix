@@ -1,10 +1,13 @@
-import { CheckOutlined, CloseOutlined } from '@ant-design/icons'
+import { CheckOutlined, CloseOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
 import { Button, Flex } from 'antd'
 import { useState } from 'react'
-import { AcceptDialog, RejectDialog } from './RecommendationDialogs'
+import { AcceptDialog, ConfirmEffectDialog, RejectDialog } from './RecommendationDialogs'
 import type { Recommendation } from './recommendationsApi'
 
-/** Accept and reject, for someone who may decide this recommendation now; nothing for everyone else. */
+/**
+ * What the logged-in user may decide now: accept or reject a new recommendation, or confirm the result of a completed
+ * one. Nothing for everyone else.
+ */
 export function ReviewButtons({
   recommendation,
   size,
@@ -12,7 +15,7 @@ export function ReviewButtons({
   recommendation: Recommendation
   size?: 'small'
 }) {
-  const [dialog, setDialog] = useState<'accept' | 'reject' | null>(null)
+  const [dialog, setDialog] = useState<'accept' | 'reject' | 'confirm' | null>(null)
   const close = () => setDialog(null)
 
   return (
@@ -38,8 +41,24 @@ export function ReviewButtons({
           </Button>
         </Flex>
       )}
+      {recommendation.mayConfirm && (
+        <Button
+          type="primary"
+          size={size}
+          icon={<SafetyCertificateOutlined />}
+          aria-label={`Confirm the result of ${recommendation.numberLabel}`}
+          onClick={() => setDialog('confirm')}
+        >
+          Confirm result
+        </Button>
+      )}
       <AcceptDialog recommendation={recommendation} open={dialog === 'accept'} onClose={close} />
       <RejectDialog recommendation={recommendation} open={dialog === 'reject'} onClose={close} />
+      <ConfirmEffectDialog
+        recommendation={recommendation}
+        open={dialog === 'confirm'}
+        onClose={close}
+      />
     </>
   )
 }

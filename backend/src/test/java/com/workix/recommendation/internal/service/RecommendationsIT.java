@@ -21,6 +21,9 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -65,6 +68,9 @@ class RecommendationsIT {
 
     @Autowired
     NightlyRecommendations nightly;
+
+    @Autowired
+    EffectivenessReviews effectiveness;
 
     UUID organization;
     UserAccount managerAccount;
@@ -311,7 +317,9 @@ class RecommendationsIT {
         awaitStatus(recommendation, "COMPLETED");
         advance(Duration.ofDays(1));
         runAtNight();
-        assertThat(ids(manager, "")).as("solved, so not recommended again").containsExactly(recommendation);
+        // By its rule: the work orders of the breakdowns are a repeated corrective recommendation of their own.
+        assertThat(ids(manager, "?rule=REPEAT_FAILURE")).as("solved, so not recommended again")
+                .containsExactly(recommendation);
     }
 
     void completeInvestigation(String id) throws Exception {
@@ -458,6 +466,159 @@ class RecommendationsIT {
         call(manager, get(PATH + "/summary"), null).andExpect(jsonPath("$.pending").value(1))
                 .andExpect(jsonPath("$.urgent").value(1)).andExpect(jsonPath("$.accepted").value(0))
                 .andExpect(jsonPath("$.lastRunAt").isNotEmpty());
+    }
+
+    void correctiveOrders(int times) throws Exception {
+        for (int i = 0; i < times; i++) {
+            call(manager, post(ORDERS), """
+                    {"equipmentId":"%s","type":"CORRECTIVE","title":"Fix leak","priority":"LOW"}""".formatted(press))
+                    .andExpect(status().isCreated());
+        }
+    }
+
+    int measure() {
+        return TenantContext.callAs(organization, effectiveness::measureDue);
+    }
+
+    /** US-13.3 and US-13.4 from end to end. */
+    @Test
+    void repeatedCorrectiveWorkIsInvestigatedAndItsEffectConfirmedAfterNinetyDays() throws Exception {
+        correctiveOrders(3);
+        assertThat(runAtNight()).isTrue();
+        String recommendation = only("?rule=REPEATED_CORRECTIVE");
+        assertThat(JsonPath.<Object>read(read(recommendation), "$.effect")).isNull();
+
+        String investigation = JsonPath.read(body(decide(manager, recommendation, "accept", "")
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.actions[0].type").value("INVESTIGATION"))), "$.actions[0].targetId");
+        call(manager, get(INVESTIGATIONS + "/" + investigation), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.trigger").value("RECOMMENDATION"))
+                .andExpect(jsonPath("$.recommendationId").value(recommendation))
+                .andExpect(jsonPath("$.equipment.id").value(press))
+                .andExpect(jsonPath("$.subject").value("It needs corrective work again and again"))
+                .andExpect(jsonPath("$.category").isEmpty())
+                .andExpect(jsonPath("$.reports.length()").value(0));
+
+        completeInvestigation(investigation);
+        awaitStatus(recommendation, "COMPLETED");
+        call(manager, get(PATH + "/" + recommendation), null)
+                .andExpect(jsonPath("$.effect.dueOn").value("2027-02-01"))
+                .andExpect(jsonPath("$.effect.suggested").isEmpty())
+                .andExpect(jsonPath("$.mayConfirm").value(false));
+        decide(manager, recommendation, "effectiveness", "\"outcome\":\"IMPROVED\",")
+                .andExpect(status().isUnprocessableContent())
+                .andExpect(jsonPath("$.code").value("REVIEW_NOT_READY"));
+
+        // The orders are still within 60 days, but from before the work: not recommended again.
+        advance(Duration.ofDays(1));
+        runAtNight();
+        assertThat(ids(manager, "?status=PENDING_REVIEW")).isEmpty();
+
+        advance(Duration.ofDays(89));
+        assertThat(measure()).as("the 90th day is not over").isZero();
+        advance(Duration.ofDays(1));
+        assertThat(measure()).isOne();
+        assertThat(measure()).as("measured once").isZero();
+        call(manager, get(PATH + "/" + only("?toConfirm=true")), null)
+                .andExpect(jsonPath("$.effect.before").value(3))
+                .andExpect(jsonPath("$.effect.after").value(0))
+                .andExpect(jsonPath("$.effect.afterPeriod.from").value("2026-11-03"))
+                .andExpect(jsonPath("$.effect.afterPeriod.to").value("2027-01-31"))
+                .andExpect(jsonPath("$.effect.suggested").value("IMPROVED"))
+                .andExpect(jsonPath("$.effect.outcome").isEmpty())
+                .andExpect(jsonPath("$.mayConfirm").value(true));
+        call(manager, get(PATH + "/summary"), null).andExpect(jsonPath("$.toConfirm").value(1));
+
+        String confirm = PATH + "/" + recommendation + "/effectiveness";
+        call(technician, post(confirm), "{\"outcome\":\"IMPROVED\",\"version\":0}").andExpect(status().isForbidden());
+        String stranger = logIn(testUsers.create(UUID.randomUUID(), "MAINTENANCE_MANAGER"));
+        call(stranger, post(confirm), "{\"outcome\":\"IMPROVED\",\"version\":0}").andExpect(status().isNotFound());
+        call(manager, post(confirm), "{\"version\":0}").andExpect(status().isBadRequest());
+
+        // The manager decides, not the suggestion.
+        decide(manager, recommendation, "effectiveness", "\"outcome\":\"NO_CHANGE\",\"note\":\"It stood still\",")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("EFFECTIVENESS_REVIEWED"))
+                .andExpect(jsonPath("$.effect.suggested").value("IMPROVED"))
+                .andExpect(jsonPath("$.effect.outcome").value("NO_CHANGE"))
+                .andExpect(jsonPath("$.effect.confirmationNote").value("It stood still"))
+                .andExpect(jsonPath("$.effect.confirmedBy.id").value(managerAccount.getId().toString()))
+                .andExpect(jsonPath("$.mayConfirm").value(false));
+        decide(manager, recommendation, "effectiveness", "\"outcome\":\"IMPROVED\",")
+                .andExpect(status().isConflict());
+        assertThat(ids(manager, "?toConfirm=true")).isEmpty();
+        assertThat(jdbc.queryForObject("""
+                select count(*) from audit_log where organization_id = ? and actor_id = ?
+                and changes -> 'status' ->> 'after' = 'EFFECTIVENESS_REVIEWED'""", Long.class, organization,
+                managerAccount.getId())).isOne();
+    }
+
+    @Test
+    void twoCorrectiveOrdersAreNotARecommendation() throws Exception {
+        correctiveOrders(2);
+        runAtNight();
+        assertThat(ids(manager, "")).isEmpty();
+    }
+
+    /** A breakdown as history, from 10:00 UTC. */
+    void breakdown(int number, String day, int hours) {
+        UUID report = UUID.randomUUID();
+        OffsetDateTime start = LocalDate.parse(day).atTime(10, 0).atOffset(ZoneOffset.UTC);
+        jdbc.update("""
+                insert into failure_report (id, created_at, updated_at, organization_id, number, equipment_id,
+                    failed_at, symptoms, equipment_stopped, category, status, reported_severity, reported_impact,
+                    reported_safety_risk, severity, production_impact, safety_risk, reported_by)
+                values (?, now(), now(), ?, ?, ?::uuid, ?, 'Leak', true, 'HYDRAULIC', 'REPORTED', 3, 3, 2, 3, 3, 2, ?)""",
+                report, organization, number, press, start, managerAccount.getId());
+        jdbc.update("""
+                insert into downtime_event (id, created_at, updated_at, organization_id, equipment_id, started_at,
+                    ended_at, reason, production_impact, source, failure_report_id)
+                values (gen_random_uuid(), now(), now(), ?, ?::uuid, ?, ?, 'BREAKDOWN', 'STOPPED', 'MANUAL', ?)""",
+                organization, press, start, start.plusHours(hours), report);
+    }
+
+    /** Three breakdowns of an hour in the 90 days before, and six of three hours in the last 90 days. */
+    void becomingWorse(Integer costLimit) {
+        jdbc.update("""
+                insert into organization_settings (id, created_at, updated_at, organization_id, time_zone, currency,
+                    default_downtime_cost_per_hour, rec_monthly_downtime_cost_threshold)
+                values (gen_random_uuid(), now(), now(), ?, 'UTC', 'USD', 150, ?)""", organization, costLimit);
+        List<String> days = List.of("2026-05-12", "2026-06-16", "2026-07-14", "2026-08-11", "2026-08-25",
+                "2026-09-15", "2026-10-06", "2026-10-13", "2026-10-20");
+        for (int i = 0; i < days.size(); i++) {
+            breakdown(1000 + i, days.get(i), i < 3 ? 1 : 3);
+        }
+    }
+
+    @Test
+    void failuresRepairsAndCostsAreRecommendedAndInvestigated() throws Exception {
+        becomingWorse(1000);
+        runAtNight();
+
+        for (String rule : List.of("MTBF_DECLINING", "MTTR_INCREASING", "HIGH_DOWNTIME_COST")) {
+            String recommendation = only("?rule=" + rule);
+            String investigation = JsonPath.read(body(decide(manager, recommendation, "accept", "")
+                    .andExpect(status().isOk())), "$.actions[0].targetId");
+            call(manager, get(INVESTIGATIONS + "/" + investigation), null).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.recommendationId").value(recommendation));
+        }
+        call(manager, get(PATH + "/" + only("?rule=MTTR_INCREASING")), null)
+                .andExpect(jsonPath("$.summary").value("A repair took 3 hours on average in the last 90 days, "
+                        + "200% longer than the 1 hour before."))
+                .andExpect(jsonPath("$.evidence.records[0].type").value("FAILURE_REPORT"));
+        call(manager, get(PATH + "/" + only("?rule=HIGH_DOWNTIME_COST")), null)
+                .andExpect(jsonPath("$.summary").value("Its unplanned downtime in October 2026 cost 1,350.00 USD, "
+                        + "the limit is 1,000.00 USD."));
+        assertThat(JsonPath.<Integer>read(body(call(manager, get(INVESTIGATIONS + "?equipmentId=" + press), null)
+                .andExpect(status().isOk())), "$.totalElements")).isGreaterThanOrEqualTo(3);
+    }
+
+    @Test
+    void withoutACostLimitThatRuleIsOff() throws Exception {
+        becomingWorse(null);
+        runAtNight();
+        assertThat(ids(manager, "?rule=HIGH_DOWNTIME_COST")).isEmpty();
+        assertThat(ids(manager, "?rule=MTBF_DECLINING")).hasSize(1);
     }
 
     /** The tenant isolation of a record without a create endpoint. */

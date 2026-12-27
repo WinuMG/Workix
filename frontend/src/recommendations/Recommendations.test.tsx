@@ -5,7 +5,7 @@ import { routes } from '../app/routes'
 import { Permission } from '../auth/permissions'
 import { apiProblem, renderRoutes, signIn } from '../test/utils'
 import { recommendationsApi } from './recommendationsApi'
-import { lowStock, mockRecommendationPages, recommendation } from './testData'
+import { lowStock, measured, mockRecommendationPages, recommendation } from './testData'
 
 const manager = [
   Permission.RECOMMENDATION_READ,
@@ -147,6 +147,102 @@ describe('deciding a recommendation', () => {
     expect(
       await within(dialog).findByText('The problem was solved in the meantime.'),
     ).toBeInTheDocument()
+  })
+})
+
+describe('confirming whether it helped', () => {
+  it('lists the results to confirm from their tile', async () => {
+    await signIn(manager)
+    renderRoutes(routes, '/recommendations')
+
+    await userEvent.click(await screen.findByRole('button', { name: /results to confirm/i }))
+
+    await waitFor(() =>
+      expect(recommendationsApi.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ toConfirm: true, status: undefined }),
+      ),
+    )
+  })
+
+  it('shows both periods and confirms another result than the suggested one', async () => {
+    const confirm = vi
+      .spyOn(recommendationsApi, 'confirmEffect')
+      .mockResolvedValue({ ...measured, status: 'EFFECTIVENESS_REVIEWED' })
+    mockRecommendationPages([measured])
+    await signIn(manager)
+    renderRoutes(routes, '/recommendations/rec-3')
+
+    expect(await screen.findByText('60 hours')).toBeInTheDocument()
+    expect(screen.getByText('105 hours')).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm the result of REC-000003' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('radio', { name: 'Improved' })).toBeChecked()
+    await userEvent.click(within(dialog).getByRole('radio', { name: 'No change' }))
+    await userEvent.type(within(dialog).getByLabelText('Note (optional)'), 'It stood still')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm result' }))
+
+    await waitFor(() =>
+      expect(confirm).toHaveBeenCalledWith('rec-3', {
+        outcome: 'NO_CHANGE',
+        note: 'It stood still',
+        version: 2,
+      }),
+    )
+  })
+
+  it('asks for a result when nothing could be measured', async () => {
+    const confirm = vi.spyOn(recommendationsApi, 'confirmEffect')
+    mockRecommendationPages([
+      {
+        ...measured,
+        effect: {
+          ...measured.effect!,
+          before: null,
+          after: null,
+          suggested: null,
+          note: 'There were no repairs in one of the periods.',
+        },
+      },
+    ])
+    await signIn(manager)
+    renderRoutes(routes, '/recommendations/rec-3')
+
+    expect(
+      await screen.findByText('There were no repairs in one of the periods.'),
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm the result of REC-000003' }))
+    const dialog = await screen.findByRole('dialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Confirm result' }))
+    expect(await within(dialog).findByText('Choose a result.')).toBeInTheDocument()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('says when it will be measured, and who confirmed it afterwards', async () => {
+    const waiting = { ...measured.effect!, dueOn: '2027-02-01', measure: null, suggested: null }
+    mockRecommendationPages([{ ...measured, effect: waiting, mayConfirm: false }])
+    await signIn(manager)
+    const { unmount } = renderRoutes(routes, '/recommendations/rec-3')
+    expect(await screen.findByText(/measured on/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /confirm the result/i })).not.toBeInTheDocument()
+    unmount()
+
+    mockRecommendationPages([
+      {
+        ...measured,
+        status: 'EFFECTIVENESS_REVIEWED',
+        mayConfirm: false,
+        effect: {
+          ...measured.effect!,
+          outcome: 'IMPROVED',
+          confirmedAt: '2026-09-20T08:00:00Z',
+          confirmedBy: { id: 'user-1', fullName: 'Mara Manager' },
+        },
+      },
+    ])
+    renderRoutes(routes, '/recommendations/rec-3')
+    expect(await screen.findByText(/confirmed by mara manager/i)).toBeInTheDocument()
+    expect(screen.getByText('Improved')).toBeInTheDocument()
   })
 })
 

@@ -1,9 +1,12 @@
 package com.workix.recommendation.internal.service;
 
 import com.workix.recommendation.RecommendationRule;
+import com.workix.recommendation.internal.domain.Comparison;
 import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
+import com.workix.recommendation.internal.domain.ReviewPeriods;
 
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -29,9 +32,26 @@ interface RuleCheck {
      *
      * @return the work, empty when nothing is left to do
      */
-    List<Work> startWork(UUID subjectId, UUID acceptedBy);
+    List<Work> startWork(UUID subjectId, Acceptance acceptance);
 
-    /** Whether accepting is only an acknowledgement, without work to follow. */
+    /** Which recommendation was accepted, and by whom. */
+    record Acceptance(UUID recommendationId, UUID by) {
+    }
+
+    /**
+     * Until when the rule stays quiet after its recommendation was completed: figures that look back still contain the
+     * time before the work was done, and would raise the same problem again the next night.
+     *
+     * @return the first day it may speak up again; by default the day of the completion
+     */
+    default LocalDate quietUntil(LocalDate completedOn) {
+        return completedOn;
+    }
+
+    /** The measure of the rule before the recommendation was found and after it was completed (US-13.4). */
+    Comparison compare(UUID subjectId, ReviewPeriods periods);
+
+    /** Whether accepting can be only an acknowledgement, without work to follow. */
     default boolean acknowledgedOnly() {
         return false;
     }

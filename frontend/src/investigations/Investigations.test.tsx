@@ -19,6 +19,41 @@ beforeEach(() => {
   ])
 })
 
+describe('an investigation a recommendation led to', () => {
+  const recommended = {
+    trigger: 'RECOMMENDATION',
+    category: null,
+    subject: 'Repairs take longer than before',
+  } as const
+
+  it('is listed with what it is about instead of a kind of failure', async () => {
+    mockInvestigationPages([summary(recommended)])
+    await signIn(technician)
+    renderRoutes(routes, '/investigations')
+    expect(await screen.findByText('Repairs take longer than before')).toBeInTheDocument()
+  })
+
+  it('leads back to the recommendation, has no breakdowns and can be cancelled', async () => {
+    mockInvestigationPages()
+    vi.spyOn(investigationsApi, 'get').mockResolvedValue(
+      investigation({ ...recommended, recommendationId: 'rec-1', reports: [] }),
+    )
+    await signIn([...manager, Permission.RECOMMENDATION_READ])
+    renderRoutes(routes, '/investigations/inv-1')
+
+    expect(
+      await screen.findByRole('heading', { name: 'PRS-01: Repairs take longer than before' }),
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /the recommendation/i })).toHaveAttribute(
+      'href',
+      '/recommendations/rec-1',
+    )
+    expect(screen.queryByText('Breakdowns')).not.toBeInTheDocument()
+    expect(screen.queryByText('Did it work?')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /cancel/i })).toBeInTheDocument()
+  })
+})
+
 describe('the investigation list', () => {
   it('shows what is still to be done and flags overdue ones', async () => {
     await signIn(technician)

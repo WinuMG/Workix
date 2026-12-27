@@ -14,7 +14,7 @@ import java.time.Instant;
 import java.util.Objects;
 import java.util.UUID;
 
-/** A work order or investigation an accepted recommendation led to (US-13.2). */
+/** A work order, investigation or purchase request an accepted recommendation led to (US-13.2, US-13.3). */
 @Entity
 @Table(name = "recommendation_action")
 public class RecommendationAction extends OrganizationOwnedEntity {
@@ -46,7 +46,7 @@ public class RecommendationAction extends OrganizationOwnedEntity {
         this.targetId = work.targetId();
     }
 
-    /** The work order or investigation something led to. */
+    /** The work order, investigation or purchase request something led to. */
     public record Work(ActionType type, UUID targetId) {
 
         public Work {

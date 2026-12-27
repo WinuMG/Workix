@@ -42,18 +42,27 @@ public class Investigation extends OrganizationOwnedEntity {
     /** Steps of a 5 Whys chain: usually five, a few more when the cause lies deeper. */
     public static final int MAX_WHYS = 7;
 
+    public static final int MAX_SUBJECT = 200;
+
     @Column(name = "number", nullable = false, updatable = false)
     private long number;
 
-    @Column(name = "failure_report_id", nullable = false, updatable = false)
+    @Column(name = "failure_report_id", updatable = false)
     private UUID failureReportId;
 
     @Column(name = "equipment_id", nullable = false, updatable = false)
     private UUID equipmentId;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "category", nullable = false, length = 20, updatable = false)
+    @Column(name = "category", length = 20, updatable = false)
     private FailureCategory category;
+
+    /** What is investigated when it is not a kind of failure (US-13.3). */
+    @Column(name = "subject", length = MAX_SUBJECT, updatable = false)
+    private String subject;
+
+    @Column(name = "recommendation_id", updatable = false)
+    private UUID recommendationId;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "trigger", nullable = false, length = 20, updatable = false)
@@ -133,6 +142,31 @@ public class Investigation extends OrganizationOwnedEntity {
         this.dueDate = Objects.requireNonNull(dueDate, "dueDate");
         this.openedBy = openedBy;
         cover(report.getId());
+    }
+
+    /**
+     * Opens an investigation of the equipment because a recommendation about it was accepted (US-13.3). It covers no
+     * failure and has no failure category.
+     *
+     * @param subject what is investigated, for example "Repairs take longer than before"
+     */
+    public static Investigation forRecommendation(long number, UUID equipmentId, String subject,
+            UUID recommendationId, LocalDate dueDate, UUID openedBy) {
+        if (number <= 0) {
+            throw new IllegalArgumentException("number must be positive");
+        }
+        if (isBlank(subject) || subject.length() > MAX_SUBJECT) {
+            throw new IllegalArgumentException("The subject needs 1 to " + MAX_SUBJECT + " characters");
+        }
+        Investigation investigation = new Investigation();
+        investigation.number = number;
+        investigation.equipmentId = Objects.requireNonNull(equipmentId, "equipmentId");
+        investigation.subject = subject;
+        investigation.recommendationId = Objects.requireNonNull(recommendationId, "recommendationId");
+        investigation.trigger = InvestigationTrigger.RECOMMENDATION;
+        investigation.dueDate = Objects.requireNonNull(dueDate, "dueDate");
+        investigation.openedBy = Objects.requireNonNull(openedBy, "openedBy");
+        return investigation;
     }
 
     /** {@code INV-000042}: how people refer to an investigation. */
@@ -248,12 +282,12 @@ public class Investigation extends OrganizationOwnedEntity {
     }
 
     /**
-     * Withdraws an investigation opened by mistake; it covers no failure any more. Investigations the system opened
-     * are required (severity, repeat failure) and must be completed instead.
+     * Withdraws an investigation a person opened, by hand or by accepting a recommendation; it covers no failure any
+     * more. Investigations the system opened are required (severity, repeat failure) and must be completed instead.
      */
     public void cancel(String reason, UUID by, Instant at) {
         requireActive("cancel");
-        if (trigger != InvestigationTrigger.MANUAL) {
+        if (trigger != InvestigationTrigger.MANUAL && trigger != InvestigationTrigger.RECOMMENDATION) {
             throw new BusinessRuleException(FailureAnalysisErrorCode.INVESTIGATION_REQUIRED,
                     "This investigation is required (" + trigger.name().toLowerCase(Locale.ROOT).replace('_', ' ')
                             + ") and cannot be cancelled; complete it instead.");
@@ -339,6 +373,17 @@ public class Investigation extends OrganizationOwnedEntity {
         return equipmentId;
     }
 
+    /** What is investigated; empty when {@link #getCategory()} says it. */
+    public String getSubject() {
+        return subject;
+    }
+
+    /** The recommendation that led to it; empty for every other trigger. */
+    public UUID getRecommendationId() {
+        return recommendationId;
+    }
+
+    /** The kind of failure; empty when a recommendation led to it. */
     public FailureCategory getCategory() {
         return category;
     }

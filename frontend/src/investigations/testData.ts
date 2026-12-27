@@ -20,6 +20,7 @@ export function summary(overrides: Partial<InvestigationSummary> = {}): Investig
     status: 'IN_PROGRESS',
     trigger: 'SEVERITY',
     category: 'HYDRAULIC',
+    subject: null,
     equipment: {
       id: 'eq-1',
       assetCode: 'PRS-01',
@@ -81,6 +82,7 @@ export function investigation(overrides: Partial<Investigation> = {}): Investiga
       },
     ],
     alert: null,
+    recommendationId: null,
     whys: [
       { position: 1, question: 'Why did it leak?', answer: 'Seal worn', rootCause: false },
       { position: 2, question: 'Why worn?', answer: 'No lubrication plan', rootCause: true },

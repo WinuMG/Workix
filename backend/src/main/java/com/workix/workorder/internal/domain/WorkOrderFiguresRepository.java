@@ -56,6 +56,33 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
             from WorkOrder w where w.id = :id""")
     Optional<LaborRow> findLabor(@Param("id") UUID id);
 
+    @Query("""
+            select w.equipmentId from WorkOrder w
+            where w.type = com.workix.workorder.WorkOrderType.CORRECTIVE
+              and w.status <> com.workix.workorder.WorkOrderStatus.CANCELLED and w.createdAt >= :since
+            group by w.equipmentId having count(w) >= :count""")
+    List<UUID> findEquipmentWithCorrectiveOrders(@Param("count") long count, @Param("since") Instant since);
+
+    @Query("""
+            select w.id as id, w.number as number, w.title as title, w.createdAt as createdAt from WorkOrder w
+            where w.equipmentId = :equipmentId and w.type = com.workix.workorder.WorkOrderType.CORRECTIVE
+              and w.status <> com.workix.workorder.WorkOrderStatus.CANCELLED
+              and w.createdAt >= :from and w.createdAt < :to
+            order by w.createdAt desc, w.number desc""")
+    List<CorrectiveRow> findCorrective(@Param("equipmentId") UUID equipmentId, @Param("from") Instant from,
+            @Param("to") Instant to);
+
+    interface CorrectiveRow {
+
+        UUID getId();
+
+        long getNumber();
+
+        String getTitle();
+
+        Instant getCreatedAt();
+    }
+
     interface PriorityCount {
 
         WorkOrderPriority getPriority();

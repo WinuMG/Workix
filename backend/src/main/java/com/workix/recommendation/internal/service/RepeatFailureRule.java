@@ -1,25 +1,35 @@
 package com.workix.recommendation.internal.service;
 
 import com.workix.equipment.EquipmentCatalog;
+import com.workix.failureanalysis.EquipmentFailures;
+import com.workix.failureanalysis.EquipmentFailures.FailureSummary;
+import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.RepeatFailures;
 import com.workix.failureanalysis.RepeatFailures.Failure;
 import com.workix.failureanalysis.RepeatFailures.RepeatFailure;
+import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.recommendation.RecommendationRule;
 import com.workix.recommendation.internal.domain.ActionType;
+import com.workix.recommendation.internal.domain.Comparison;
 import com.workix.recommendation.internal.domain.Evidence;
 import com.workix.recommendation.internal.domain.Evidence.LinkedRecord;
 import com.workix.recommendation.internal.domain.Evidence.Metric;
 import com.workix.recommendation.internal.domain.Evidence.RecordType;
 import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
+import com.workix.recommendation.internal.domain.ReviewPeriods;
+import com.workix.recommendation.internal.domain.ReviewPeriods.Days;
 import org.springframework.stereotype.Component;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -32,11 +42,16 @@ import java.util.stream.Collectors;
 class RepeatFailureRule implements RuleCheck {
 
     private final RepeatFailures failures;
+    private final EquipmentFailures reports;
     private final EquipmentCatalog equipment;
+    private final OrganizationSettingsLookup settings;
 
-    RepeatFailureRule(RepeatFailures failures, EquipmentCatalog equipment) {
+    RepeatFailureRule(RepeatFailures failures, EquipmentFailures reports, EquipmentCatalog equipment,
+            OrganizationSettingsLookup settings) {
         this.failures = failures;
+        this.reports = reports;
         this.equipment = equipment;
+        this.settings = settings;
     }
 
     @Override
@@ -87,9 +102,32 @@ class RepeatFailureRule implements RuleCheck {
     }
 
     @Override
-    public List<Work> startWork(UUID equipmentId, UUID acceptedBy) {
+    public List<Work> startWork(UUID equipmentId, Acceptance acceptance) {
         return failures.of(equipmentId).stream()
-                .map(kind -> failures.ensureInvestigation(equipmentId, kind.category(), acceptedBy))
+                .map(kind -> failures.ensureInvestigation(equipmentId, kind.category(), acceptance.by()))
                 .flatMap(Optional::stream).map(id -> new Work(ActionType.INVESTIGATION, id)).toList();
+    }
+
+    /** Only the kinds of failure that repeated before count: another problem says nothing about this work. */
+    @Override
+    public Comparison compare(UUID equipmentId, ReviewPeriods periods) {
+        Map<FailureCategory, Long> before = counts(equipmentId, periods.before());
+        Map<FailureCategory, Long> after = counts(equipmentId, periods.after());
+        int threshold = settings.repeatFailureThreshold();
+        Set<FailureCategory> repeated = before.entrySet().stream().filter(kind -> kind.getValue() >= threshold)
+                .map(Map.Entry::getKey).collect(Collectors.toSet());
+        // The limit may have been lower then.
+        Set<FailureCategory> kinds = repeated.isEmpty() ? before.keySet() : repeated;
+        return Comparison.lowerIsBetter("Failures of the same kind", null, total(before, kinds), total(after, kinds));
+    }
+
+    private Map<FailureCategory, Long> counts(UUID equipmentId, Days days) {
+        return reports.between(equipmentId, days.from().atStartOfDay(settings.timeZone()).toInstant(),
+                        days.to().plusDays(1).atStartOfDay(settings.timeZone()).toInstant()).stream()
+                .collect(Collectors.groupingBy(FailureSummary::category, Collectors.counting()));
+    }
+
+    private static BigDecimal total(Map<FailureCategory, Long> counts, Set<FailureCategory> kinds) {
+        return BigDecimal.valueOf(kinds.stream().mapToLong(kind -> counts.getOrDefault(kind, 0L)).sum());
     }
 }

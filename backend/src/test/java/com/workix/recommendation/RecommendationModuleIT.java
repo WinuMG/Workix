@@ -1,9 +1,13 @@
 package com.workix.recommendation;
 
+import com.workix.analytics.ReliabilityFigures;
 import com.workix.equipment.Criticality;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
 import com.workix.equipment.EquipmentStatus;
+import com.workix.failureanalysis.DowntimeHistory;
+import com.workix.failureanalysis.EquipmentFailures;
+import com.workix.failureanalysis.EquipmentInvestigations;
 import com.workix.failureanalysis.FailureCategory;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.failureanalysis.InvestigationCompleted;
@@ -30,8 +34,10 @@ import com.workix.organization.OrganizationSettingsLookup.RecommendationThreshol
 import com.workix.recommendation.internal.service.RecommendationService;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
+import com.workix.workorder.CorrectiveOrders;
 import com.workix.workorder.WorkOrderDirectory;
 import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
+import com.workix.workorder.WorkOrderFigures;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderStatus;
 import com.workix.workorder.WorkOrderStatusChanged;
@@ -91,6 +97,24 @@ class RecommendationModuleIT {
 
     @MockitoBean
     WorkOrderDirectory workOrders;
+
+    @MockitoBean
+    EquipmentFailures failures;
+
+    @MockitoBean
+    EquipmentInvestigations equipmentInvestigations;
+
+    @MockitoBean
+    DowntimeHistory downtime;
+
+    @MockitoBean
+    ReliabilityFigures reliability;
+
+    @MockitoBean
+    CorrectiveOrders correctiveOrders;
+
+    @MockitoBean
+    WorkOrderFigures workOrderFigures;
 
     @MockitoBean
     OrganizationSettingsLookup settings;
@@ -186,7 +210,7 @@ class RecommendationModuleIT {
     @Test
     void aShortCriticalSpareIsRecommendedAtOnce(Scenario scenario) {
         given(spares.find(seal)).willReturn(Optional.of(new SpareStock(seal, "SEAL-63", "Seal kit", "SET",
-                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.TWO, true)));
+                BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.TWO, BigDecimal.ONE, true)));
 
         scenario.publish(new CriticalStockChanged(UUID.randomUUID(), organization, seal, true))
                 .andWaitForEventOfType(RecommendationGenerated.class)

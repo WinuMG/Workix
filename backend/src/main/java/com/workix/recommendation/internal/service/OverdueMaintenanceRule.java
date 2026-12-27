@@ -6,17 +6,22 @@ import com.workix.maintenance.OverdueSchedules.OverdueSchedule;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.recommendation.RecommendationRule;
 import com.workix.recommendation.internal.domain.ActionType;
+import com.workix.recommendation.internal.domain.Comparison;
 import com.workix.recommendation.internal.domain.Evidence;
 import com.workix.recommendation.internal.domain.Evidence.LinkedRecord;
 import com.workix.recommendation.internal.domain.Evidence.Metric;
 import com.workix.recommendation.internal.domain.Evidence.RecordType;
 import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
+import com.workix.recommendation.internal.domain.ReviewPeriods;
+import com.workix.recommendation.internal.domain.ReviewPeriods.Days;
+import com.workix.workorder.WorkOrderFigures;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
@@ -35,13 +40,15 @@ class OverdueMaintenanceRule implements RuleCheck {
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final OverdueSchedules schedules;
+    private final WorkOrderFigures orders;
     private final EquipmentCatalog equipment;
     private final OrganizationSettingsLookup settings;
     private final Clock clock;
 
-    OverdueMaintenanceRule(OverdueSchedules schedules, EquipmentCatalog equipment,
+    OverdueMaintenanceRule(OverdueSchedules schedules, WorkOrderFigures orders, EquipmentCatalog equipment,
             OrganizationSettingsLookup settings, Clock clock) {
         this.schedules = schedules;
+        this.orders = orders;
         this.equipment = equipment;
         this.settings = settings;
         this.clock = clock;
@@ -89,11 +96,30 @@ class OverdueMaintenanceRule implements RuleCheck {
     }
 
     @Override
-    public List<Work> startWork(UUID equipmentId, UUID acceptedBy) {
+    public List<Work> startWork(UUID equipmentId, Acceptance acceptance) {
         LocalDate today = today();
         return schedules.overdueBy(today, threshold(), equipmentId).stream()
                 .map(schedule -> schedules.ensureWorkOrder(schedule.scheduleId(), today))
                 .flatMap(Optional::stream).map(id -> new Work(ActionType.WORK_ORDER, id)).toList();
+    }
+
+    /** How late the preventive work that fell due in each period was done; work done in time counts as 0 days. */
+    @Override
+    public Comparison compare(UUID equipmentId, ReviewPeriods periods) {
+        String measure = "Preventive maintenance done late, on average";
+        List<Long> before = daysLate(equipmentId, periods.before());
+        List<Long> after = daysLate(equipmentId, periods.after());
+        return before.isEmpty() || after.isEmpty()
+                ? Comparison.notMeasured(measure, "No preventive work order was due in "
+                        + (after.isEmpty() ? "the period after." : "the period before."))
+                : Comparison.lowerIsBetter(measure, "days", Figures.average(before), Figures.average(after));
+    }
+
+    private List<Long> daysLate(UUID equipmentId, Days days) {
+        return orders.preventiveDueByEquipment(days.from(), days.to()).getOrDefault(equipmentId, List.of()).stream()
+                .map(order -> Math.max(0, ChronoUnit.DAYS.between(order.dueDate(), order.completedAt() == null
+                        ? today() : LocalDate.ofInstant(order.completedAt(), settings.timeZone()))))
+                .toList();
     }
 
     private int threshold() {

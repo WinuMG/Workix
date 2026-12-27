@@ -19,12 +19,12 @@ import { useState, type CSSProperties } from 'react'
 import { toApiError } from '../api/errors'
 import { formatDateTime } from '../admin/format'
 import { StatusPill } from '../admin/ui/StatusPill'
-import { CATEGORY_LABEL } from '../failures/failuresApi'
 import { personName } from '../workorders/workOrdersApi'
 import { CAUSE_STATUS, causesApi, type Cause, type CauseStatus } from './causesApi'
 import {
   ROOT_CAUSE_LABEL,
   ROOT_CAUSES,
+  investigationTitle,
   type Investigation,
   type RootCauseCategory,
 } from './investigationsApi'
@@ -83,9 +83,7 @@ export function FishboneCard({
 
   const count = (status: CauseStatus) =>
     causes.data.filter((cause) => cause.status === status).length
-  const problem = `${CATEGORY_LABEL[investigation.category]} failure${
-    investigation.equipment ? ` on ${investigation.equipment.assetCode}` : ''
-  }`
+  const problem = investigationTitle(investigation)
   const bones = (headings: RootCauseCategory[], side: 'upper' | 'lower') =>
     headings.map((heading, index) => (
       <Bone

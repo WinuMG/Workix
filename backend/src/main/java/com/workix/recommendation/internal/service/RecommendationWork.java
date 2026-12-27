@@ -3,6 +3,8 @@ package com.workix.recommendation.internal.service;
 import com.workix.failureanalysis.InvestigationDirectory;
 import com.workix.failureanalysis.InvestigationDirectory.InvestigationSummary;
 import com.workix.failureanalysis.InvestigationStatus;
+import com.workix.inventory.DraftPurchaseRequests;
+import com.workix.inventory.DraftPurchaseRequests.PurchaseRequestSummary;
 import com.workix.recommendation.RecommendationStatus;
 import com.workix.recommendation.internal.domain.ActionStatus;
 import com.workix.recommendation.internal.domain.ActionType;
@@ -14,6 +16,7 @@ import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
 import com.workix.workorder.WorkOrderStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -41,16 +44,19 @@ class RecommendationWork {
     private final RecommendationRepository recommendations;
     private final WorkOrderDirectory workOrders;
     private final InvestigationDirectory investigations;
+    private final ObjectProvider<DraftPurchaseRequests> purchaseRequests;
     private final RecommendationEvents events;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     RecommendationWork(RecommendationRepository recommendations, WorkOrderDirectory workOrders,
-            InvestigationDirectory investigations, RecommendationEvents events,
+            InvestigationDirectory investigations, ObjectProvider<DraftPurchaseRequests> purchaseRequests,
+            RecommendationEvents events,
             PlatformTransactionManager transactionManager, Clock clock) {
         this.recommendations = recommendations;
         this.workOrders = workOrders;
         this.investigations = investigations;
+        this.purchaseRequests = purchaseRequests;
         this.events = events;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
@@ -117,7 +123,18 @@ class RecommendationWork {
                 .forEach(order -> states.put(order.id(), of(order)));
         investigations.findAll(ids.getOrDefault(ActionType.INVESTIGATION, Set.of())).values()
                 .forEach(investigation -> states.put(investigation.id(), of(investigation)));
+        Set<UUID> requested = ids.getOrDefault(ActionType.PURCHASE_REQUEST, Set.of());
+        if (!requested.isEmpty()) {
+            purchaseRequests.ifAvailable(requests -> requests.findAll(requested).values()
+                    .forEach(request -> states.put(request.id(), of(request))));
+        }
         return states;
+    }
+
+    /** Never done by itself: the recommendation is completed when the part is back in stock, not when it is ordered. */
+    private static WorkState of(PurchaseRequestSummary request) {
+        return new WorkState(request.numberLabel(), request.status(),
+                request.withdrawn() ? ActionStatus.CANCELLED : ActionStatus.OPEN);
     }
 
     /** Verified and closed, not only done: closing is what moves the maintenance schedule on. */

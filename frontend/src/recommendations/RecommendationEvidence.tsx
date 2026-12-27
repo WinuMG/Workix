@@ -10,6 +10,7 @@ import {
   type InvestigationStatus,
 } from '../investigations/investigationsApi'
 import { STATUS as WORK_ORDER_STATUS, type WorkOrderStatus } from '../workorders/workOrdersApi'
+import { RecommendationEffect } from './RecommendationEffect'
 import {
   formatMetric,
   type EvidenceMetric,
@@ -38,7 +39,7 @@ function RecordLink({ type, id, label }: { type: EvidenceRecordType; id: string;
 
 /**
  * Why it is recommended (US-13.2, sub-task 13.2.2): what was measured, the limits it passed and the records behind it,
- * then what was decided and the work that came of it.
+ * then what was decided, the work that came of it and whether it helped (US-13.4).
  */
 export function RecommendationEvidence({ recommendation }: { recommendation: Recommendation }) {
   const { evidence, actions } = recommendation
@@ -92,14 +93,25 @@ export function RecommendationEvidence({ recommendation }: { recommendation: Rec
           <Section title="Work it led to">
             {actions.map((action) => (
               <Flex key={action.id} gap={8} align="center">
-                <RecordLink
-                  type={action.type}
-                  id={action.targetId}
-                  label={action.numberLabel ?? 'Deleted'}
-                />
+                {action.type === 'PURCHASE_REQUEST' ? (
+                  <Typography.Text>{action.numberLabel ?? 'Purchase request'}</Typography.Text>
+                ) : (
+                  <RecordLink
+                    type={action.type}
+                    id={action.targetId}
+                    label={action.numberLabel ?? 'Deleted'}
+                  />
+                )}
                 <WorkStatus action={action} />
               </Flex>
             ))}
+          </Section>
+        </Col>
+      )}
+      {recommendation.effect && (
+        <Col xs={24}>
+          <Section title="Did it help?">
+            <RecommendationEffect effect={recommendation.effect} />
           </Section>
         </Col>
       )}
@@ -115,6 +127,11 @@ export function RecommendationEvidence({ recommendation }: { recommendation: Rec
 function WorkStatus({ action }: { action: RecommendationAction }) {
   if (action.workStatus === null) {
     return null
+  }
+  if (action.type === 'PURCHASE_REQUEST') {
+    // Purchase requests bring their own statuses, for example PENDING_APPROVAL.
+    const words = action.workStatus.toLowerCase().replaceAll('_', ' ')
+    return <StatusPill tone="neutral" label={words.charAt(0).toUpperCase() + words.slice(1)} />
   }
   const { tone, label } =
     action.type === 'WORK_ORDER'
