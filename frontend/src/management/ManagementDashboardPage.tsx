@@ -1,7 +1,6 @@
 import {
   CheckCircleOutlined,
   ClockCircleOutlined,
-  DollarOutlined,
   FundProjectionScreenOutlined,
   InboxOutlined,
   InfoCircleOutlined,
@@ -9,6 +8,7 @@ import {
   SafetyCertificateOutlined,
   ThunderboltOutlined,
   ToolOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
@@ -460,7 +460,7 @@ function Period({ data }: { data: ManagementDashboard | undefined }) {
           definition={DEFINITION.maintenanceCost}
           value={data && formatMoney(data.maintenanceCost.totalCost, data.currency)}
           hint={cost && plural(cost.workOrders, 'completed work order')}
-          icon={<DollarOutlined />}
+          icon={<WalletOutlined />}
           loading={!data}
         />
       </div>

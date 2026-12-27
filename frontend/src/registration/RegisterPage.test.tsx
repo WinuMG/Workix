@@ -47,7 +47,7 @@ describe('organization registration', () => {
     expect(register).toHaveBeenCalledWith({
       organization: expect.objectContaining({ name: 'Lanka Textiles' }),
       timeZone: expect.any(String),
-      currency: 'USD',
+      currency: 'LKR',
       administrator: {
         fullName: 'Nimal Perera',
         email: 'nimal@example.com',

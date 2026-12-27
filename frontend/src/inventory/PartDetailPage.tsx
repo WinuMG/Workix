@@ -1,12 +1,12 @@
 import {
   ArrowLeftOutlined,
-  DollarOutlined,
+  CheckCircleOutlined,
   EditOutlined,
   ImportOutlined,
   InboxOutlined,
   LockOutlined,
   SlidersOutlined,
-  CheckCircleOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
@@ -157,7 +157,7 @@ function PartDetail({ part }: { part: SparePart }) {
           label="Stock value"
           value={formatMoney(part.stockValue, currency)}
           hint={`Average ${formatMoney(part.averageUnitCost, currency)} per ${part.unit}`}
-          icon={<DollarOutlined />}
+          icon={<WalletOutlined />}
           tone="good"
         />
       </StatRow>
