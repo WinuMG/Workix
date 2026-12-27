@@ -116,7 +116,7 @@ class OrganizationStructureService implements OrganizationStructure {
     public BigDecimal defaultDowntimeCostPerHour() {
         return settings.findCurrent()
                 .map(current -> current.values().defaultDowntimeCostPerHour())
-                .orElseGet(() -> SettingsValues.defaults("UTC", "USD").defaultDowntimeCostPerHour());
+                .orElseGet(() -> SettingsValues.defaults().defaultDowntimeCostPerHour());
     }
 
     private static DepartmentView view(Department department) {

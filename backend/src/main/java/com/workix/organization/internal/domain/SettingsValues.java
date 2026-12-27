@@ -34,6 +34,14 @@ public record SettingsValues(
         @NotNull @Valid RecommendationThresholds recommendations,
         @NotNull Boolean meterBasedOperatingTime) {
 
+    /** Sri Lankan rupees, unless an organization chooses another currency. */
+    public static final String DEFAULT_CURRENCY = "LKR";
+
+    /** For an organization that has no settings of its own yet. */
+    public static SettingsValues defaults() {
+        return defaults("UTC", DEFAULT_CURRENCY);
+    }
+
     /** The specification's defaults for a new organization. */
     public static SettingsValues defaults(String timeZone, String currency) {
         BigDecimal day = new BigDecimal("24.00");

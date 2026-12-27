@@ -1,8 +1,8 @@
 import {
-  DollarOutlined,
   InboxOutlined,
   PlusOutlined,
   StopOutlined,
+  WalletOutlined,
   WarningOutlined,
 } from '@ant-design/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -199,7 +199,7 @@ export function PartsListPage() {
           label="Stock value"
           value={summary.data ? formatMoney(summary.data.stockValue, currency) : undefined}
           hint="On hand at average cost"
-          icon={<DollarOutlined />}
+          icon={<WalletOutlined />}
           tone="good"
         />
       </StatRow>

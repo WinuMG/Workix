@@ -63,7 +63,7 @@ class LocalDemoOrganization implements ApplicationRunner {
                         new FactoryDetails("Demo Factory", null, null, null, null, null)));
             }
             if (settings.findCurrent().isEmpty()) {
-                settings.save(new OrganizationSettings(SettingsValues.defaults("UTC", "USD")));
+                settings.save(new OrganizationSettings(SettingsValues.defaults()));
             }
             department("Production", "PRD", "Presses, assembly and packaging lines", new BigDecimal("2500.00"));
             department("Utilities", "UTL", "Compressed air, water and power", null);

@@ -57,7 +57,7 @@ On first start the `local` profile creates one demo user per role, all with the 
 | `inventory.manager@workix.local` | Inventory Manager |
 | `production.supervisor@workix.local` | Production Supervisor |
 
-They belong to the demo organization "Demo Factory" (UTC, USD). To try a fresh organization, open http://localhost:5173/register: it creates the organization with its own six standard roles and logs you in as its first System Administrator.
+They belong to the demo organization "Demo Factory" (UTC, LKR). To try a fresh organization, open http://localhost:5173/register: it creates the organization with its own six standard roles and logs you in as its first System Administrator.
 
 What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 

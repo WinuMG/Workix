@@ -3,13 +3,13 @@ import {
   ArrowLeftOutlined,
   CalendarOutlined,
   DashboardOutlined,
-  DollarOutlined,
   EditOutlined,
   EnvironmentOutlined,
   IdcardOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
   SwapOutlined,
+  WalletOutlined,
 } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -231,7 +231,7 @@ function EquipmentDetail({ item }: { item: Equipment }) {
         <StatTile
           label="Downtime cost / hour"
           value={formatMoney(item.effectiveDowntimeCostPerHour.perHour, currency)}
-          icon={<DollarOutlined />}
+          icon={<WalletOutlined />}
           tone="accent"
           hint={COST_SOURCE[item.effectiveDowntimeCostPerHour.source]}
         />
@@ -502,7 +502,7 @@ function DowntimeCostCard({
   ]
 
   return (
-    <DetailCard icon={<DollarOutlined />} title="Downtime cost">
+    <DetailCard icon={<WalletOutlined />} title="Downtime cost">
       <Typography.Paragraph type="secondary" style={{ marginTop: 0 }}>
         Every downtime report multiplies unplanned hours by this rate. It is taken from the first
         place below that has one.
