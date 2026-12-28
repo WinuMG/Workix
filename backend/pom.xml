@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.4</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
@@ -20,14 +20,14 @@
     <properties>
         <java.version>21</java.version>
         <!-- Must match the Spring Boot line in the Spring Modulith compatibility matrix (Boot 4.1 -> Modulith 2.1). -->
-        <spring-modulith.version>2.1.2</spring-modulith.version>
+        <spring-modulith.version>2.2.0</spring-modulith.version>
         <!-- springdoc 3.2.x is built against Spring Boot 4.1. -->
-        <springdoc.version>3.2.0</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <commons-csv.version>1.14.1</commons-csv.version>
         <!-- 3.x is the last line for Java 21; 4.x needs Java 25. -->
         <openpdf.version>3.0.8</openpdf.version>
         <!-- ShedLock 7.x is built against Spring Framework 7 / Spring Boot 4. -->
-        <shedlock.version>7.11.0</shedlock.version>
+        <shedlock.version>7.13.0</shedlock.version>
         <!-- Not managed by the Spring Boot 4.1 parent. -->
         <jacoco.version>0.8.16</jacoco.version>
         <!-- Line coverage each of the priority, inventory and analytics modules must reach (NFR-06). -->
