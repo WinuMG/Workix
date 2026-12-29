@@ -82,17 +82,28 @@ Import `docs/postman/Workix.postman_collection.json` into Postman, start the bac
 
 ## Continuous integration
 
-Every push to `main` and every pull request runs three GitHub Actions workflows:
+Every pull request runs these GitHub Actions workflows. Every merge to `main` runs them through [Delivery](.github/workflows/delivery.yml), which then publishes the images and deploys them to staging (see [Staging](#staging-us-012)):
 
 | Workflow | Check name | What it does |
 | --- | --- | --- |
 | [Backend](.github/workflows/backend.yml) | Compile and test | `./mvnw verify`: compile, unit and module tests, integration tests against PostgreSQL 17 (Testcontainers), coverage gate; uploads the coverage report |
 | [Frontend](.github/workflows/frontend.yml) | Lint, test and build | `npm ci`, lint, format check, type check, tests, production build |
 | [Security](.github/workflows/security.yml) | Scan dependencies | Checks the backend's libraries (from its SBOM) and `frontend/package-lock.json` against the OSV vulnerability database; also runs every Monday |
+| [Images](.github/workflows/images.yml) | Build, scan and try out | Builds the container images, scans them, starts the whole system from them and runs the browser smoke tests ([frontend/e2e](frontend/e2e/README.md)); also runs every Monday |
 
 - A failing dependency scan means a library has a known vulnerability: upgrade it. Accept one only when no fix exists, in [osv-scanner.toml](osv-scanner.toml) with a reason and an end date.
+- A failing image scan means the image contains a high or critical vulnerability that a newer version fixes. Running the workflow again is often enough, because every build takes the newest base image. If a library of the web server is meant, raise it in [frontend/Dockerfile](frontend/Dockerfile).
 - The backend build writes the SBOM (every library the app ships) to `backend/target/classes/META-INF/sbom/application.cdx.json`; it is also inside the jar.
-- Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens weekly update pull requests for Maven, npm and the GitHub Actions, which are pinned to commit SHAs.
+- Dependabot ([.github/dependabot.yml](.github/dependabot.yml)) opens weekly update pull requests for Maven, npm, the container images and the GitHub Actions, which are pinned to commit SHAs.
+
+## Staging (US-01.2)
+
+Every merge to `main` whose checks pass is deployed to the staging server, and the browser smoke tests then run against it. A version that does not start is replaced by the one before. How to set up the server, the settings GitHub needs, logs, metrics and restoring a database: [deploy/README.md](deploy/README.md). Until the repository variable `STAGING_HOST` is set, the deployment is skipped.
+
+| Part | Image | Contains |
+| --- | --- | --- |
+| [backend/Dockerfile](backend/Dockerfile) | `workix-backend` | The API on port 8080; health and metrics on port 9001 |
+| [frontend/Dockerfile](frontend/Dockerfile) | `workix-frontend` | The web app and Caddy, which does HTTPS and passes `/api` to the backend |
 
 ## Backend conventions
 
@@ -530,6 +541,26 @@ Every `@Scheduled` method also needs `@SchedulerLock(name = "...", lockAtMostFor
   }
   ```
 - Tests run with `workix.scheduling.enabled=false` and call job methods directly.
+
+### Health checks, metrics and logs (US-01.2)
+
+They are on a **port of their own, 9001** (`management.server.port`), need no login and must never be reachable from outside. Every other Actuator endpoint is off.
+
+| Address | Meaning |
+| --- | --- |
+| `/actuator/health/liveness` | The application runs |
+| `/actuator/health/readiness` | It can answer requests: started, and the database answers |
+| `/actuator/prometheus` | Metrics for Prometheus |
+
+| Metric | What it tells |
+| --- | --- |
+| `http_server_requests_seconds` | How long requests take, per address and status |
+| `tasks_scheduled_execution_seconds` | How long each scheduled job takes, and whether it failed |
+| `workix_job_organization_failures_total` | Organizations a job failed for (`OrganizationJobs` goes on with the others, so the job itself counts as successful) |
+| `workix_event_publications` | Module events that have not reached their listener: `state="waiting"` or `"failed"` |
+| `workix_emails_total` | Emails `sent`, `retried` and given up (`failed`) |
+
+Every request has an id: the caller's `X-Request-Id` header, or a new one. It is in the response header, in the audit log and on every log line of the request, also in the event listeners it causes. Each run of a scheduled job gets an id of its own. In the containers the logs are JSON, with the id in the field `requestId`; on your machine they are plain text with the id in brackets.
 
 ### Reliability, maintenance cost and the management dashboard (US-12.1, US-12.2)
 

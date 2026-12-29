@@ -1,5 +1,7 @@
 package com.workix.shared.tenant;
 
+import io.micrometer.core.instrument.Metrics;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -52,6 +54,23 @@ class OrganizationJobsTest {
         assertThat(outcome.succeeded()).isEqualTo(2);
         assertThat(outcome.failed()).containsExactly(ORG_B);
         assertThat(outcome.allSucceeded()).isFalse();
+    }
+
+    @Test
+    void failuresAreCountedAsAMetric() {
+        SimpleMeterRegistry metrics = new SimpleMeterRegistry();
+        Metrics.addRegistry(metrics);
+        try {
+            OrganizationJobs.forEach("test-job", List.of(ORG_A, ORG_B), organizationId -> {
+                if (organizationId.equals(ORG_B)) {
+                    throw new IllegalStateException("broken data in B");
+                }
+            });
+
+            assertThat(metrics.counter(OrganizationJobs.FAILURES_METRIC, "job", "test-job").count()).isEqualTo(1);
+        } finally {
+            Metrics.removeRegistry(metrics);
+        }
     }
 
     @Test

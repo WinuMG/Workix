@@ -57,6 +57,39 @@ spring:
       completion-mode: update
       republish-outstanding-events-on-restart: false
 
+# Health checks and metrics (US-01.2): /actuator/health, its /liveness and /readiness, and /actuator/prometheus. They need
+# no login, so they have a port of their own that must never be reachable from outside. Nothing else is switched on.
+management:
+  server:
+    port: 9001
+  endpoints:
+    web:
+      discovery:
+        enabled: false
+      exposure:
+        include: health, prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      group:
+        # Ready means it can answer requests, which needs the database.
+        readiness:
+          include: readinessState, db
+  health:
+    mail:
+      # Emails wait and are tried again, so a mail server that is away does not make Workix unhealthy.
+      enabled: false
+  metrics:
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+
+# The request id on every log line. In the container images the logs are JSON, where it is a field of its own.
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
 springdoc:
   paths-to-match: /api/**
   default-produces-media-type: application/json

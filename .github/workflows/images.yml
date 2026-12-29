@@ -1,0 +1,117 @@
+# Container images: builds both, scans them for known vulnerabilities, starts the whole system from them and runs the
+# browser smoke tests. delivery.yml then publishes exactly the images that passed.
+#
+# Runs on every pull request, and weekly because new vulnerabilities are published for images that did not change.
+name: Images
+
+on:
+  pull_request:
+  schedule:
+    - cron: '47 3 * * 1' # Mondays 03:47 UTC
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      publish:
+        description: Publish the images when everything passed
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    name: Build, scan and try out
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write # used by the last step only
+    env:
+      WORKIX_VERSION: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Package names on GitHub are lower case. The label connects each package to this repository.
+      - name: Name the images
+        run: |
+          echo "WORKIX_IMAGES=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: |
+          for part in backend frontend; do
+            docker build --pull \
+              --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+              --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+              --tag "$WORKIX_IMAGES/workix-$part:$WORKIX_VERSION" "$part"
+          done
+
+      # Fails on high and critical vulnerabilities that a newer version fixes. The others cannot be acted on yet.
+      - name: Scan the backend image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.WORKIX_IMAGES }}/workix-backend:${{ env.WORKIX_VERSION }}
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      - name: Scan the frontend image
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: ${{ env.WORKIX_IMAGES }}/workix-frontend:${{ env.WORKIX_VERSION }}
+          severity-cutoff: high
+          only-fixed: true
+          output-format: table
+
+      # The staging setup itself, with throw-away secrets.
+      - name: Start the system
+        run: |
+          {
+            echo "WORKIX_DOMAIN=localhost"
+            echo "WORKIX_DB_PASSWORD=$(openssl rand -hex 32)"
+            echo "WORKIX_JWT_SECRET=$(openssl rand -base64 32)"
+          } > deploy/.env
+          docker compose -f deploy/compose.staging.yaml up --detach --wait --wait-timeout 300
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Browser smoke tests
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          E2E_BASE_URL=https://localhost E2E_EMAIL=smoke@workix.example E2E_PASSWORD="$(openssl rand -hex 16)" npm run e2e
+
+      - name: Show the logs
+        if: failure()
+        run: docker compose -f deploy/compose.staging.yaml logs --tail 300
+
+      - name: Upload the smoke test report
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: smoke-report
+          path: frontend/playwright-report/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Publish the images
+        if: inputs.publish
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          for part in backend frontend; do
+            docker push "$WORKIX_IMAGES/workix-$part:$WORKIX_VERSION"
+          done
+          docker logout ghcr.io

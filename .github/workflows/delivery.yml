@@ -1,0 +1,104 @@
+# Every merge to main: all checks, then the images are published and deployed to staging, then the browser smoke tests
+# run against staging (US-01.2).
+#
+# Deploying needs the server's settings (deploy/README.md). Until the repository variable STAGING_HOST exists, that job
+# is skipped and the rest still runs.
+name: Delivery
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time and in order, so an older version never replaces a newer one on staging. When several merges wait, only
+# the newest runs next; it contains the others.
+concurrency:
+  group: delivery
+  cancel-in-progress: false
+
+jobs:
+  backend:
+    name: Backend
+    uses: ./.github/workflows/backend.yml
+
+  frontend:
+    name: Frontend
+    uses: ./.github/workflows/frontend.yml
+
+  security:
+    name: Security
+    uses: ./.github/workflows/security.yml
+
+  images:
+    name: Images
+    needs: [backend, frontend, security]
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/images.yml
+    with:
+      publish: true
+
+  staging:
+    name: Deploy to staging and try it out
+    needs: images
+    if: vars.STAGING_HOST != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      SERVER: ${{ vars.STAGING_USER || 'deploy' }}@${{ vars.STAGING_HOST }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Only the server whose key is in STAGING_KNOWN_HOSTS is trusted.
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          (umask 077 && printf '%s\n' "$SSH_KEY" > ~/.ssh/id_staging)
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          printf 'Host *\n  IdentityFile ~/.ssh/id_staging\n  IdentitiesOnly yes\n  BatchMode yes\n  StrictHostKeyChecking yes\n  ServerAliveInterval 30\n' > ~/.ssh/config
+
+      # The server may read the images only while this job runs: its token ends with the job.
+      - name: Deploy
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          scp deploy/compose.staging.yaml deploy/deploy.sh "$SERVER:/opt/workix/"
+          trap 'ssh "$SERVER" docker logout ghcr.io' EXIT
+          echo "$TOKEN" | ssh "$SERVER" docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          # shellcheck disable=SC2029 # the commit is meant to be filled in here
+          ssh "$SERVER" bash /opt/workix/deploy.sh "$GITHUB_SHA" < /dev/null
+
+      - name: Remove the SSH key
+        if: always()
+        run: rm -f ~/.ssh/id_staging
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # No report is uploaded: it would contain the password the tests type. The log shows what failed.
+      - name: Browser smoke tests
+        working-directory: frontend
+        env:
+          E2E_BASE_URL: https://${{ vars.STAGING_HOST }}
+          E2E_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          E2E_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e

@@ -11,6 +11,7 @@ import com.workix.organization.internal.domain.SettingsValues;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.MutableClock;
 import com.jayway.jsonpath.JsonPath;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.mail.Message;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
@@ -126,6 +127,9 @@ class EmailsIT {
     @Autowired
     FakeMailServer mail;
 
+    @Autowired
+    MeterRegistry metrics;
+
     UUID organization;
     UserAccount managerAccount;
     UserAccount technicianAccount;
@@ -187,6 +191,10 @@ class EmailsIT {
         ReflectionTestUtils.invokeMethod(AopTestUtils.<Object>getTargetObject(context.getBean(job)), method);
     }
 
+    double countedEmails(String outcome) {
+        return metrics.counter("workix.emails", "outcome", outcome).count();
+    }
+
     void deliver() {
         run("emailDeliveryJob", "sendWaitingEmails");
     }
@@ -227,6 +235,8 @@ class EmailsIT {
     /** Sub-task 11.2.1: five retries after longer and longer waits, then failed; other emails are not held up. */
     @Test
     void aRefusedEmailIsRetriedFiveTimesAndThenGivenUp() throws Exception {
+        double retriedBefore = countedEmails("retried");
+        double failedBefore = countedEmails("failed");
         mail.refused.add(technicianAccount.getEmail());
         assignedOrder();
         deliver();
@@ -249,6 +259,8 @@ class EmailsIT {
         }
         assertThat(emails(technicianAccount).getFirst()).containsEntry("status", "FAILED")
                 .containsEntry("attempts", 6).containsEntry("next_attempt_at", null);
+        assertThat(countedEmails("retried") - retriedBefore).isEqualTo(5);
+        assertThat(countedEmails("failed") - failedBefore).isEqualTo(1);
 
         mail.refused.clear();
         clock.advance(Duration.ofDays(1));
