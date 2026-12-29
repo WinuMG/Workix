@@ -77,7 +77,7 @@ What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 Import `docs/postman/Workix.postman_collection.json` into Postman, start the backend with the `local` profile and run the collection from top to bottom. It calls every endpoint as the demo users and checks the answers, the links between records and what each role may not do.
 
 - **It creates real records** in the database the backend uses (equipment, work orders, users and one extra organization). `docker compose down -v` removes them together with all other local data.
-- To check that data survives a restart, run the whole collection, restart the backend and run only the folder **12 After a backend restart**.
+- To check that data survives a restart, run the whole collection, restart the backend and run only the folder **13 After a backend restart**.
 - Change the collection variable `baseUrl` if the backend is not on port 8080.
 
 ## Continuous integration
@@ -375,6 +375,25 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - `IssuedParts` is implemented: parts issued and not returned block cancelling (issued parts count as used once the order is completed).
 - Frontend: the work order page has a Parts tab (needed, reserved, issued, available now, cost; add, reserve, issue, return, release), the part picker shows the available stock, and the completion page fills in "Parts used" from the parts issued.
 
+### Suppliers and purchase requests (US-09.3, US-09.4)
+
+| Endpoint | Permission | What it does |
+| --- | --- | --- |
+| `GET /suppliers`, `GET /suppliers/{id}` | `INVENTORY_READ` | Search (`q`, `active`). |
+| `POST /suppliers`, `PUT /suppliers/{id}`, `POST /suppliers/{id}/deactivate`, `/activate` | `INVENTORY_MANAGE` | Names are unique per organization, whatever their case (409 `SUPPLIER_NAME_TAKEN`). Suppliers are never deleted. |
+| `GET /purchase-requests`, `GET /purchase-requests/{id}`, `GET /purchase-requests/summary` | `INVENTORY_READ` | Filters `q`, `status`, `supplierId`, `partId`, `mine`. One request lists the `allowedActions` of the caller. |
+| `GET /purchase-requests/suggestions` | `INVENTORY_READ` | The parts that are low on stock, how much of each to order, and the open requests that ask for it already. |
+| `POST /purchase-requests`, `PUT /purchase-requests/{id}`, `POST …/submit`, `…/cancel` | `PURCHASE_REQUEST_CREATE` | Drafts, edits, submits and cancels; someone else's request also needs `INVENTORY_MANAGE`. |
+| `POST …/approve`, `…/reject` | `PURCHASE_REQUEST_APPROVE` | Never the requester or whoever submitted it (422 `OWN_PURCHASE_REQUEST`). A rejection needs a reason. |
+| `POST …/order`, `…/receipts`, `…/close` | `INVENTORY_MANAGE` | Records the order, receives deliveries into stock, and files the request away. |
+
+- **Lifecycle** (`PurchaseRequest`): DRAFT → SUBMITTED → APPROVED or REJECTED → ORDERED → PARTIALLY_RECEIVED → RECEIVED → CLOSED. It can be cancelled before it is ordered. An order whose rest will never arrive is closed with a reason (422 `CLOSING_REASON_REQUIRED`), so it stops counting as on order.
+- **Receiving**: one transaction locks the request, then its parts in the order of their ids, and books one RECEIPT movement per line at the cost that was paid, which updates the average cost. More than was ordered is refused (422 `RECEIPT_EXCEEDS_ORDER`). Every step sends the `version` the user saw and increases it, so a double click books a delivery once (409 `STALE_VERSION`).
+- **How much to order** (`SparePart.suggestedOrder`): `maximumStock` - (on hand + on order). Without a maximum: the reorder quantity, or what is missing up to the minimum if that is more, minus what is on order.
+- **Recommendations**: accepting a low critical spare drafts a request (`DraftPurchaseRequests`), or links the open one for that part. Whoever submits that draft becomes its requester, so the manager who accepted the recommendation can still approve it.
+- Events: `PurchaseRequestStatusChanged` and `SupplierChanged`, both in the audit trail.
+- Frontend: `/suppliers`; `/purchase-requests` (tiles, filters), `/purchase-requests/new` (`?partId=` starts with a part, "Add low-stock parts" fills in the rest), `/purchase-requests/{id}` (progress, decision, order and goods-receiving dialogs). The part page shows what is on order, and the dashboard shows approvers what waits for them.
+
 ### Failure investigations and CAPA (US-10.1 to US-10.6)
 
 | Endpoint | Permission | What it does |
@@ -417,7 +436,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 | --- | --- | --- | --- |
 | `REPEAT_FAILURE` | The same kind of failure on one machine as often as the organization's repeat failure settings (US-10.1) | Links the open investigation, or opens one | At night and on `FailureReported` |
 | `PM_OVERDUE` | Preventive maintenance overdue (due date + grace period) by more than `pmOverdueDays` (settings, default 3) | Links or creates the work order of every overdue schedule | At night |
-| `CRITICAL_STOCK_LOW` | A critical spare (`spare_part.critical`, `V38`) with less available than its minimum stock | Creates a draft purchase request once purchase requests exist (see below); until then only an acknowledgement | At night and on `CriticalStockChanged` |
+| `CRITICAL_STOCK_LOW` | A critical spare (`spare_part.critical`, `V38`) with less available than its minimum stock | Creates a draft purchase request, or only acknowledges it when enough is on order | At night and on `CriticalStockChanged` |
 | `MTBF_DECLINING` | Mean time between failures at least 20% lower than in the period before (two periods of 90 days, at least 3 failures in each) | Opens an investigation of the machine | At night |
 | `MTTR_INCREASING` | Mean time to repair at least 20% higher, the same periods, at least 3 repairs in each | Opens an investigation of the machine | At night |
 | `REPEATED_CORRECTIVE` | 3 corrective work orders on one machine within 60 days, cancelled ones not counted. A breakdown creates such an order too | Opens an investigation of the machine | At night |
@@ -426,7 +445,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - **Lifecycle**: PENDING_REVIEW → REJECTED, or ACCEPTED → IN_PROGRESS (it has work) → COMPLETED when every work order is closed or investigation completed. When all of that work was cancelled it expires, and the rule may raise the problem again. An acknowledged stock recommendation is completed once enough is in stock. A problem that is gone before anyone decided expires.
 - **Limits**: all of them are organization settings (`/settings`, `OrganizationSettingsLookup.recommendationThresholds`). MTBF, MTTR and cost are the figures of the reliability reports (`ReliabilityFigures`), so both always agree.
 - **Investigations from recommendations**: trigger `RECOMMENDATION`, with a `subject` and `recommendationId` instead of a failure category and breakdowns (`V40`). A manager may cancel one. They are not in the 90-day check for similar failures (US-10.6), because the recommendation is reviewed itself.
-- **Draft purchase requests**: `CriticalStockRule` calls the interface `DraftPurchaseRequests` of the inventory module. Nothing implements it before the purchase requests of E09.4: a bean that does is picked up without a change here.
+- **Draft purchase requests**: `CriticalStockRule` calls the interface `DraftPurchaseRequests` of the inventory module (US-09.4). When the request is rejected or cancelled the recommendation expires; it is completed when enough is in stock again, not when the order is placed.
 - **Did it help?** (US-13.4): `EffectivenessReviewJob` runs hourly. When the 90 days after the completion are over it compares the measure of the rule in those days with the 90 days before the problem was found, and stores both with a suggestion in `recommendation_review` (`V41`). A difference below 10% is "no change". A manager confirms the result, which may differ from the suggestion: COMPLETED → EFFECTIVENESS_REVIEWED. Settings: `workix.recommendation.effectiveness`.
 - **Quiet after completion**: a rule that looks back in time does not raise the same problem again until its period no longer contains the time before the work was done.
 - **One per problem**: at most one open recommendation per rule and machine or part (`uk_recommendation_organization_open`), decided under an advisory lock. While it waits its evidence follows the latest figures; from the decision on it stays as the reviewer saw it.
