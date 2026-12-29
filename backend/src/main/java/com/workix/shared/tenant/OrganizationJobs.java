@@ -1,5 +1,6 @@
 package com.workix.shared.tenant;
 
+import io.micrometer.core.instrument.Metrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -28,6 +29,9 @@ import java.util.function.Consumer;
 public final class OrganizationJobs {
 
     private static final Logger log = LoggerFactory.getLogger(OrganizationJobs.class);
+
+    /** Counts failed organizations per job: the job itself ends normally, so its own metric does not show them. */
+    static final String FAILURES_METRIC = "workix.job.organization.failures";
 
     private OrganizationJobs() {
     }
@@ -70,6 +74,7 @@ public final class OrganizationJobs {
                 succeeded++;
             } catch (RuntimeException e) {
                 failed.add(organizationId);
+                Metrics.counter(FAILURES_METRIC, "job", jobName).increment();
                 log.error("Job {} failed for organization {}; it is retried on the next run.", jobName,
                         organizationId, e);
             }

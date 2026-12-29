@@ -4,6 +4,8 @@ import com.workix.identity.UserDirectory;
 import com.workix.identity.UserDirectory.UserSummary;
 import com.workix.notification.internal.domain.NotificationEmail;
 import com.workix.notification.internal.domain.NotificationEmailRepository;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Limit;
@@ -28,12 +30,26 @@ class EmailDelivery {
     private final UserDirectory users;
     private final EmailProperties properties;
     private final Clock clock;
+    private final Counter sent;
+    private final Counter retried;
+    private final Counter failed;
 
-    EmailDelivery(NotificationEmailRepository emails, UserDirectory users, EmailProperties properties, Clock clock) {
+    EmailDelivery(NotificationEmailRepository emails, UserDirectory users, EmailProperties properties, Clock clock,
+            MeterRegistry metrics) {
         this.emails = emails;
         this.users = users;
         this.properties = properties;
         this.clock = clock;
+        this.sent = counter(metrics, "sent");
+        this.retried = counter(metrics, "retried");
+        this.failed = counter(metrics, "failed");
+    }
+
+    private static Counter counter(MeterRegistry metrics, String outcome) {
+        return Counter.builder("workix.emails")
+                .description("Attempts to send an email; failed means given up")
+                .tag("outcome", outcome)
+                .register(metrics);
     }
 
     /** An email with the address it goes to now. */
@@ -64,6 +80,7 @@ class EmailDelivery {
     @Transactional
     public void sent(UUID id) {
         emails.findById(id).ifPresent(email -> email.sent(clock.instant()));
+        sent.increment();
     }
 
     /** Plans the next attempt, or gives up after the last one. The log names no addresses, which are personal data. */
@@ -71,9 +88,11 @@ class EmailDelivery {
     public void failed(UUID id, Exception problem) {
         emails.findById(id).ifPresent(email -> {
             if (email.failed(problem.getMessage(), clock.instant(), properties.retryWaits())) {
+                retried.increment();
                 log.warn("Email {} ({}) could not be sent, attempt {}; the next one is at {}. {}", id,
                         email.getType(), email.getAttempts(), email.getNextAttemptAt(), problem.getClass().getName());
             } else {
+                failed.increment();
                 log.error("Giving up on email {} ({}) after {} attempts; the reason is in "
                         + "notification_email.last_error.", id, email.getType(), email.getAttempts());
             }

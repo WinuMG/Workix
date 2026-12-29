@@ -14,6 +14,11 @@ workix:
       # Test-only signing key, never used outside tests.
       secret: dGVzdC1vbmx5LXdvcmtpeC1qd3Qtc2lnbmluZy1rZXktMzItYnl0ZXM=
 
+management:
+  server:
+    # Any free port: several test applications run at the same time.
+    port: 0
+
 spring:
   mail:
     # Nothing listens there; tests that send replace the mail sender.

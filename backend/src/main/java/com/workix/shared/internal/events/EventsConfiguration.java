@@ -4,6 +4,7 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProp
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.modulith.events.CompletedEventPublications;
 import org.springframework.modulith.events.FailedEventPublications;
 import org.springframework.modulith.events.core.EventPublicationRegistry;
@@ -22,6 +23,11 @@ public class EventsConfiguration {
     EventRetryJob eventRetryJob(EventPublicationRegistry registry, FailedEventPublications failedPublications,
             CompletedEventPublications completedPublications, EventRetryProperties properties, Clock clock) {
         return new EventRetryJob(registry, failedPublications, completedPublications, properties, clock);
+    }
+
+    @Bean
+    EventPublicationMetrics eventPublicationMetrics(JdbcClient jdbc) {
+        return new EventPublicationMetrics(jdbc);
     }
 
     @Bean

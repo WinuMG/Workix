@@ -10,6 +10,10 @@ spring:
     host: localhost
     port: ${WORKIX_SMTP_PORT:1025}
 
+management:
+  server:
+    address: 127.0.0.1
+
 workix:
   email:
     enabled: true
