@@ -3,6 +3,11 @@ import { Flex, Select, Typography } from 'antd'
 import { useEffect, useState } from 'react'
 import { formatQuantity, inventoryApi, type SparePart } from './inventoryApi'
 
+export type PartOption = Pick<
+  SparePart,
+  'id' | 'partNumber' | 'name' | 'unit' | 'quantityAvailable'
+>
+
 /**
  * Picks an active spare part by searching the store, showing how much of each is available right now (US-09.2,
  * sub-task 09.2.3), so nobody plans with parts that are not there. `onPick` gets the whole part, with its stock.
@@ -11,11 +16,14 @@ export function SparePartSelect({
   value,
   onChange,
   onPick,
+  current,
   id,
 }: {
   value?: string
   onChange?: (value: string | undefined) => void
   onPick?: (part: SparePart | undefined) => void
+  /** The part chosen before, when the caller knows it: saves asking for its name. */
+  current?: PartOption | null
   id?: string
 }) {
   const [typed, setTyped] = useState('')
@@ -31,16 +39,20 @@ export function SparePartSelect({
     placeholderData: keepPreviousData,
   })
   const found = results.data?.content ?? []
+  const known = current?.id === value ? current : undefined
   // The chosen part keeps its name while someone searches for another, or when it was chosen before a reload.
   const chosen = useQuery({
     queryKey: ['parts', value],
     queryFn: () => inventoryApi.get(value!),
-    enabled: value !== undefined && results.isSuccess && !found.some((part) => part.id === value),
+    enabled:
+      value !== undefined &&
+      !known &&
+      results.isSuccess &&
+      !found.some((part) => part.id === value),
   })
-  const offered =
-    chosen.data && !found.some((part) => part.id === chosen.data.id)
-      ? [chosen.data, ...found]
-      : found
+  const extra = known ?? chosen.data
+  const offered: PartOption[] =
+    extra && !found.some((part) => part.id === extra.id) ? [extra, ...found] : found
 
   return (
     <Select
@@ -49,7 +61,7 @@ export function SparePartSelect({
       value={value}
       onChange={(next?: string) => {
         onChange?.(next)
-        onPick?.(offered.find((part) => part.id === next))
+        onPick?.(found.find((part) => part.id === next))
       }}
       showSearch={{ filterOption: false, onSearch: setTyped }}
       onBlur={() => setTyped('')}
@@ -69,7 +81,7 @@ export function SparePartSelect({
 }
 
 /** One option: the part, and how much of it is available right now. */
-function renderOption(option: { data: { part: SparePart } }) {
+function renderOption(option: { data: { part: PartOption } }) {
   const part = option.data.part
   return (
     <Flex justify="space-between" gap={12}>

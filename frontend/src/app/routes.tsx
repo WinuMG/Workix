@@ -36,6 +36,10 @@ import { InvestigationListPage } from '../investigations/InvestigationListPage'
 import { ReportBreakdownPage } from '../failures/ReportBreakdownPage'
 import { PartDetailPage } from '../inventory/PartDetailPage'
 import { PartsListPage } from '../inventory/PartsListPage'
+import { PurchaseRequestDetailPage } from '../purchasing/PurchaseRequestDetailPage'
+import { PurchaseRequestFormPage } from '../purchasing/PurchaseRequestFormPage'
+import { PurchaseRequestListPage } from '../purchasing/PurchaseRequestListPage'
+import { SuppliersPage } from '../purchasing/SuppliersPage'
 import { RecommendationDetailPage } from '../recommendations/RecommendationDetailPage'
 import { RecommendationListPage } from '../recommendations/RecommendationListPage'
 import { MyWorkOrdersPage } from '../workorders/MyWorkOrdersPage'
@@ -110,6 +114,19 @@ export const routes: RouteObject[] = [
           page('downtime', Permission.DOWNTIME_READ, <DowntimeListPage />),
           page('inventory', Permission.INVENTORY_READ, <PartsListPage />),
           page('inventory/parts/:id', Permission.INVENTORY_READ, <PartDetailPage />),
+          page('suppliers', Permission.INVENTORY_READ, <SuppliersPage />),
+          page('purchase-requests', Permission.INVENTORY_READ, <PurchaseRequestListPage />),
+          page(
+            'purchase-requests/new',
+            Permission.PURCHASE_REQUEST_CREATE,
+            <PurchaseRequestFormPage />,
+          ),
+          page('purchase-requests/:id', Permission.INVENTORY_READ, <PurchaseRequestDetailPage />),
+          page(
+            'purchase-requests/:id/edit',
+            Permission.PURCHASE_REQUEST_CREATE,
+            <PurchaseRequestFormPage />,
+          ),
           // Downtime is the first report; the others get a path of their own next to it.
           { path: 'analytics', element: <Navigate to="/analytics/downtime" replace /> },
           page('analytics/downtime', Permission.REPORT_VIEW, <DowntimeAnalyticsPage />),

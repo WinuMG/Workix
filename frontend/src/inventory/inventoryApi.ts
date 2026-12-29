@@ -1,6 +1,7 @@
 import { apiClient } from '../api/client'
 import type { PageParams, PageResponse } from '../api/types'
 import type { Tone } from '../admin/ui/tones'
+import type { PurchaseRequestReference, SupplierReference } from '../purchasing/purchasingApi'
 import type { PersonReference, WorkOrderStatus } from '../workorders/workOrdersApi'
 
 export type StockMovementType = 'RECEIPT' | 'ADJUSTMENT' | 'ISSUE' | 'RETURN'
@@ -34,6 +35,8 @@ export interface SparePart {
   storageLocation: string | null
   /** The reorder level. */
   minimumStock: number
+  /** How much the store is filled up to when ordering. */
+  maximumStock: number | null
   reorderQuantity: number | null
   active: boolean
   /** The factory cannot run long without it: falling below the minimum leads to a recommendation. */
@@ -47,6 +50,11 @@ export interface SparePart {
   stockValue: number
   /** Active, and what is available is at or below the minimum stock. */
   lowStock: boolean
+  /** Ordered with purchase requests and not here yet. */
+  quantityOnOrder: number
+  /** How much to order now, counting what is on order. */
+  suggestedOrder: number
+  preferredSupplier: SupplierReference | null
   createdAt: string
   updatedAt: string
   version: number
@@ -75,9 +83,11 @@ export interface PartRequest {
   unit: string
   storageLocation: string | null
   minimumStock: number | null
+  maximumStock: number | null
   reorderQuantity: number | null
   active: boolean
   critical: boolean
+  preferredSupplierId: string | null
 }
 
 export interface StockMovement {
@@ -93,6 +103,8 @@ export interface StockMovement {
   reference: string | null
   notes: string | null
   workOrder: { id: string; numberLabel: string | null; status: WorkOrderStatus | null } | null
+  /** The request a receipt was ordered with. */
+  purchaseRequest: PurchaseRequestReference | null
   performedBy: PersonReference | null
   createdAt: string
 }

@@ -48,7 +48,7 @@ export const RULE: Record<RecommendationRule, { label: string; advice: string; o
       label: 'Critical spare low',
       advice: 'Reorder the spare part',
       onAccept:
-        'This confirms that you are taking care of the stock. The recommendation is completed when enough is available again.',
+        'A purchase request is drafted for the missing quantity, or the one already open is linked. The recommendation is completed when enough is available again.',
     },
     MTBF_DECLINING: {
       label: 'Fails more often',

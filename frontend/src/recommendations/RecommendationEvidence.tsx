@@ -10,6 +10,7 @@ import {
   type InvestigationStatus,
 } from '../investigations/investigationsApi'
 import { STATUS as WORK_ORDER_STATUS, type WorkOrderStatus } from '../workorders/workOrdersApi'
+import { STATUS as PURCHASE_STATUS, type PurchaseRequestStatus } from '../purchasing/purchasingApi'
 import { RecommendationEffect } from './RecommendationEffect'
 import {
   formatMetric,
@@ -20,7 +21,10 @@ import {
 } from './recommendationsApi'
 
 /** Where a record opens, and what one needs to open it. */
-const PAGE: Record<EvidenceRecordType, { path: string; permission: Permission }> = {
+const PAGE: Record<
+  EvidenceRecordType | 'PURCHASE_REQUEST',
+  { path: string; permission: Permission }
+> = {
   FAILURE_REPORT: { path: '/failures', permission: Permission.FAILURE_READ },
   INVESTIGATION: { path: '/investigations', permission: Permission.FAILURE_READ },
   WORK_ORDER: { path: '/work-orders', permission: Permission.WORK_ORDER_READ },
@@ -28,11 +32,12 @@ const PAGE: Record<EvidenceRecordType, { path: string; permission: Permission }>
     path: '/maintenance-plans',
     permission: Permission.MAINTENANCE_PLAN_MANAGE,
   },
+  PURCHASE_REQUEST: { path: '/purchase-requests', permission: Permission.INVENTORY_READ },
   SPARE_PART: { path: '/inventory/parts', permission: Permission.INVENTORY_READ },
 }
 
 /** The name of a record, as a link for those who may open it. */
-function RecordLink({ type, id, label }: { type: EvidenceRecordType; id: string; label: string }) {
+function RecordLink({ type, id, label }: { type: keyof typeof PAGE; id: string; label: string }) {
   const can = usePermissionCheck()
   return can(PAGE[type].permission) ? <Link to={`${PAGE[type].path}/${id}`}>{label}</Link> : label
 }
@@ -93,15 +98,11 @@ export function RecommendationEvidence({ recommendation }: { recommendation: Rec
           <Section title="Work it led to">
             {actions.map((action) => (
               <Flex key={action.id} gap={8} align="center">
-                {action.type === 'PURCHASE_REQUEST' ? (
-                  <Typography.Text>{action.numberLabel ?? 'Purchase request'}</Typography.Text>
-                ) : (
-                  <RecordLink
-                    type={action.type}
-                    id={action.targetId}
-                    label={action.numberLabel ?? 'Deleted'}
-                  />
-                )}
+                <RecordLink
+                  type={action.type}
+                  id={action.targetId}
+                  label={action.numberLabel ?? 'Deleted'}
+                />
                 <WorkStatus action={action} />
               </Flex>
             ))}
@@ -128,15 +129,12 @@ function WorkStatus({ action }: { action: RecommendationAction }) {
   if (action.workStatus === null) {
     return null
   }
-  if (action.type === 'PURCHASE_REQUEST') {
-    // Purchase requests bring their own statuses, for example PENDING_APPROVAL.
-    const words = action.workStatus.toLowerCase().replaceAll('_', ' ')
-    return <StatusPill tone="neutral" label={words.charAt(0).toUpperCase() + words.slice(1)} />
-  }
   const { tone, label } =
     action.type === 'WORK_ORDER'
       ? WORK_ORDER_STATUS[action.workStatus as WorkOrderStatus]
-      : INVESTIGATION_STATUS[action.workStatus as InvestigationStatus]
+      : action.type === 'INVESTIGATION'
+        ? INVESTIGATION_STATUS[action.workStatus as InvestigationStatus]
+        : PURCHASE_STATUS[action.workStatus as PurchaseRequestStatus]
   return <StatusPill tone={tone} label={label} />
 }
 

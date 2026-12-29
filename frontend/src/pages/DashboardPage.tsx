@@ -9,6 +9,7 @@ import {
   FireOutlined,
   PauseCircleOutlined,
   PlusOutlined,
+  ShoppingCartOutlined,
   ThunderboltOutlined,
   ToolOutlined,
   UserAddOutlined,
@@ -30,6 +31,7 @@ import {
 } from '../equipment/equipmentApi'
 import { OverdueInvestigationsPanel } from '../investigations/OverdueInvestigationsPanel'
 import { NAVIGATION } from '../layout/navigation'
+import { PendingApprovalsPanel } from '../purchasing/PendingApprovalsPanel'
 import { PendingRecommendationsPanel } from '../recommendations/PendingRecommendationsPanel'
 import { PriorityBadge, WorkOrderNumber } from '../workorders/badges'
 import {
@@ -93,6 +95,7 @@ export function DashboardPage() {
   const seesWork = can(Permission.WORK_ORDER_READ)
   const seesEquipment = can(Permission.EQUIPMENT_READ)
   const managesInvestigations = can(Permission.FAILURE_INVESTIGATE)
+  const approvesPurchases = can(Permission.PURCHASE_REQUEST_APPROVE)
   const seesRecommendations = can(Permission.RECOMMENDATION_READ)
 
   return (
@@ -112,6 +115,19 @@ export function DashboardPage() {
             </Col>
           )}
         </Row>
+      )}
+      {approvesPurchases && (
+        <PendingApprovalsPanel
+          style={PANEL}
+          styles={PANEL_STYLES}
+          title={
+            <PanelTitle
+              icon={<ShoppingCartOutlined />}
+              tone="warning"
+              title="Purchases to approve"
+            />
+          }
+        />
       )}
       {seesRecommendations && (
         <PendingRecommendationsPanel
@@ -349,7 +365,7 @@ function PanelTitle({
   return (
     <Flex gap={12} align="center">
       <IconChip icon={icon} size={34} tone={tone} />
-      <span style={{ fontSize: 16 }}>{title}</span>
+      <span style={{ fontSize: 16, minWidth: 0, whiteSpace: 'normal' }}>{title}</span>
     </Flex>
   )
 }

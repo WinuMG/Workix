@@ -17,6 +17,8 @@ import {
   InboxOutlined,
   SafetyOutlined,
   SettingOutlined,
+  ShopOutlined,
+  ShoppingCartOutlined,
   TeamOutlined,
   UsergroupAddOutlined,
   ToolOutlined,
@@ -108,6 +110,18 @@ export const NAVIGATION: NavGroup[] = [
         path: '/inventory',
         label: 'Inventory',
         icon: <InboxOutlined />,
+        permission: Permission.INVENTORY_READ,
+      },
+      {
+        path: '/purchase-requests',
+        label: 'Purchase requests',
+        icon: <ShoppingCartOutlined />,
+        permission: Permission.INVENTORY_READ,
+      },
+      {
+        path: '/suppliers',
+        label: 'Suppliers',
+        icon: <ShopOutlined />,
         permission: Permission.INVENTORY_READ,
       },
       {

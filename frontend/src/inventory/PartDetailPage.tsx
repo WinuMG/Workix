@@ -1,10 +1,12 @@
 import {
   ArrowLeftOutlined,
+  TruckOutlined,
   CheckCircleOutlined,
   EditOutlined,
   ImportOutlined,
   InboxOutlined,
   LockOutlined,
+  ShoppingCartOutlined,
   SlidersOutlined,
   WalletOutlined,
 } from '@ant-design/icons'
@@ -22,7 +24,7 @@ import {
   type TableColumnsType,
 } from 'antd'
 import { useState } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { formatDateTime, formatMoney } from '../admin/format'
 import { useSettings } from '../admin/organization/useSettings'
 import { IconChip } from '../admin/ui/IconChip'
@@ -32,6 +34,8 @@ import { Permission } from '../auth/permissions'
 import { PermissionButton } from '../auth/PermissionButton'
 import { usePermission } from '../auth/useAuth'
 import { AssetCode } from '../equipment/badges'
+import { PurchaseRequestNumber } from '../purchasing/badges'
+import { PurchaseRequestsOfPart } from '../purchasing/PurchaseRequestsOfPart'
 import { WorkOrderNumber, WorkOrderStatusBadge } from '../workorders/badges'
 import { personName } from '../workorders/workOrdersApi'
 import { CriticalSpareTag, StockBadge } from './badges'
@@ -77,6 +81,7 @@ export function PartDetailPage() {
 
 function PartDetail({ part }: { part: SparePart }) {
   const currency = useSettings().data?.settings.currency
+  const navigate = useNavigate()
   const [dialog, setDialog] = useState<'edit' | 'receive' | 'adjust' | null>(null)
   const close = () => setDialog(null)
 
@@ -113,6 +118,15 @@ function PartDetail({ part }: { part: SparePart }) {
               onClick={() => setDialog('receive')}
             >
               Receive stock
+            </PermissionButton>
+            <PermissionButton
+              permission={Permission.PURCHASE_REQUEST_CREATE}
+              whenDenied="hide"
+              icon={<ShoppingCartOutlined />}
+              disabled={!part.active}
+              onClick={() => navigate(`/purchase-requests/new?partId=${part.id}`)}
+            >
+              Request purchase
             </PermissionButton>
             <PermissionButton
               permission={Permission.INVENTORY_MANAGE}
@@ -155,6 +169,16 @@ function PartDetail({ part }: { part: SparePart }) {
           tone={part.lowStock ? 'critical' : 'good'}
         />
         <StatTile
+          label="On order"
+          value={formatQuantity(part.quantityOnOrder, part.unit)}
+          hint={
+            part.lowStock && part.suggestedOrder > 0
+              ? `Order ${formatQuantity(part.suggestedOrder, part.unit)} more`
+              : 'Not delivered yet'
+          }
+          icon={<TruckOutlined />}
+        />
+        <StatTile
           label="Stock value"
           value={formatMoney(part.stockValue, currency)}
           hint={`Average ${formatMoney(part.averageUnitCost, currency)} per ${part.unit}`}
@@ -170,8 +194,16 @@ function PartDetail({ part }: { part: SparePart }) {
             {part.storageLocation ?? '–'}
           </Descriptions.Item>
           <Descriptions.Item label="Unit">{part.unit}</Descriptions.Item>
+          <Descriptions.Item label="Maximum stock">
+            {part.maximumStock !== null ? formatQuantity(part.maximumStock, part.unit) : '–'}
+          </Descriptions.Item>
           <Descriptions.Item label="Reorder quantity">
             {part.reorderQuantity !== null ? formatQuantity(part.reorderQuantity, part.unit) : '–'}
+          </Descriptions.Item>
+          <Descriptions.Item label="Preferred supplier">
+            {part.preferredSupplier
+              ? `${part.preferredSupplier.name}${part.preferredSupplier.active ? '' : ' (deactivated)'}`
+              : '–'}
           </Descriptions.Item>
           <Descriptions.Item label="Last changed">
             {formatDateTime(part.updatedAt)}
@@ -196,6 +228,11 @@ function PartDetail({ part }: { part: SparePart }) {
               key: 'work-orders',
               label: 'Work orders',
               children: <WorkOrderLines part={part} />,
+            },
+            {
+              key: 'purchase-requests',
+              label: 'Purchase requests',
+              children: <PurchaseRequestsOfPart partId={part.id} />,
             },
           ]}
         />
@@ -288,7 +325,14 @@ function MovementHistory({ part, currency }: { part: SparePart; currency?: strin
             ) : (
               <WorkOrderNumber label={movement.workOrder.numberLabel ?? 'Work order'} />
             ))}
-          {movement.reference && <span>{movement.reference}</span>}
+          {movement.purchaseRequest && (
+            <Link to={`/purchase-requests/${movement.purchaseRequest.id}`}>
+              <PurchaseRequestNumber label={movement.purchaseRequest.numberLabel} />
+            </Link>
+          )}
+          {movement.reference && movement.reference !== movement.purchaseRequest?.numberLabel && (
+            <span>{movement.reference}</span>
+          )}
           {movement.notes && (
             <Typography.Text type="secondary" style={{ fontSize: 13 }}>
               {movement.notes}
