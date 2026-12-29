@@ -20,6 +20,8 @@ class AuditItemTest {
         assertThat(AuditItem.label("EQUIPMENT", Map.of("assetCode", "PRS-01"))).isEqualTo("PRS-01");
         assertThat(AuditItem.label("ROLE", Map.of("roleCode", "PLANNER"))).isEqualTo("PLANNER");
         assertThat(AuditItem.label("MAINTENANCE_SCHEDULE", Map.of("title", "Lubricate"))).isEqualTo("Lubricate");
+        assertThat(AuditItem.label("PURCHASE_REQUEST", Map.of("number", 5))).isEqualTo("PR-000005");
+        assertThat(AuditItem.label("SUPPLIER", Map.of("supplierName", "Bearings & Co"))).isEqualTo("Bearings & Co");
     }
 
     @Test
@@ -30,6 +32,7 @@ class AuditItemTest {
 
     @ParameterizedTest
     @CsvSource({"WO-000012,WORK_ORDER,12", "wo12,WORK_ORDER,12", " FR-3 ,FAILURE_REPORT,3", "INV-000100,INVESTIGATION,100",
+            "pr-000005,PURCHASE_REQUEST,5",
             "42,,42", "000042,,42"})
     void numbersAreRecognised(String typed, String entityType, String number) {
         Search search = Search.of(typed);

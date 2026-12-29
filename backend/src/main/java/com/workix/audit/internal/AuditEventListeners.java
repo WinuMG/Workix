@@ -17,6 +17,8 @@ import com.workix.identity.UserActivated;
 import com.workix.identity.UserDeactivated;
 import com.workix.identity.UserLoggedIn;
 import com.workix.identity.UserRolesChanged;
+import com.workix.inventory.PurchaseRequestStatusChanged;
+import com.workix.inventory.SupplierChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.EmployeeDepartmentChanged;
 import com.workix.organization.MaintenanceTeamChanged;
@@ -39,7 +41,7 @@ import java.util.TreeSet;
 /**
  * Writes an audit entry for every state change other modules announce (US-14.1, sub-task 14.1.2): logins and refused
  * logins, role and user changes, organization settings, equipment status, work orders, priorities, breakdown
- * reports, recommendations and report exports, plus permission denials and refresh-token reuse (14.1.4).
+ * reports, suppliers, purchase requests, recommendations and report exports, plus permission denials and refresh-token reuse (14.1.4).
  * <p>
  * These are synchronous listeners, unlike the {@code @ApplicationModuleListener}s elsewhere: the entry is written in
  * the same transaction as the change, so a change is never saved without its entry (and an entry never without its
@@ -60,6 +62,8 @@ class AuditEventListeners {
     static final String MAINTENANCE_SCHEDULE = "MAINTENANCE_SCHEDULE";
     static final String MAINTENANCE_TEAM = "MAINTENANCE_TEAM";
     static final String RECOMMENDATION = "RECOMMENDATION";
+    static final String SUPPLIER = "SUPPLIER";
+    static final String PURCHASE_REQUEST = "PURCHASE_REQUEST";
 
     private final AuditLog log;
 
@@ -347,6 +351,31 @@ class AuditEventListeners {
                 .detail("number", event.number())
                 .detail("outcome", event.outcome())
                 .detail("failureReportId", event.failureReportId())
+                .build());
+    }
+
+    // --- Purchasing -----------------------------------------------------------------------------------------------
+
+    @EventListener
+    void on(SupplierChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), SUPPLIER, event.supplierId(),
+                        "SUPPLIER_" + event.change().name())
+                .actor(event.changedBy())
+                .change("name", event.previousName(), event.name())
+                .detail("supplierName", event.name())
+                .build());
+    }
+
+    /** Drafted, submitted, decided about, ordered, received, closed or cancelled (US-09.4). */
+    @EventListener
+    void on(PurchaseRequestStatusChanged event) {
+        log.append(AuditEntry.of(event.eventId(), event.organizationId(), PURCHASE_REQUEST,
+                        event.purchaseRequestId(), event.previousStatus() == null ? "CREATED" : "STATUS_CHANGED")
+                .actor(event.changedBy())
+                .change("status", event.previousStatus(), event.newStatus())
+                .detail("number", event.number())
+                .detail("requestedBy", event.requestedBy())
+                .detail("reason", event.reason())
                 .build());
     }
 

@@ -5,14 +5,20 @@ import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.UserDirectory;
 import com.workix.identity.UserDirectory.UserSummary;
 import com.workix.inventory.InventoryErrorCode;
+import com.workix.inventory.PurchaseRequestStatus;
 import com.workix.inventory.internal.domain.AdjustmentReason;
 import com.workix.inventory.internal.domain.PartDetails;
+import com.workix.inventory.internal.domain.PurchaseRequest;
+import com.workix.inventory.internal.domain.PurchaseRequestRepository;
+import com.workix.inventory.internal.domain.PurchaseRequestRepository.PartQuantity;
 import com.workix.inventory.internal.domain.Quantities;
 import com.workix.inventory.internal.domain.SparePart;
 import com.workix.inventory.internal.domain.SparePartRepository;
 import com.workix.inventory.internal.domain.SparePartRepository.StockSummary;
 import com.workix.inventory.internal.domain.StockMovement;
 import com.workix.inventory.internal.domain.StockMovementRepository;
+import com.workix.inventory.internal.domain.Supplier;
+import com.workix.inventory.internal.domain.SupplierRepository;
 import com.workix.inventory.internal.service.LowStockAlerts.Level;
 import com.workix.shared.error.BusinessRuleException;
 import com.workix.shared.error.ConflictException;
@@ -32,6 +38,10 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static com.workix.inventory.internal.domain.Text.blankToNull;
 
 /**
  * Spare parts and their stock (US-09.1): register parts, receive stock (which updates the moving average cost),
@@ -49,15 +59,22 @@ public class SparePartService {
     private final UserDirectory users;
     private final CurrentUserProvider currentUser;
     private final LowStockAlerts lowStock;
+    private final StockReceipts receipts;
+    private final SupplierRepository suppliers;
+    private final PurchaseRequestRepository requests;
 
     SparePartService(SparePartRepository parts, StockMovementRepository movements, WorkOrderDirectory workOrders,
-            UserDirectory users, CurrentUserProvider currentUser, LowStockAlerts lowStock) {
+            UserDirectory users, CurrentUserProvider currentUser, LowStockAlerts lowStock, StockReceipts receipts,
+            SupplierRepository suppliers, PurchaseRequestRepository requests) {
         this.parts = parts;
         this.movements = movements;
         this.workOrders = workOrders;
         this.users = users;
         this.currentUser = currentUser;
         this.lowStock = lowStock;
+        this.receipts = receipts;
+        this.suppliers = suppliers;
+        this.requests = requests;
     }
 
     /**
@@ -67,6 +84,20 @@ public class SparePartService {
      * @param lowStock only active parts whose available stock is at or below the reorder level
      */
     public record PartFilter(String query, String category, Boolean active, boolean lowStock) {
+    }
+
+    /**
+     * A part with what surrounds it.
+     *
+     * @param onOrder           ordered with purchase requests and not here yet
+     * @param preferredSupplier empty when there is none
+     */
+    public record PartView(SparePart part, BigDecimal onOrder, Supplier preferredSupplier) {
+
+        /** How much to order now (FR-08). */
+        public BigDecimal suggestedOrder() {
+            return part.suggestedOrder(onOrder);
+        }
     }
 
     /** Stock already in the store when a part is registered. */
@@ -84,8 +115,12 @@ public class SparePartService {
     public record Adjustment(BigDecimal change, AdjustmentReason reason, String reference, String notes) {
     }
 
-    /** @param workOrder the order an issue or return was for; empty for receipts and adjustments */
-    public record MovementView(StockMovement movement, WorkOrderSummary workOrder, UserSummary performedBy) {
+    /**
+     * @param workOrder       the order an issue or return was for; empty for receipts and adjustments
+     * @param purchaseRequest the request a receipt was ordered with; empty for any other movement
+     */
+    public record MovementView(StockMovement movement, WorkOrderSummary workOrder, PurchaseRequest purchaseRequest,
+            UserSummary performedBy) {
     }
 
     /** @param lowStock active parts at or below their reorder level, out of stock included */
@@ -93,13 +128,14 @@ public class SparePartService {
     }
 
     @Transactional(readOnly = true)
-    public Page<SparePart> list(PartFilter filter, Pageable pageable) {
-        return parts.findAll(matching(filter), pageable);
+    public Page<PartView> list(PartFilter filter, Pageable pageable) {
+        Page<SparePart> page = parts.findAll(matching(filter), pageable);
+        return page.map(views(page.getContent()));
     }
 
     @Transactional(readOnly = true)
-    public SparePart get(UUID id) {
-        return parts.findById(id).orElseThrow(() -> notFound(id));
+    public PartView get(UUID id) {
+        return view(parts.findById(id).orElseThrow(() -> notFound(id)));
     }
 
     @Transactional(readOnly = true)
@@ -111,8 +147,9 @@ public class SparePartService {
 
     /** Registers a part; stock already in the store is recorded as its first receipt. */
     @Transactional
-    public SparePart create(PartDetails details, OpeningStock opening) {
+    public PartView create(PartDetails details, OpeningStock opening) {
         CurrentUser user = currentUser.require();
+        requireSupplier(details.supplierId(), null);
         requirePartNumberFree(details.partNumber(), null);
         SparePart part = save(new SparePart(details));
         Level before = Level.FINE;
@@ -124,39 +161,37 @@ public class SparePartService {
         }
         // Registering a critical spare the store does not have yet is a shortage; ordinary parts are not announced.
         lowStock.checkCritical(part, before);
-        return part;
+        return view(part);
     }
 
     /** @throws com.workix.shared.error.StaleVersionException when {@code version} is not the current one */
     @Transactional
-    public SparePart update(UUID id, long version, PartDetails details) {
+    public PartView update(UUID id, long version, PartDetails details) {
         SparePart part = lock(id);
         part.checkVersion(version);
         requirePartNumberFree(details.partNumber(), id);
+        requireSupplier(details.supplierId(), part.getPreferredSupplierId());
         Level before = LowStockAlerts.levelOf(part);
         part.change(details);
         save(part);
         lowStock.check(part, before);
-        return part;
+        return view(part);
     }
 
     /** Stock delivered (US-09.1); the average cost takes the receipt's unit cost into account. */
     @Transactional
-    public SparePart receive(UUID id, Receipt receipt) {
+    public PartView receive(UUID id, Receipt receipt) {
         CurrentUser user = currentUser.require();
         SparePart part = lock(id);
-        Level before = LowStockAlerts.levelOf(part);
-        part.receive(receipt.quantity(), receipt.unitCost());
-        movements.save(StockMovement.receipt(part, receipt.quantity(), receipt.unitCost(),
-                blankToNull(receipt.reference()), blankToNull(receipt.notes()), user.userId()));
-        parts.flush();
-        lowStock.check(part, before);
-        return part;
+        receipts.book(part, receipt.quantity(), receipt.unitCost(),
+                received -> StockMovement.receipt(received, receipt.quantity(), receipt.unitCost(),
+                        blankToNull(receipt.reference()), blankToNull(receipt.notes()), user.userId()));
+        return view(part);
     }
 
     /** Corrects the quantity on hand (US-09.1); reserved stock cannot be adjusted away. */
     @Transactional
-    public SparePart adjust(UUID id, Adjustment adjustment) {
+    public PartView adjust(UUID id, Adjustment adjustment) {
         CurrentUser user = currentUser.require();
         String notes = blankToNull(adjustment.notes());
         if (adjustment.reason() == AdjustmentReason.OTHER && notes == null) {
@@ -170,7 +205,7 @@ public class SparePartService {
                 blankToNull(adjustment.reference()), notes, user.userId()));
         parts.flush();
         lowStock.check(part, before);
-        return part;
+        return view(part);
     }
 
     /** The part's stock movements, with the work orders and people they name. */
@@ -185,10 +220,39 @@ public class SparePartService {
                 content.stream().map(StockMovement::getWorkOrderId).filter(Objects::nonNull).toList());
         Map<UUID, UserSummary> people = users.findUsers(
                 content.stream().map(StockMovement::getPerformedBy).filter(Objects::nonNull).toList());
+        Map<UUID, PurchaseRequest> ordered = requests.findAllById(
+                        content.stream().map(StockMovement::getPurchaseRequestId).filter(Objects::nonNull).toList())
+                .stream().collect(Collectors.toMap(PurchaseRequest::getId, Function.identity()));
         // Movements the system recorded, such as the demo stock, name nobody; an empty Map.of() rejects a null key.
         return page.map(movement -> new MovementView(movement,
                 movement.getWorkOrderId() == null ? null : orders.get(movement.getWorkOrderId()),
+                movement.getPurchaseRequestId() == null ? null : ordered.get(movement.getPurchaseRequestId()),
                 movement.getPerformedBy() == null ? null : people.get(movement.getPerformedBy())));
+    }
+
+    private PartView view(SparePart part) {
+        return views(List.of(part)).apply(part);
+    }
+
+    private Function<SparePart, PartView> views(List<SparePart> found) {
+        if (found.isEmpty()) {
+            return part -> new PartView(part, Quantities.ZERO, null);
+        }
+        Map<UUID, BigDecimal> onOrder = requests.sumOutstanding(found.stream().map(SparePart::getId).toList(),
+                        PurchaseRequestStatus.ON_ORDER).stream()
+                .collect(Collectors.toMap(PartQuantity::getPartId, PartQuantity::getQuantity));
+        Map<UUID, Supplier> preferred = suppliers.findAllById(found.stream().map(SparePart::getPreferredSupplierId)
+                        .filter(Objects::nonNull).collect(Collectors.toSet())).stream()
+                .collect(Collectors.toMap(Supplier::getId, Function.identity()));
+        return part -> new PartView(part, onOrder.getOrDefault(part.getId(), Quantities.ZERO),
+                part.getPreferredSupplierId() == null ? null : preferred.get(part.getPreferredSupplierId()));
+    }
+
+    /** A new preferred supplier must be active; one that was deactivated later may stay. */
+    private void requireSupplier(UUID supplierId, UUID current) {
+        if (supplierId != null && !supplierId.equals(current)) {
+            Suppliers.requireActive(suppliers, supplierId);
+        }
     }
 
     private SparePart lock(UUID id) {
@@ -222,10 +286,6 @@ public class SparePartService {
 
     private static NotFoundException notFound(UUID id) {
         return NotFoundException.of("Spare part", id);
-    }
-
-    private static String blankToNull(String value) {
-        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static Specification<SparePart> matching(PartFilter filter) {

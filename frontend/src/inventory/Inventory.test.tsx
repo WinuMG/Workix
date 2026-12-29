@@ -96,6 +96,7 @@ describe('one part', () => {
           reference: null,
           notes: null,
           workOrder: { id: 'wo-1', numberLabel: 'WO-000042', status: 'IN_PROGRESS' },
+          purchaseRequest: null,
           performedBy: { id: 'user-ravi', fullName: 'Ravi Perera', active: true },
           createdAt: '2026-11-02T08:00:00Z',
         },

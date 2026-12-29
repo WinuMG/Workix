@@ -281,15 +281,13 @@ describe('one recommendation', () => {
     expect(screen.getByText('Assigned')).toBeInTheDocument()
   })
 
-  it('lets an inventory manager acknowledge a low critical spare', async () => {
+  it('tells an inventory manager that accepting a low spare drafts a purchase request', async () => {
     mockRecommendationPages([lowStock])
     await signIn(storekeeper)
     renderRoutes(routes, '/recommendations/rec-2')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Accept REC-000002' }))
-    expect(
-      await screen.findByText(/confirms that you are taking care of the stock/i),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(/purchase request is drafted/i)).toBeInTheDocument()
   })
 
   it('says when it cannot be found', async () => {

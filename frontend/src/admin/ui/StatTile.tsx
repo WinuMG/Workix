@@ -88,7 +88,17 @@ export function StatTile({
           {loading || value === undefined ? (
             <Skeleton.Button active size="small" style={{ width: 56, height: 30 }} />
           ) : (
-            <span style={{ fontSize: 28, fontWeight: 600, lineHeight: 1.15 }}>{value}</span>
+            <span
+              style={{
+                // An amount of money is longer than a count and would run into the icon.
+                fontSize: String(value).length > 10 ? 20 : 28,
+                fontWeight: 600,
+                lineHeight: '32px',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {value}
+            </span>
           )}
           {hint && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>

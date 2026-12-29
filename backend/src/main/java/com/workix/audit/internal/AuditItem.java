@@ -13,24 +13,28 @@ import java.util.regex.Pattern;
 final class AuditItem {
 
     /** The detail that names a record of each type. Users are named by the user directory. */
-    static final Map<String, String> NAMING_DETAIL = Map.of(
-            "REPORT_EXPORT", "report",
-            "WORK_ORDER", "number",
-            "FAILURE_REPORT", "number",
-            "INVESTIGATION", "number",
-            "EQUIPMENT", "assetCode",
-            "ROLE", "roleCode",
-            "MAINTENANCE_SCHEDULE", "title",
-            "MAINTENANCE_TEAM", "teamName",
-            "RECOMMENDATION", "number");
+    static final Map<String, String> NAMING_DETAIL = Map.ofEntries(
+            Map.entry("REPORT_EXPORT", "report"),
+            Map.entry("WORK_ORDER", "number"),
+            Map.entry("FAILURE_REPORT", "number"),
+            Map.entry("INVESTIGATION", "number"),
+            Map.entry("EQUIPMENT", "assetCode"),
+            Map.entry("ROLE", "roleCode"),
+            Map.entry("MAINTENANCE_SCHEDULE", "title"),
+            Map.entry("MAINTENANCE_TEAM", "teamName"),
+            Map.entry("RECOMMENDATION", "number"),
+            Map.entry("PURCHASE_REQUEST", "number"),
+            Map.entry("SUPPLIER", "supplierName"));
 
     private static final Map<String, String> PREFIX = Map.of(
             "WORK_ORDER", "WO",
             "FAILURE_REPORT", "FR",
             "INVESTIGATION", "INV",
-            "RECOMMENDATION", "REC");
+            "RECOMMENDATION", "REC",
+            "PURCHASE_REQUEST", "PR");
 
-    private static final Pattern NUMBER = Pattern.compile("(?:(WO|FR|INV|REC)-?)?0*(\\d{1,18})", Pattern.CASE_INSENSITIVE);
+    private static final Pattern NUMBER = Pattern.compile("(?:(WO|FR|INV|REC|PR)-?)?0*(\\d{1,18})",
+            Pattern.CASE_INSENSITIVE);
 
     private AuditItem() {
     }

@@ -7,10 +7,7 @@ import java.util.UUID;
 
 /**
  * Creates draft purchase requests for another module: accepting a recommendation about a low critical spare leads to
- * one (US-13.3).
- * <p>
- * Purchase requests themselves are US-09.4. Until that story provides a bean of this type, callers find none and
- * accepting such a recommendation is only an acknowledgement.
+ * one (US-13.3), which an inventory manager checks and submits (US-09.4).
  */
 public interface DraftPurchaseRequests {
 
@@ -28,7 +25,7 @@ public interface DraftPurchaseRequests {
     /**
      * @param numberLabel how people refer to it
      * @param status      the purchase request's own status, for example {@code DRAFT}
-     * @param withdrawn   rejected or cancelled: nothing will be ordered
+     * @param withdrawn   rejected, cancelled, or closed before anything arrived: it does not bring any stock
      */
     record PurchaseRequestSummary(UUID id, String numberLabel, String status, boolean withdrawn) {
     }

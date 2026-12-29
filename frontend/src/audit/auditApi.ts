@@ -59,6 +59,8 @@ export const ENTITY_TYPE: Record<string, string> = {
   RECOMMENDATION: 'Recommendation',
   MAINTENANCE_SCHEDULE: 'Maintenance schedule',
   MAINTENANCE_TEAM: 'Maintenance team',
+  SUPPLIER: 'Supplier',
+  PURCHASE_REQUEST: 'Purchase request',
 }
 
 /** Every action the audit trail records, with its words and color. */
@@ -94,6 +96,10 @@ export const ACTION: Record<string, { label: string; tone: Tone }> = {
   CAUSE_REVIEWED: { label: 'Possible cause reviewed', tone: 'accent' },
   INVESTIGATION_REOPENED: { label: 'Investigation reopened', tone: 'warning' },
   EFFECTIVENESS_CHECKED: { label: 'Effectiveness checked', tone: 'accent' },
+  SUPPLIER_CREATED: { label: 'Supplier added', tone: 'good' },
+  SUPPLIER_UPDATED: { label: 'Supplier changed', tone: 'accent' },
+  SUPPLIER_DEACTIVATED: { label: 'Supplier deactivated', tone: 'neutral' },
+  SUPPLIER_ACTIVATED: { label: 'Supplier activated', tone: 'good' },
   RECOMMENDATION_GENERATED: { label: 'Recommendation made', tone: 'accent' },
   SCHEDULE_CREATED: { label: 'Schedule created', tone: 'good' },
   SCHEDULE_UPDATED: { label: 'Schedule changed', tone: 'accent' },

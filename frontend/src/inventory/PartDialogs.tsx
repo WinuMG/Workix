@@ -23,6 +23,7 @@ import {
   type AdjustmentReason,
   type SparePart,
 } from './inventoryApi'
+import { SupplierSelect } from '../purchasing/SupplierSelect'
 import { useInventoryChange } from './useInventoryChange'
 
 interface PartValues {
@@ -33,14 +34,23 @@ interface PartValues {
   unit: string
   storageLocation?: string
   minimumStock?: number | null
+  maximumStock?: number | null
   reorderQuantity?: number | null
   active: boolean
   critical: boolean
+  preferredSupplierId?: string
   openingQuantity?: number | null
   openingUnitCost?: number | null
 }
 
 const UNITS = ['EA', 'SET', 'PAIR', 'BOX', 'L', 'KG', 'M']
+
+/** Errors about one field are shown next to that field; this says which field each code belongs to. */
+const FIELD_OF_ERROR: Record<string, keyof PartValues> = {
+  PART_NUMBER_TAKEN: 'partNumber',
+  SUPPLIER_INACTIVE: 'preferredSupplierId',
+  UNKNOWN_SUPPLIER: 'preferredSupplierId',
+}
 
 function text(value: string | undefined) {
   return value?.trim() || null
@@ -69,9 +79,11 @@ export function PartFormModal({
         unit: values.unit.trim(),
         storageLocation: text(values.storageLocation),
         minimumStock: values.minimumStock ?? null,
+        maximumStock: values.maximumStock ?? null,
         reorderQuantity: values.reorderQuantity ?? null,
         active: values.active,
         critical: values.critical,
+        preferredSupplierId: values.preferredSupplierId ?? null,
       }
       return editing
         ? inventoryApi.update(part.id, { ...request, version: part.version })
@@ -92,10 +104,11 @@ export function PartFormModal({
       },
       formatError: (error) => {
         const apiError = toApiError(error)
-        if (apiError.code !== 'PART_NUMBER_TAKEN') {
+        const field = FIELD_OF_ERROR[apiError.code]
+        if (!field) {
           return applyFieldErrors(form, error)
         }
-        form.setFields([{ name: 'partNumber', errors: [apiError.message] }])
+        form.setFields([{ name: field, errors: [apiError.message] }])
         return null
       },
     },
@@ -127,6 +140,7 @@ export function PartFormModal({
                 description: part.description ?? undefined,
                 category: part.category ?? undefined,
                 storageLocation: part.storageLocation ?? undefined,
+                preferredSupplierId: part.preferredSupplier?.id,
               }
             : { unit: 'EA', minimumStock: 0, active: true, critical: false }
         }
@@ -173,7 +187,7 @@ export function PartFormModal({
               <Input placeholder="A-01-03" />
             </Form.Item>
           </Col>
-          <Col xs={12}>
+          <Col xs={12} sm={8}>
             <Form.Item
               name="minimumStock"
               label="Minimum stock"
@@ -182,9 +196,37 @@ export function PartFormModal({
               <InputNumber min={0} precision={3} style={{ width: '100%' }} />
             </Form.Item>
           </Col>
-          <Col xs={12}>
-            <Form.Item name="reorderQuantity" label="Reorder quantity">
+          <Col xs={12} sm={8}>
+            <Form.Item
+              name="maximumStock"
+              label="Maximum stock"
+              extra="Orders fill up to this."
+              dependencies={['minimumStock']}
+              rules={[
+                ({ getFieldValue }) => ({
+                  validator: async (_, maximum?: number | null) => {
+                    if (maximum != null && maximum < (getFieldValue('minimumStock') ?? 0)) {
+                      throw new Error('Must not be below the minimum stock.')
+                    }
+                  },
+                }),
+              ]}
+            >
               <InputNumber min={0.001} precision={3} style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col xs={12} sm={8}>
+            <Form.Item
+              name="reorderQuantity"
+              label="Reorder quantity"
+              extra="Used without a maximum."
+            >
+              <InputNumber min={0.001} precision={3} style={{ width: '100%' }} />
+            </Form.Item>
+          </Col>
+          <Col xs={24}>
+            <Form.Item name="preferredSupplierId" label="Preferred supplier">
+              <SupplierSelect current={part?.preferredSupplier} />
             </Form.Item>
           </Col>
           {!editing && (

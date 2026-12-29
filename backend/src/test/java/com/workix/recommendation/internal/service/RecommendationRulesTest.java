@@ -32,7 +32,6 @@ import com.workix.workorder.WorkOrderPriority;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.ObjectProvider;
 
 import java.math.BigDecimal;
 import java.time.Clock;
@@ -52,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 /** Each rule on its own (US-13.1, sub-task 13.1.4): when it fires, its priority and evidence, what accepting does. */
 class RecommendationRulesTest {
@@ -259,8 +259,7 @@ class RecommendationRulesTest {
     @Nested
     class CriticalStock {
 
-        @SuppressWarnings("unchecked")
-        final ObjectProvider<DraftPurchaseRequests> purchaseRequests = mock(ObjectProvider.class);
+        final DraftPurchaseRequests purchaseRequests = mock(DraftPurchaseRequests.class);
         final OrganizationSettingsLookup settings = mock(OrganizationSettingsLookup.class);
 
         final UUID part = UUID.randomUUID();
@@ -268,10 +267,14 @@ class RecommendationRulesTest {
         final CriticalStockRule rule = new CriticalStockRule(spares, purchaseRequests, settings);
 
         void stock(String onHand, String reserved, String minimum, boolean belowMinimum) {
+            stock(onHand, reserved, minimum, belowMinimum, "10");
+        }
+
+        void stock(String onHand, String reserved, String minimum, boolean belowMinimum, String toOrder) {
             BigDecimal available = new BigDecimal(onHand).subtract(new BigDecimal(reserved));
             given(spares.find(part)).willReturn(Optional.of(new SpareStock(part, "SEAL-63", "Seal kit", "SET",
                     new BigDecimal(onHand), new BigDecimal(reserved), available, new BigDecimal(minimum),
-                    new BigDecimal("10"), belowMinimum)));
+                    new BigDecimal(toOrder), belowMinimum)));
         }
 
         @Test
@@ -305,9 +308,11 @@ class RecommendationRulesTest {
         }
 
         @Test
-        void acceptingWithoutPurchaseRequestsIsOnlyAnAcknowledgement() {
+        void acceptingWhenEnoughIsOnOrderIsOnlyAnAcknowledgement() {
+            stock("3", "2", "2", true, "0");
             assertThat(rule.acknowledgedOnly()).isTrue();
             assertThat(rule.startWork(part, ACCEPTANCE)).isEmpty();
+            verifyNoInteractions(purchaseRequests);
             given(spares.belowMinimum()).willReturn(List.of());
             assertThat(Set.copyOf(rule.candidates())).isEmpty();
         }
@@ -315,11 +320,9 @@ class RecommendationRulesTest {
         @Test
         void acceptingCreatesADraftPurchaseRequest() {
             stock("3", "2", "2", true);
-            DraftPurchaseRequests requests = mock(DraftPurchaseRequests.class);
             UUID request = UUID.randomUUID();
-            given(purchaseRequests.getIfAvailable()).willReturn(requests);
-            given(requests.create(part, BigDecimal.TEN, "Only 1 SET available, the minimum is 2 SET.", MANAGER))
-                    .willReturn(request);
+            given(purchaseRequests.create(part, BigDecimal.TEN, "Only 1 SET available, the minimum is 2 SET.",
+                    MANAGER)).willReturn(request);
 
             assertThat(rule.startWork(part, ACCEPTANCE)).containsExactly(
                     new Work(ActionType.PURCHASE_REQUEST, request));

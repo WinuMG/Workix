@@ -54,6 +54,13 @@ public class StockMovement extends OrganizationOwnedRecord {
     @Column(name = "work_order_part_id", updatable = false)
     private UUID workOrderPartId;
 
+    /** The purchase request the goods were ordered with; only for receipts, and not for all of them. */
+    @Column(name = "purchase_request_id", updatable = false)
+    private UUID purchaseRequestId;
+
+    @Column(name = "purchase_request_line_id", updatable = false)
+    private UUID purchaseRequestLineId;
+
     @Column(name = "performed_by", updatable = false)
     private UUID performedBy;
 
@@ -77,6 +84,15 @@ public class StockMovement extends OrganizationOwnedRecord {
         StockMovement movement = new StockMovement(part, StockMovementType.RECEIPT, quantity, unitCost, by);
         movement.reference = reference;
         movement.notes = notes;
+        return movement;
+    }
+
+    /** Recorded after {@link SparePart#receive} for goods that were ordered with a purchase request (US-09.4). */
+    public static StockMovement orderedReceipt(SparePart part, PurchaseRequestLine line, BigDecimal quantity,
+            BigDecimal unitCost, String reference, String notes, UUID by) {
+        StockMovement movement = receipt(part, quantity, unitCost, reference, notes, by);
+        movement.purchaseRequestId = line.getPurchaseRequest().getId();
+        movement.purchaseRequestLineId = line.getId();
         return movement;
     }
 
@@ -152,6 +168,14 @@ public class StockMovement extends OrganizationOwnedRecord {
 
     public UUID getWorkOrderPartId() {
         return workOrderPartId;
+    }
+
+    public UUID getPurchaseRequestId() {
+        return purchaseRequestId;
+    }
+
+    public UUID getPurchaseRequestLineId() {
+        return purchaseRequestLineId;
     }
 
     public UUID getPerformedBy() {
