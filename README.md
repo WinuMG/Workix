@@ -8,8 +8,10 @@ frontend/      React + TypeScript app (Vite, Ant Design)
 compose.yaml   Local PostgreSQL 17 + Mailpit
 deploy/        Staging server, dashboards and alerts
 performance/   Speed test and the data for it
-docs/          Team documentation (access matrix)
+docs/          Guides for users, architecture, operations, access matrix
 ```
+
+The guides for every role, the architecture and the operations handbook start at [docs/README.md](docs/README.md).
 
 ## Prerequisites
 
@@ -85,7 +87,7 @@ Every request a test sends to the API and every answer it gets is compared with 
 
 ### Browser tests
 
-Playwright runs quick smoke tests and the five critical flows (breakdown to closure, preventive maintenance, parts, investigation, recommendation): [frontend/e2e/README.md](frontend/e2e/README.md).
+Playwright runs quick smoke tests, the five critical flows (breakdown to closure, preventive maintenance, parts, investigation, recommendation) and an accessibility check of the main screens of every role (WCAG 2.1 AA, keyboard, tablet): [frontend/e2e/README.md](frontend/e2e/README.md).
 
 ### Speed test
 
@@ -123,6 +125,16 @@ Every merge to `main` whose checks pass is deployed to the staging server, and t
 | --- | --- | --- |
 | [backend/Dockerfile](backend/Dockerfile) | `workix-backend` | The API on port 8080; health and metrics on port 9001 |
 | [frontend/Dockerfile](frontend/Dockerfile) | `workix-frontend` | The web app and Caddy, which does HTTPS and passes `/api` to the backend |
+
+## Frontend conventions
+
+- **Icons** come from `src/admin/ui/icons.tsx`, not from the icon package. They are silent for screen readers; an icon that stands alone gets an `aria-label`.
+- **Every page** has one `PageHeader` or `PageTitle`. It is the only first-level heading and names the browser tab.
+- **Colors, borders and the focus ring** come from `src/app/theme.ts`. Text needs a contrast of 4.5:1, borders of fields and the focus ring 3:1.
+- **Building blocks** such as `StatTile`, `StatusPill`, `ListCard`, `InfoHint` and `ButtonLink` are in `src/admin/ui`. Use them before writing something new.
+- **A link looks like a link and goes somewhere; a button does something.** For a link in the shape of a button, use `ButtonLink`.
+- **User guides** are the Markdown files in `src/help/guides`; the app shows them under Help. A test checks that every button and page a guide names in bold exists in the app, so change the guide together with the screen.
+- After changing a screen, run `npm run e2e:a11y`.
 
 ## Backend conventions
 

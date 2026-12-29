@@ -1,11 +1,12 @@
 # Browser tests
 
-They use a running Workix the way people do, in a real browser. There are two kinds:
+They use a running Workix the way people do, in a real browser. There are three kinds:
 
-| Command             | What it shows                                                                                           | Where it runs                                                                    |
-| ------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `npm run e2e`       | Workix is up: logging in, the main pages on a desktop and a phone, health and metrics are not public    | Every pull request, and staging after each deployment                            |
-| `npm run e2e:flows` | The five critical flows work from beginning to end, with several people who hand the work to each other | Every pull request. Not on staging: each run would leave five more organizations |
+| Command             | What it shows                                                                                                     | Where it runs                                                                    |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `npm run e2e`       | Workix is up: logging in, the main pages on a desktop and a phone, health and metrics are not public              | Every pull request, and staging after each deployment                            |
+| `npm run e2e:flows` | The five critical flows work from beginning to end, with several people who hand the work to each other           | Every pull request. Not on staging: each run would leave five more organizations |
+| `npm run e2e:a11y`  | Everybody can use the main screens: contrast, names and headings (WCAG 2.1 AA), keyboard, tablets from 768 pixels | Every pull request, for the same reason not on staging                           |
 
 Install the browser once with `npx playwright install chromium`.
 
@@ -39,5 +40,17 @@ WORKIX_MAINTENANCE_PREVENTIVE_CRON='*/15 * * * * *' WORKIX_MAINTENANCE_PREVENTIV
   SPRING_PROFILES_ACTIVE=local ./mvnw spring-boot:run        # in backend/
 E2E_BASE_URL=http://localhost:5173 npm run e2e:flows         # in frontend/, next to npm run dev
 ```
+
+## Accessibility
+
+[accessibility.spec.ts](accessibility.spec.ts) opens the login and the main screens of all six roles, and checks each with axe against WCAG 2.1 AA. It also looks at what such a tool cannot see: every page has one main heading and a tab title, rows that react to a click can be reached with the keyboard, nothing is wider than a tablet, a dialog keeps the focus and gives it back, and a breakdown can be reported with the keyboard alone.
+
+```bash
+E2E_BASE_URL=http://localhost:5173 npm run e2e:a11y
+```
+
+A tool finds only part of the problems. Try a new screen yourself with the Tab key and a screen reader.
+
+## When a test fails
 
 If a test fails, `npx playwright show-report` shows the step that failed and what each person saw at that moment.
