@@ -19,6 +19,9 @@ import com.workix.identity.RefreshTokenReuseDetected;
 import com.workix.identity.RoleChanged;
 import com.workix.identity.UserDirectory;
 import com.workix.identity.UserLoggedIn;
+import com.workix.inventory.PurchaseRequestStatus;
+import com.workix.inventory.PurchaseRequestStatusChanged;
+import com.workix.inventory.SupplierChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.organization.EmployeeDepartmentChanged;
 import com.workix.organization.MaintenanceTeamChanged;
@@ -313,6 +316,31 @@ class AuditModuleIT {
                                 + " {\"status\": {\"after\": \"REJECTED\", \"before\": \"PENDING_REVIEW\"}}");
         assertThat((String) entries().getFirst().get("details")).contains(press.toString(), "\"rule\": \"PM_OVERDUE\"");
         assertThat((String) entries().getLast().get("details")).contains("Machine is replaced");
+    }
+
+    @Test
+    void recordsSuppliersAndEveryStepOfAPurchaseRequest() {
+        UUID supplier = UUID.randomUUID();
+        UUID request = UUID.randomUUID();
+        UUID approver = UUID.randomUUID();
+        publish(new SupplierChanged(UUID.randomUUID(), organization, supplier, SupplierChanged.Change.UPDATED,
+                "Bearings Ltd", "Bearings & Co", user));
+        publish(new PurchaseRequestStatusChanged(UUID.randomUUID(), organization, request, 4, null,
+                PurchaseRequestStatus.DRAFT, user, user, null));
+        publish(new PurchaseRequestStatusChanged(UUID.randomUUID(), organization, request, 4,
+                PurchaseRequestStatus.SUBMITTED, PurchaseRequestStatus.REJECTED, user, approver, "Too expensive"));
+
+        assertThat(entries())
+                .extracting(entry -> entry.get("entity_type") + " " + entry.get("action") + " "
+                        + entry.get("actor_id") + " " + entry.get("changes"))
+                .containsExactly(
+                        "SUPPLIER SUPPLIER_UPDATED " + user
+                                + " {\"name\": {\"after\": \"Bearings & Co\", \"before\": \"Bearings Ltd\"}}",
+                        "PURCHASE_REQUEST CREATED " + user
+                                + " {\"status\": {\"after\": \"DRAFT\", \"before\": null}}",
+                        "PURCHASE_REQUEST STATUS_CHANGED " + approver
+                                + " {\"status\": {\"after\": \"REJECTED\", \"before\": \"SUBMITTED\"}}");
+        assertThat((String) entries().getLast().get("details")).contains("Too expensive", "\"number\": 4");
     }
 
     @Test
