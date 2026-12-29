@@ -32,5 +32,5 @@
     "import/no-named-as-default-member": "off",
     "vitest/require-mock-type-parameters": "off"
   },
-  "ignorePatterns": ["dist", "coverage"]
+  "ignorePatterns": ["dist", "coverage", "playwright-report", "test-results"]
 }
