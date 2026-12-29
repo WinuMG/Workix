@@ -11,8 +11,9 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
- * Whether a user wants one type of notification in the app. Without a row the type is on. Notifications about
- * Critical items ignore it (sub-task 11.1.3). Email preferences come with US-11.2.
+ * Whether a user wants one type of notification in the app and by email. Without a row the type is on in the app and
+ * emailed when that is its default. In the app, notifications about Critical items ignore the choice (sub-task
+ * 11.1.3); email can always be turned off (sub-task 11.2.3).
  */
 @Entity
 @Table(name = "notification_preference")
@@ -26,19 +27,27 @@ public class NotificationPreference extends OrganizationOwnedEntity {
     private NotificationType type;
 
     @Column(name = "in_app_enabled", nullable = false)
-    private boolean inAppEnabled;
+    private boolean inAppEnabled = true;
+
+    /** Empty while the user never chose, so a changed default reaches them. */
+    @Column(name = "email_enabled")
+    private Boolean emailEnabled;
 
     protected NotificationPreference() {
     }
 
-    public NotificationPreference(UUID userId, NotificationType type, boolean inAppEnabled) {
+    /** The defaults, for {@link #choose} to change. */
+    public NotificationPreference(UUID userId, NotificationType type) {
         this.userId = Objects.requireNonNull(userId, "userId");
         this.type = Objects.requireNonNull(type, "type");
-        this.inAppEnabled = inAppEnabled;
     }
 
-    public void setInAppEnabled(boolean inAppEnabled) {
-        this.inAppEnabled = inAppEnabled;
+    /** @param email empty to leave it as it is */
+    public void choose(boolean inApp, Boolean email) {
+        inAppEnabled = inApp;
+        if (email != null) {
+            emailEnabled = email;
+        }
     }
 
     public UUID getUserId() {
@@ -51,5 +60,9 @@ public class NotificationPreference extends OrganizationOwnedEntity {
 
     public boolean isInAppEnabled() {
         return inAppEnabled;
+    }
+
+    public boolean isEmailEnabled() {
+        return emailEnabled != null ? emailEnabled : type.emailByDefault();
     }
 }

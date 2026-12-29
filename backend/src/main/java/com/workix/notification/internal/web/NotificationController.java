@@ -30,7 +30,8 @@ import java.util.UUID;
  */
 @RestController
 @RequestMapping(ApiPaths.V1 + "/notifications")
-@Tag(name = "Notifications", description = "The logged-in user's in-app notifications (US-11.1)")
+@Tag(name = "Notifications", description = "The logged-in user's notifications (US-11.1) and what they are "
+        + "emailed (US-11.2)")
 class NotificationController {
 
     private final NotificationService notifications;
@@ -67,8 +68,8 @@ class NotificationController {
     }
 
     @GetMapping("/preferences")
-    @Operation(summary = "Which types I get in the app", description = "The types that can concern the caller. "
-            + "Notifications about Critical items are always sent.")
+    @Operation(summary = "Which types I get in the app and by email", description = "The types that can concern the "
+            + "caller. In the app, notifications about Critical items are always sent.")
     PreferencesResponse preferences() {
         return PreferencesResponse.of(notifications.preferences());
     }

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title}">Title</title>
+</head>
+<!--/* Mail programs ignore style sheets and modern layout, so this is a table with styles on the elements. */-->
+<body style="margin:0; padding:0; background:#f1f5f7; font-family:'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color:#1f2933;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f1f5f7;">
+    <tr>
+        <td align="center" style="padding:24px 12px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0"
+                   style="max-width:560px; background:#ffffff; border:1px solid #dde4e8; border-radius:12px;">
+                <tr>
+                    <td style="padding:20px 28px; border-bottom:1px solid #e6ecef; font-size:18px; font-weight:600; color:#1f6f8b;">
+                        Workix
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:28px;">
+                        <p style="margin:0 0 16px; font-size:15px; line-height:1.5;">Hello <span th:text="${name}">name</span>,</p>
+                        <h1 style="margin:0 0 8px; font-size:20px; line-height:1.35;" th:text="${title}">Title</h1>
+                        <p style="margin:0 0 20px; font-size:15px; line-height:1.5;" th:text="${message}">Message</p>
+                        <table th:unless="${#lists.isEmpty(items)}" role="presentation" width="100%" cellpadding="0"
+                               cellspacing="0" style="margin:0 0 20px; border-top:1px solid #e6ecef;">
+                            <tr th:each="item : ${items}">
+                                <td style="padding:12px 0; border-bottom:1px solid #e6ecef; font-size:15px; line-height:1.5;">
+                                    <a th:href="${item.link}" style="color:#1f6f8b; font-weight:600; text-decoration:none;"
+                                       th:text="${item.title}">Item</a><br>
+                                    <span style="font-size:14px; color:#52616b;" th:text="${item.detail}">Detail</span>
+                                </td>
+                            </tr>
+                        </table>
+                        <p th:if="${more > 0}" style="margin:0 0 20px; font-size:14px; color:#52616b;">
+                            And <span th:text="${more}">3</span> more.
+                        </p>
+                        <table role="presentation" cellpadding="0" cellspacing="0">
+                            <tr>
+                                <td style="background:#1f6f8b; border-radius:8px;">
+                                    <a th:href="${link}" th:text="${linkLabel}"
+                                       style="display:inline-block; padding:12px 20px; font-size:15px; font-weight:600; color:#ffffff; text-decoration:none;">Open</a>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+                <tr>
+                    <td style="padding:16px 28px; border-top:1px solid #e6ecef; font-size:13px; line-height:1.5; color:#52616b;">
+                        You get this email because of your role in Workix.
+                        <a th:href="${preferencesLink}" style="color:#1f6f8b;">Choose which emails you get</a>
+                    </td>
+                </tr>
+            </table>
+        </td>
+    </tr>
+</table>
+</body>
+</html>

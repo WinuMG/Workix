@@ -46,10 +46,11 @@ final class NotificationDtos {
 
     record PreferenceDto(@NotNull NotificationType type,
             @Schema(description = "false: only notifications about Critical items, which cannot be turned off")
-            @NotNull Boolean inApp) {
+            @NotNull Boolean inApp,
+            @Schema(description = "Whether this type is emailed. Leave it out to keep it as it is") Boolean email) {
 
         static PreferenceDto of(Preference preference) {
-            return new PreferenceDto(preference.type(), preference.inApp());
+            return new PreferenceDto(preference.type(), preference.inApp(), preference.email());
         }
     }
 
@@ -63,7 +64,8 @@ final class NotificationDtos {
     record PreferencesRequest(@NotEmpty List<@NotNull @Valid PreferenceDto> preferences) {
 
         List<Preference> choices() {
-            return preferences.stream().map(choice -> new Preference(choice.type(), choice.inApp())).toList();
+            return preferences.stream().map(choice -> new Preference(choice.type(), choice.inApp(), choice.email()))
+                    .toList();
         }
     }
 }

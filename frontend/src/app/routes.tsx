@@ -24,6 +24,7 @@ import { DashboardPage } from '../pages/DashboardPage'
 import { MaintenanceScheduleDetailPage } from '../maintenance/MaintenanceScheduleDetailPage'
 import { MaintenanceScheduleFormPage } from '../maintenance/MaintenanceScheduleFormPage'
 import { MaintenanceSchedulesPage } from '../maintenance/MaintenanceSchedulesPage'
+import { NotificationPreferencesPage } from '../notifications/NotificationPreferencesPage'
 import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
@@ -141,6 +142,8 @@ export const routes: RouteObject[] = [
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
           page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),
+          // Everybody has notifications, so this needs no permission.
+          { path: 'notifications/preferences', element: <NotificationPreferencesPage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },

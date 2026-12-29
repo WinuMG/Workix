@@ -47,6 +47,6 @@ class WorkOrderDirectoryService implements WorkOrderDirectory {
     private static WorkOrderSummary summary(WorkOrder order) {
         return new WorkOrderSummary(order.getId(), order.getNumber(), WorkOrder.formatNumber(order.getNumber()),
                 order.getStatus(), order.getPriority(), order.getPriorityScore(), order.getEquipmentId(),
-                order.getLeadTechnicianId());
+                order.getLeadTechnicianId(), order.getDueDate(), order.getFailureReportId());
     }
 }

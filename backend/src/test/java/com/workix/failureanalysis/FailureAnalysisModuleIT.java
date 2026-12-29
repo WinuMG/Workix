@@ -214,7 +214,7 @@ class FailureAnalysisModuleIT {
     void workOrderIs(WorkOrderStatus status) {
         given(workOrders.find(workOrder)).willReturn(Optional.of(
                 new WorkOrderSummary(workOrder, 1, "WO-000001", status, WorkOrderPriority.HIGH, null, press,
-                        null)));
+                        null, null, null)));
     }
 
     WorkOrderStatusChanged moved(WorkOrderStatus from, WorkOrderStatus to) {

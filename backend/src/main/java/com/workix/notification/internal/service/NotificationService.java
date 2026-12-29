@@ -47,8 +47,11 @@ public class NotificationService {
         this.clock = clock;
     }
 
-    /** @param inApp {@code false}: only notifications of this type about Critical items */
-    public record Preference(NotificationType type, boolean inApp) {
+    /**
+     * @param inApp {@code false}: in the app only notifications of this type about Critical items
+     * @param email whether this type is emailed; empty when saving to leave it as it is
+     */
+    public record Preference(NotificationType type, boolean inApp, Boolean email) {
     }
 
     @Transactional(readOnly = true)
@@ -84,14 +87,16 @@ public class NotificationService {
         return notifications.markAllRead(me(), upTo != null ? upTo : now, now);
     }
 
-    /** The types that can concern the user, with the choice for each (on unless turned off). */
+    /** The types that can concern the user, with the choice or the default for each. */
     @Transactional(readOnly = true)
     public List<Preference> preferences() {
         CurrentUser user = currentUser.require();
         Map<NotificationType, NotificationPreference> stored = stored(user.userId());
         return Arrays.stream(NotificationType.values())
                 .filter(type -> type.concerns(user.permissions()))
-                .map(type -> new Preference(type, !stored.containsKey(type) || stored.get(type).isInAppEnabled()))
+                .map(type -> stored.getOrDefault(type, new NotificationPreference(user.userId(), type)))
+                .map(preference -> new Preference(preference.getType(), preference.isInAppEnabled(),
+                        preference.isEmailEnabled()))
                 .toList();
     }
 
@@ -101,9 +106,8 @@ public class NotificationService {
         UUID me = me();
         Map<NotificationType, NotificationPreference> stored = stored(me);
         for (Preference choice : choices) {
-            NotificationPreference preference = stored.computeIfAbsent(choice.type(),
-                    type -> new NotificationPreference(me, type, choice.inApp()));
-            preference.setInAppEnabled(choice.inApp());
+            stored.computeIfAbsent(choice.type(), type -> new NotificationPreference(me, type))
+                    .choose(choice.inApp(), choice.email());
         }
         preferences.saveAllAndFlush(stored.values());
         return preferences();

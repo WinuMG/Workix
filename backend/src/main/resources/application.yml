@@ -30,6 +30,22 @@ spring:
   jackson:
     time-zone: UTC
 
+  # Several jobs at a time, so a slow mail server does not hold up the others. Each job still runs once (ShedLock).
+  task:
+    scheduling:
+      pool:
+        size: 4
+
+  # The mail server: set SPRING_MAIL_HOST, _PORT, _USERNAME and _PASSWORD (US-11.2). Without these limits a server that
+  # does not answer would block the sending job for ever.
+  mail:
+    properties:
+      mail:
+        smtp:
+          connectiontimeout: 5000
+          timeout: 10000
+          writetimeout: 10000
+
   # Event Publication Registry (transactional outbox, specification 8.3). Flyway creates event_publication
   # (V6); completed rows are kept with completion_date and deleted by EventRetryJob after
   # workix.events.retry.retention. Re-sending at startup is done by EventRetryJob under its lock, not by Modulith.
@@ -97,6 +113,21 @@ workix:
       cron: "0 45 * * * *"
       days: 90
       no-change-percent: 10
+  # Email (US-11.2): off until WORKIX_EMAIL_ENABLED=true, WORKIX_EMAIL_FROM and WORKIX_EMAIL_APP_URL (where people open
+  # Workix) are set, together with the mail server under spring.mail. A failed email is tried again after each wait.
+  email:
+    enabled: false
+    interval: 15s
+    retry-waits: 1m, 5m, 15m, 1h, 4h
+    retention: 30d
+  # Overdue maintenance (US-11.1, US-11.3): announced in the app during the day, and emailed as one digest from send-at
+  # on in the factory's time zone. Hourly, because that time comes at a different hour in each organization.
+  notification:
+    overdue-maintenance:
+      cron: "0 15 * * * *"
+    overdue-digest:
+      cron: "0 2 * * * *"
+      send-at: "07:00"
   # Report files (US-12.3, US-12.4). Larger reports are made in the background, kept for the retention and deleted by
   # the clean-up; see ReportProperties.
   reports:

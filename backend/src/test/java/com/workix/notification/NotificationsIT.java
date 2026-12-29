@@ -296,13 +296,13 @@ class NotificationsIT {
         call(technician, get(PATH + "/preferences"), null)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.preferences[*].type")
-                        .value(contains("WORK_ORDER_ASSIGNED", "CRITICAL_WORK_ORDER")))
-                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(true, true)));
+                        .value(contains("WORK_ORDER_ASSIGNED", "CRITICAL_WORK_ORDER", "INVESTIGATION_ASSIGNED")))
+                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(true, true, true)));
         call(technician, put(PATH + "/preferences"), """
                 {"preferences":[{"type":"WORK_ORDER_ASSIGNED","inApp":false},
                                 {"type":"CRITICAL_WORK_ORDER","inApp":false}]}""")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(false, false)));
+                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(false, false, true)));
 
         assignedOrder();
         createOrder("CORRECTIVE", "CRITICAL", null, technicianAccount.getId().toString());
@@ -313,7 +313,7 @@ class NotificationsIT {
 
         call(technician, put(PATH + "/preferences"),
                 "{\"preferences\":[{\"type\":\"WORK_ORDER_ASSIGNED\",\"inApp\":true}]}")
-                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(true, false)));
+                .andExpect(jsonPath("$.preferences[*].inApp").value(contains(true, false, true)));
         assignedOrder();
         waitForUnread(technician, 3);
     }
