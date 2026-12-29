@@ -1,4 +1,5 @@
 import {
+  BellOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -64,11 +65,14 @@ export function AppLayout() {
         ),
       },
       { type: 'divider' },
+      { key: 'notifications', icon: <BellOutlined />, label: 'Notification settings' },
       { key: 'logout', icon: <LogoutOutlined />, label: 'Log out', danger: true },
     ],
     onClick: ({ key }) => {
       if (key === 'logout') {
         void logout()
+      } else if (key === 'notifications') {
+        navigate('/notifications/preferences')
       }
     },
   }

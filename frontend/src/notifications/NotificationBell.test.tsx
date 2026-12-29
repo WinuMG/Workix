@@ -4,7 +4,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '../api/errors'
 import { page, renderRoutes, signIn } from '../test/utils'
 import { NotificationBell, POLL_INTERVAL } from './NotificationBell'
-import { notificationsApi, type AppNotification } from './notificationsApi'
+import { NotificationPreferencesPage } from './NotificationPreferencesPage'
+import {
+  notificationsApi,
+  type AppNotification,
+  type NotificationPreference,
+} from './notificationsApi'
+import { GROUPS, TYPE } from './notificationTypes'
 
 function notification(overrides: Partial<AppNotification> = {}): AppNotification {
   return {
@@ -35,6 +41,7 @@ function renderBell() {
       { path: '/', element: <NotificationBell /> },
       { path: '/work-orders/:id', element: <p>Work order page</p> },
       { path: '/inventory/parts/:id', element: <p>Part page</p> },
+      { path: '/notifications/preferences', element: <p>Settings page</p> },
     ],
     '/',
   )
@@ -135,30 +142,85 @@ describe('the notification bell', () => {
 })
 
 describe('notification settings', () => {
-  it('turns a type off, but not the critical ones', async () => {
-    vi.spyOn(notificationsApi, 'preferences').mockResolvedValue([
-      { type: 'BREAKDOWN_REPORTED', inApp: true },
-      { type: 'CRITICAL_WORK_ORDER', inApp: true },
-    ])
-    const save = vi.spyOn(notificationsApi, 'savePreference').mockResolvedValue([
-      { type: 'BREAKDOWN_REPORTED', inApp: false },
-      { type: 'CRITICAL_WORK_ORDER', inApp: true },
-    ])
-    renderBell()
+  const preferences: NotificationPreference[] = [
+    { type: 'BREAKDOWN_REPORTED', inApp: true, email: true },
+    { type: 'CRITICAL_WORK_ORDER', inApp: true, email: true },
+    { type: 'RECOMMENDATION_CREATED', inApp: true, email: false },
+  ]
+  const settings = [{ path: '/', element: <NotificationPreferencesPage /> }]
+
+  it('opens from the bell', async () => {
+    const { router } = renderBell()
     await userEvent.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Notification settings' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/notifications/preferences'))
+  })
 
-    const breakdowns = await screen.findByRole('switch', { name: 'Breakdowns' })
-    expect(breakdowns).toBeChecked()
-    const critical = screen.getByRole('switch', { name: 'Critical work orders' })
-    expect(critical).toBeChecked()
-    expect(critical).toBeDisabled()
-    expect(
-      screen.getByText('Notifications about Critical items cannot be turned off.'),
-    ).toBeInTheDocument()
+  it('lists the types that concern the user, with a switch for the app and one for email', async () => {
+    vi.spyOn(notificationsApi, 'preferences').mockResolvedValue(preferences)
+    renderRoutes(settings, '/')
 
-    await userEvent.click(breakdowns)
-    expect(save.mock.calls[0][0]).toEqual({ type: 'BREAKDOWN_REPORTED', inApp: false })
-    await waitFor(() => expect(breakdowns).not.toBeChecked())
+    expect(await screen.findByRole('switch', { name: 'Breakdowns in the app' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Breakdowns by email' })).toBeChecked()
+    expect(screen.getByRole('switch', { name: 'New recommendations by email' })).not.toBeChecked()
+    expect(screen.queryByText('Low stock')).not.toBeInTheDocument()
+    expect(screen.queryByText('Spare parts and purchasing')).not.toBeInTheDocument()
+  })
+
+  it('saves each switch at once and keeps the other one as it is', async () => {
+    vi.spyOn(notificationsApi, 'preferences').mockResolvedValue(preferences)
+    const save = vi
+      .spyOn(notificationsApi, 'savePreference')
+      .mockImplementation(async (changed) =>
+        preferences.map((item) => (item.type === changed.type ? changed : item)),
+      )
+    renderRoutes(settings, '/')
+
+    await userEvent.click(await screen.findByRole('switch', { name: 'Breakdowns by email' }))
+    expect(save.mock.calls[0][0]).toEqual({
+      type: 'BREAKDOWN_REPORTED',
+      inApp: true,
+      email: false,
+    })
+    expect(await screen.findByText('Saved')).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: 'Breakdowns by email' })).not.toBeChecked()
+    expect(screen.getByRole('switch', { name: 'Breakdowns in the app' })).toBeChecked()
+  })
+
+  it('keeps Critical items on in the app, but not by email', async () => {
+    vi.spyOn(notificationsApi, 'preferences').mockResolvedValue(preferences)
+    renderRoutes(settings, '/')
+
+    const inApp = await screen.findByRole('switch', { name: 'Critical work orders in the app' })
+    expect(inApp).toBeChecked()
+    expect(inApp).toBeDisabled()
+    expect(screen.getByRole('switch', { name: 'Critical work orders by email' })).toBeEnabled()
+  })
+
+  it('puts the switch back when saving fails', async () => {
+    vi.spyOn(notificationsApi, 'preferences').mockResolvedValue(preferences)
+    vi.spyOn(notificationsApi, 'savePreference').mockRejectedValue(
+      new ApiError(500, 'X', 'Not saved'),
+    )
+    renderRoutes(settings, '/')
+
+    await userEvent.click(await screen.findByRole('switch', { name: 'Breakdowns by email' }))
+    await waitFor(() =>
+      expect(screen.getByRole('switch', { name: 'Breakdowns by email' })).toBeChecked(),
+    )
+    expect(screen.getByRole('switch', { name: 'Breakdowns by email' })).toBeEnabled()
+  })
+
+  it('has a name, an icon and a place on the page for every type', () => {
+    expect(GROUPS.flatMap(({ types }) => types).sort()).toEqual(Object.keys(TYPE).sort())
+  })
+
+  it('offers another try when the settings cannot load', async () => {
+    vi.spyOn(notificationsApi, 'preferences')
+      .mockRejectedValueOnce(new ApiError(403, 'X', 'Could not load'))
+      .mockResolvedValue(preferences)
+    renderRoutes(settings, '/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('switch', { name: 'Breakdowns by email' })).toBeVisible()
   })
 })

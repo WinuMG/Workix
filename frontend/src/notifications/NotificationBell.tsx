@@ -1,44 +1,19 @@
-import {
-  AlertOutlined,
-  ArrowLeftOutlined,
-  BellOutlined,
-  CalendarOutlined,
-  DownloadOutlined,
-  InboxOutlined,
-  SettingOutlined,
-  ToolOutlined,
-  WarningOutlined,
-} from '@ant-design/icons'
+import { BellOutlined, SettingOutlined } from '@ant-design/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Badge, Button, Empty, Flex, Popover, Skeleton, Switch, Typography, theme } from 'antd'
-import { useState, type ReactNode } from 'react'
+import { Badge, Button, Empty, Flex, Popover, Skeleton, Typography, theme } from 'antd'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { formatDateTime } from '../admin/format'
 import { IconChip } from '../admin/ui/IconChip'
-import type { Tone } from '../admin/ui/tones'
 import { toApiError } from '../api/errors'
 import { useAuth } from '../auth/useAuth'
-import {
-  notificationsApi,
-  targetPath,
-  TYPE,
-  type AppNotification,
-  type NotificationType,
-} from './notificationsApi'
+import { notificationsApi, targetPath, type AppNotification } from './notificationsApi'
+import { TYPE } from './notificationTypes'
 
 /** FR-11: the app looks for new notifications every 30 seconds. */
 export const POLL_INTERVAL = 30_000
 
 const PAGE_SIZE = 10
-
-const ICON: Record<NotificationType, { icon: ReactNode; tone: Tone }> = {
-  BREAKDOWN_REPORTED: { icon: <WarningOutlined />, tone: 'serious' },
-  WORK_ORDER_ASSIGNED: { icon: <ToolOutlined />, tone: 'accent' },
-  CRITICAL_WORK_ORDER: { icon: <AlertOutlined />, tone: 'critical' },
-  MAINTENANCE_OVERDUE: { icon: <CalendarOutlined />, tone: 'warning' },
-  LOW_STOCK: { icon: <InboxOutlined />, tone: 'warning' },
-  REPORT_EXPORT: { icon: <DownloadOutlined />, tone: 'accent' },
-}
 
 /**
  * The bell in the top bar (US-11.1, sub-task 11.1.2): how many notifications are unread, checked every 30 seconds
@@ -47,7 +22,6 @@ const ICON: Record<NotificationType, { icon: ReactNode; tone: Tone }> = {
 export function NotificationBell() {
   const { user } = useAuth()
   const [open, setOpen] = useState(false)
-  const [view, setView] = useState<'list' | 'settings'>('list')
   // Per user, so someone who logs in after another person never sees that person's notifications.
   const queryKey = ['notifications', user?.id]
 
@@ -67,24 +41,13 @@ export function NotificationBell() {
       placement="bottomRight"
       arrow={false}
       open={open}
-      onOpenChange={(next) => {
-        setOpen(next)
-        setView('list')
-      }}
+      onOpenChange={setOpen}
       destroyOnHidden
       styles={{ container: { padding: 0 } }}
       content={
-        <div style={{ width: 'min(400px, calc(100vw - 32px))' }}>
-          {view === 'list' ? (
-            <NotificationList
-              queryKey={queryKey}
-              unread={count}
-              onSettings={() => setView('settings')}
-              onOpened={() => setOpen(false)}
-            />
-          ) : (
-            <NotificationSettings queryKey={queryKey} onBack={() => setView('list')} />
-          )}
+        // It ends below the bell, which has the user menu to its right: on a phone that much less fits.
+        <div style={{ width: 'min(400px, calc(100vw - 88px))' }}>
+          <NotificationList queryKey={queryKey} unread={count} onOpened={() => setOpen(false)} />
         </div>
       }
     >
@@ -102,49 +65,19 @@ export function NotificationBell() {
   )
 }
 
-function PanelHeader({ title, start, actions }: PanelHeaderProps) {
-  const { token } = theme.useToken()
-  return (
-    <Flex
-      align="center"
-      justify="space-between"
-      gap={8}
-      style={{
-        padding: '8px 8px 8px 16px',
-        borderBottom: `1px solid ${token.colorBorderSecondary}`,
-      }}
-    >
-      <Flex align="center" gap={4}>
-        {start}
-        <Typography.Text strong>{title}</Typography.Text>
-      </Flex>
-      <Flex align="center" gap={4}>
-        {actions}
-      </Flex>
-    </Flex>
-  )
-}
-
-interface PanelHeaderProps {
-  title: string
-  start?: ReactNode
-  actions?: ReactNode
-}
-
 function NotificationList({
   queryKey,
   unread,
-  onSettings,
   onOpened,
 }: {
   queryKey: unknown[]
   unread: number
-  onSettings: () => void
   onOpened: () => void
 }) {
   const [size, setSize] = useState(PAGE_SIZE)
   const queryClient = useQueryClient()
   const navigate = useNavigate()
+  const { token } = theme.useToken()
   // The count is part of the key: when the bell finds new ones while the list is open, the list follows.
   const list = useQuery({
     queryKey: [...queryKey, 'list', size, unread],
@@ -173,29 +106,38 @@ function NotificationList({
 
   return (
     <>
-      <PanelHeader
-        title="Notifications"
-        actions={
-          <>
-            {unread > 0 && items.length > 0 && (
-              <Button
-                type="link"
-                size="small"
-                loading={markAllRead.isPending}
-                onClick={() => markAllRead.mutate(items[0].createdAt)}
-              >
-                Mark all as read
-              </Button>
-            )}
+      <Flex
+        align="center"
+        justify="space-between"
+        gap={8}
+        style={{
+          padding: '8px 8px 8px 16px',
+          borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        }}
+      >
+        <Typography.Text strong>Notifications</Typography.Text>
+        <Flex align="center" gap={4}>
+          {unread > 0 && items.length > 0 && (
             <Button
-              type="text"
-              aria-label="Notification settings"
-              icon={<SettingOutlined />}
-              onClick={onSettings}
-            />
-          </>
-        }
-      />
+              type="link"
+              size="small"
+              loading={markAllRead.isPending}
+              onClick={() => markAllRead.mutate(items[0].createdAt)}
+            >
+              Mark all as read
+            </Button>
+          )}
+          <Button
+            type="text"
+            aria-label="Notification settings"
+            icon={<SettingOutlined />}
+            onClick={() => {
+              onOpened()
+              navigate('/notifications/preferences')
+            }}
+          />
+        </Flex>
+      </Flex>
       <div style={{ maxHeight: 'min(480px, 70vh)', overflowY: 'auto' }}>
         {list.isPending ? (
           <Skeleton active paragraph={{ rows: 3 }} style={{ padding: 16 }} />
@@ -246,7 +188,7 @@ function NotificationItem({
 }) {
   const { token } = theme.useToken()
   const isUnread = notification.readAt === null
-  const { icon, tone } = ICON[notification.type]
+  const { icon, tone } = TYPE[notification.type]
 
   return (
     <button
@@ -278,57 +220,5 @@ function NotificationItem({
         </Typography.Text>
       </Flex>
     </button>
-  )
-}
-
-/** Which types to get (sub-task 11.1.3). Notifications about Critical items come regardless; the page says so. */
-function NotificationSettings({ queryKey, onBack }: { queryKey: unknown[]; onBack: () => void }) {
-  const queryClient = useQueryClient()
-  const key = [...queryKey, 'preferences']
-  const preferences = useQuery({ queryKey: key, queryFn: notificationsApi.preferences })
-  const save = useMutation({
-    mutationFn: notificationsApi.savePreference,
-    onSuccess: (saved) => queryClient.setQueryData(key, saved),
-  })
-
-  return (
-    <>
-      <PanelHeader
-        title="Notify me about"
-        start={
-          <Button type="text" aria-label="Back" icon={<ArrowLeftOutlined />} onClick={onBack} />
-        }
-      />
-      <Flex vertical gap={16} style={{ padding: 16 }}>
-        {preferences.isPending && <Skeleton active title={false} paragraph={{ rows: 3 }} />}
-        {preferences.data?.length === 0 && (
-          <Typography.Text type="secondary">
-            Your role does not get notifications at the moment.
-          </Typography.Text>
-        )}
-        {preferences.data?.map(({ type, inApp }) => (
-          <Flex key={type} align="center" justify="space-between" gap={16}>
-            <Flex vertical>
-              <span id={`notify-${type}`}>{TYPE[type].label}</span>
-              <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-                {type === 'CRITICAL_WORK_ORDER' ? 'Always on' : TYPE[type].hint}
-              </Typography.Text>
-            </Flex>
-            <Switch
-              aria-labelledby={`notify-${type}`}
-              checked={inApp || type === 'CRITICAL_WORK_ORDER'}
-              disabled={type === 'CRITICAL_WORK_ORDER'}
-              loading={save.isPending && save.variables?.type === type}
-              onChange={(checked) => save.mutate({ type, inApp: checked })}
-            />
-          </Flex>
-        ))}
-        {!!preferences.data?.length && (
-          <Typography.Text type="secondary" style={{ fontSize: 13 }}>
-            Notifications about Critical items cannot be turned off.
-          </Typography.Text>
-        )}
-      </Flex>
-    </>
   )
 }

@@ -3,28 +3,26 @@ import type { PageResponse } from '../api/types'
 
 export type NotificationType =
   | 'BREAKDOWN_REPORTED'
+  | 'CRITICAL_BREAKDOWN'
   | 'WORK_ORDER_ASSIGNED'
   | 'CRITICAL_WORK_ORDER'
+  | 'PREVENTIVE_ORDER_CREATED'
   | 'MAINTENANCE_OVERDUE'
+  | 'INVESTIGATION_ASSIGNED'
+  | 'RECOMMENDATION_CREATED'
   | 'LOW_STOCK'
+  | 'PURCHASE_REQUEST_SUBMITTED'
+  | 'PURCHASE_REQUEST_DECIDED'
   | 'REPORT_EXPORT'
 
-export type NotificationTarget = 'WORK_ORDER' | 'SPARE_PART' | 'REPORT_EXPORT'
-
-export const TYPE: Record<NotificationType, { label: string; hint: string }> = {
-  BREAKDOWN_REPORTED: { label: 'Breakdowns', hint: 'Someone reported a breakdown' },
-  WORK_ORDER_ASSIGNED: { label: 'My assignments', hint: 'A work order was assigned to you' },
-  CRITICAL_WORK_ORDER: {
-    label: 'Critical work orders',
-    hint: 'A work order got Critical priority',
-  },
-  MAINTENANCE_OVERDUE: {
-    label: 'Overdue maintenance',
-    hint: 'Preventive maintenance was not done in time',
-  },
-  LOW_STOCK: { label: 'Low stock', hint: 'A part fell to its minimum stock' },
-  REPORT_EXPORT: { label: 'Report files', hint: 'A report you asked for is ready' },
-}
+export type NotificationTarget =
+  | 'WORK_ORDER'
+  | 'FAILURE_REPORT'
+  | 'INVESTIGATION'
+  | 'RECOMMENDATION'
+  | 'SPARE_PART'
+  | 'PURCHASE_REQUEST'
+  | 'REPORT_EXPORT'
 
 export interface AppNotification {
   id: string
@@ -43,6 +41,7 @@ export interface AppNotification {
 export interface NotificationPreference {
   type: NotificationType
   inApp: boolean
+  email: boolean
 }
 
 export const notificationsApi = {
@@ -81,13 +80,21 @@ export const notificationsApi = {
   },
 }
 
-/** The page a notification opens. */
+/** The page a notification opens. Emails link to the same pages (`NotificationSender.path` in the backend). */
 export function targetPath(target: AppNotification['target']): string {
   switch (target.type) {
     case 'WORK_ORDER':
       return `/work-orders/${target.id}`
+    case 'FAILURE_REPORT':
+      return `/failures/${target.id}`
+    case 'INVESTIGATION':
+      return `/investigations/${target.id}`
+    case 'RECOMMENDATION':
+      return `/recommendations/${target.id}`
     case 'SPARE_PART':
       return `/inventory/parts/${target.id}`
+    case 'PURCHASE_REQUEST':
+      return `/purchase-requests/${target.id}`
     case 'REPORT_EXPORT':
       // The files have no page of their own: they are listed on the reports page.
       return '/reports'
