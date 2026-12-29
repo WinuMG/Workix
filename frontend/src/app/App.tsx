@@ -8,6 +8,7 @@ import { setNotificationApi } from './feedback'
 import { createQueryClient } from './queryClient'
 import { routes } from './routes'
 import { workixTheme } from './theme'
+import { useDateFieldEnter } from './useDateFieldEnter'
 
 /** Hands the themed notification API to non-React code (see feedback.ts). */
 function FeedbackBridge() {
@@ -27,6 +28,7 @@ export function AppProviders({
   queryClient: QueryClient
   children: ReactNode
 }) {
+  useDateFieldEnter()
   return (
     <ConfigProvider theme={workixTheme} locale={enGB}>
       <AntApp>
