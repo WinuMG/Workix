@@ -1,0 +1,7 @@
+# Added to deploy/compose.staging.yaml when the browser flows run: preventive work orders are created every few seconds
+# instead of every hour, so the flow does not have to wait for them. Never use it on a server.
+services:
+  backend:
+    environment:
+      WORKIX_MAINTENANCE_PREVENTIVE_CRON: '*/15 * * * * *'
+      WORKIX_MAINTENANCE_PREVENTIVE_RUNAT: '00:00'
