@@ -1,0 +1,55 @@
+# The public web server: serves the web app and passes /api on to the backend, so the browser talks to one address only
+# (the login cookie stays first-party). Everything else the backend has, such as its health and metrics port, is not
+# reachable from here.
+#
+# WORKIX_DOMAIN   the address people open. A public domain gets a Let's Encrypt certificate by itself; "localhost" gets
+#                 a self-signed one.
+# WORKIX_BACKEND  where the API runs
+{
+	admin off
+	skip_install_trust
+}
+
+{$WORKIX_DOMAIN:localhost} {
+	log {
+		output stdout
+		format json
+	}
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), geolocation=(), microphone=()"
+		# Ant Design writes its styles into the page while it runs, which needs 'unsafe-inline' for styles only.
+		Content-Security-Policy "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy {$WORKIX_BACKEND:backend:8080}
+	}
+
+	# File names contain a hash of the content, so browsers may keep them for ever. A missing one is a 404, not the app.
+	handle /assets/* {
+		root * /srv
+		@found file
+		header @found Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	# Every other address belongs to the web app, which shows the right page itself.
+	handle {
+		root * /srv
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+}
+
+# For the container's health check only.
+http://127.0.0.1:8081 {
+	respond 200
+}
