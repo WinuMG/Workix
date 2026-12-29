@@ -55,7 +55,7 @@ class ObservabilityIT {
     }
 
     @Test
-    void metricsCoverRequestsEventsAndEmails() {
+    void metricsCoverRequestsEventsEmailsAndSecurity() {
         get(port, "/api/v1/equipment");
         UUID failed = UUID.randomUUID();
         jdbc.sql("insert into event_publication (id, listener_id, event_type, serialized_event, publication_date, "
@@ -66,6 +66,7 @@ class ObservabilityIT {
                     .contains("workix_event_publications{state=\"failed\"} 1.0")
                     .contains("workix_event_publications{state=\"waiting\"}")
                     .contains("workix_emails_total{outcome=\"failed\"}")
+                    .contains("workix_security_events_total{reason=\"none\",type=\"refresh_token_reused\"}")
                     .contains("jvm_memory_used_bytes");
         } finally {
             jdbc.sql("delete from event_publication where id = ?").param(failed).update();

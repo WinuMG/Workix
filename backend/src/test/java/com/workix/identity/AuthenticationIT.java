@@ -5,6 +5,8 @@ import com.workix.TestcontainersConfiguration;
 import com.workix.identity.IdentityTestSupport.TestUsers;
 import com.workix.identity.internal.domain.UserAccount;
 import com.workix.testsupport.MutableClock;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
 import java.time.Duration;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import static com.workix.identity.IdentityTestSupport.PASSWORD;
 import static com.workix.identity.IdentityTestSupport.T0;
@@ -54,6 +58,9 @@ class AuthenticationIT {
 
     @Autowired
     TestUsers testUsers;
+
+    @Autowired
+    MeterRegistry metrics;
 
     UserAccount user;
 
@@ -333,6 +340,59 @@ class AuthenticationIT {
         @Test
         void logoutWithoutCookieSucceeds() throws Exception {
             mvc.perform(post("/api/v1/auth/logout")).andExpect(status().isNoContent());
+        }
+    }
+
+    /** The numbers of the security dashboard (US-15.2). */
+    @Nested
+    class SecurityCounters {
+
+        @Test
+        void loginsAndRefusedLoginsAreCountedWithTheirReason() throws Exception {
+            Map<String, Double> before = counts();
+
+            login(mvc, user.getEmail(), PASSWORD);
+            login(mvc, "nobody@example.com", PASSWORD);
+            for (int i = 1; i <= 6; i++) {
+                login(mvc, user.getEmail(), "wrong-" + i);
+            }
+
+            assertThat(increaseSince(before)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                    "login_succeeded/none", 1.0,
+                    "login_failed/unknown_email", 1.0,
+                    "login_failed/wrong_password", 4.0,
+                    "login_failed/locked_out", 1.0,
+                    "login_failed/account_locked", 1.0));
+        }
+
+        @Test
+        void deniedPermissionsAndReusedTokensAreCounted() throws Exception {
+            ResultActions session = login(mvc, user.getEmail(), PASSWORD);
+            String replaced = refreshCookie(session.andReturn().getResponse());
+            refresh(mvc, replaced);
+            clock.advance(Duration.ofMinutes(1));
+            Map<String, Double> before = counts();
+
+            refresh(mvc, replaced);
+            mvc.perform(get("/api/v1/users").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken(session)))
+                    .andExpect(status().isForbidden());
+
+            assertThat(increaseSince(before)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                    "refresh_token_reused/none", 1.0,
+                    "permission_denied/none", 1.0));
+        }
+
+        private Map<String, Double> counts() {
+            return metrics.find("workix.security.events").counters().stream().collect(Collectors.toMap(
+                    counter -> counter.getId().getTag("type") + "/" + counter.getId().getTag("reason"),
+                    Counter::count));
+        }
+
+        private Map<String, Double> increaseSince(Map<String, Double> before) {
+            Map<String, Double> increase = counts();
+            increase.replaceAll((name, count) -> count - before.get(name));
+            increase.values().removeIf(count -> count == 0);
+            return increase;
         }
     }
 
