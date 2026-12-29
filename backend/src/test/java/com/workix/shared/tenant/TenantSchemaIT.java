@@ -42,6 +42,18 @@ class TenantSchemaIT {
             Map.entry("test_sample_event", "test fixture for BaseEntity (tests only)"));
 
     /**
+     * Indexes that start with the id of the entity a row belongs to: Hibernate reads an entity's lists by that id
+     * alone. Rows are only reachable through their entity, which was found within the organization.
+     */
+    static final Set<String> INDEXES_BY_PARENT = Set.of(
+            "ix_work_order_task_work_order", "ix_work_order_assignment_work_order",
+            "ix_work_order_status_history_work_order", "ix_work_order_labor_work_order",
+            "ix_work_order_note_work_order", "ix_maintenance_schedule_task_schedule",
+            "ix_investigation_failure_investigation", "ix_investigation_why_investigation",
+            "ix_investigation_finding_investigation", "ix_purchase_request_line_purchase_request",
+            "ix_recommendation_action_recommendation");
+
+    /**
      * Unique constraints that are deliberately global, and why. Any other unique constraint on an
      * organization-owned table must include organization_id, otherwise organization B could learn which values A
      * uses from "already exists" answers.
@@ -84,7 +96,7 @@ class TenantSchemaIT {
             for (Map<String, Object> index : indexes) {
                 String name = (String) index.get("name");
                 if (!"organization_id".equals(index.get("first_column"))
-                        && !GLOBAL_UNIQUE_CONSTRAINTS.containsKey(name)) {
+                        && !GLOBAL_UNIQUE_CONSTRAINTS.containsKey(name) && !INDEXES_BY_PARENT.contains(name)) {
                     problems.add(table + ": index " + name + " does not start with organization_id");
                 }
             }

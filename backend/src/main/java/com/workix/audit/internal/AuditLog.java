@@ -97,7 +97,12 @@ class AuditLog {
         Query query = where(filter);
         query.arguments.add(size);
         query.arguments.add((long) page * size);
-        return jdbc.query("select * from audit_log " + query.sql + " order by created_at desc, id desc limit ? offset ?",
+        query.arguments.add(requireOrganization());
+        // Finds the page in the index first, so a page far back does not read every entry before it.
+        return jdbc.query("select entry.* from (select id from audit_log " + query.sql
+                        + " order by created_at desc, id desc limit ? offset ?) page"
+                        + " join audit_log entry on entry.organization_id = ? and entry.id = page.id"
+                        + " order by entry.created_at desc, entry.id desc",
                 rows(), query.arguments.toArray());
     }
 

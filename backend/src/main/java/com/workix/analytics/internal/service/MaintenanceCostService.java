@@ -8,6 +8,7 @@ import com.workix.inventory.InventoryFigures;
 import com.workix.organization.OrganizationSettingsLookup;
 import com.workix.shared.error.NotFoundException;
 import com.workix.workorder.WorkOrderFigures;
+import com.workix.workorder.WorkOrderFigures.CompletedOrder;
 import com.workix.workorder.WorkOrderFigures.OrderLabor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,25 +63,36 @@ public class MaintenanceCostService {
                 ? fleet.all()
                 : List.of(fleet.find(equipmentId).orElseThrow(() -> NotFoundException.of("Equipment", equipmentId)));
         BigDecimal rate = settings.laborRatePerHour();
-        List<OrderLabor> orders =
-                workOrders.completed(period.span().start(), period.span().end(), equipmentId);
-        Map<UUID, BigDecimal> parts = inventory.partsCost(orders.stream().map(OrderLabor::id).toList());
-
-        Map<UUID, MaintenanceCost> costs = new HashMap<>();
-        MaintenanceCost total = MaintenanceCost.NONE;
-        for (OrderLabor order : orders) {
-            MaintenanceCost cost = MaintenanceCost.ofOrder(order.laborHours(), rate,
-                    parts.getOrDefault(order.id(), BigDecimal.ZERO));
-            costs.merge(order.equipmentId(), cost, MaintenanceCost::plus);
-            total = total.plus(cost);
-        }
+        Map<UUID, MaintenanceCost> costs = perEquipment(period, equipmentId, rate);
         // The fleet is sorted by asset code and the sort is stable, so equal costs stay in that order.
         List<EquipmentCost> perEquipment = equipment.stream()
                 .filter(item -> costs.containsKey(item.id()))
                 .map(item -> new EquipmentCost(item, costs.get(item.id())))
                 .sorted(Comparator.comparing((EquipmentCost item) -> item.cost().total()).reversed())
                 .toList();
-        return new Report(period, settings.currency(), rate, total, perEquipment);
+        return new Report(period, settings.currency(), rate, sum(costs), perEquipment);
+    }
+
+    /** Everything together, without looking up the equipment. */
+    @Transactional(readOnly = true)
+    public MaintenanceCost total(ReportingPeriod period) {
+        return sum(perEquipment(period, null, settings.laborRatePerHour()));
+    }
+
+    private Map<UUID, MaintenanceCost> perEquipment(ReportingPeriod period, UUID equipmentId, BigDecimal rate) {
+        List<CompletedOrder> orders =
+                workOrders.completed(period.span().start(), period.span().end(), equipmentId);
+        Map<UUID, BigDecimal> parts = inventory.partsCost(orders.stream().map(CompletedOrder::id).toList());
+        Map<UUID, MaintenanceCost> costs = new HashMap<>();
+        for (CompletedOrder order : orders) {
+            costs.merge(order.equipmentId(), MaintenanceCost.ofOrder(order.laborHours(), rate,
+                    parts.getOrDefault(order.id(), BigDecimal.ZERO)), MaintenanceCost::plus);
+        }
+        return costs;
+    }
+
+    private static MaintenanceCost sum(Map<UUID, MaintenanceCost> costs) {
+        return costs.values().stream().reduce(MaintenanceCost.NONE, MaintenanceCost::plus);
     }
 
     /**

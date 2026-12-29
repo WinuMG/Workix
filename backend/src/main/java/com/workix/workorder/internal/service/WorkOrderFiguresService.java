@@ -15,6 +15,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,35 +59,32 @@ class WorkOrderFiguresService implements WorkOrderFigures {
     @Transactional(readOnly = true)
     public Map<UUID, List<DueOrder>> preventiveDueByEquipment(LocalDate from, LocalDate to) {
         return figures.findPreventiveDue(from, to).stream()
-                .collect(Collectors.groupingBy(DueRow::getEquipmentId,
-                        Collectors.mapping(WorkOrderFiguresService::due, Collectors.toList())));
+                .collect(Collectors.groupingBy(DueRow::equipmentId,
+                        Collectors.mapping(DueRow::order, Collectors.toList())));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<DueOrder> preventiveDue(LocalDate from, LocalDate to) {
         return figures.findPreventiveDue(from, to).stream()
-                .map(WorkOrderFiguresService::due)
+                .map(DueRow::order)
                 .toList();
     }
 
     @Override
     @Transactional(readOnly = true)
-    public List<OrderLabor> completed(Instant from, Instant to, UUID equipmentId) {
-        return figures.findCompleted(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId)
-                .stream()
-                .map(WorkOrderFiguresService::labor)
-                .toList();
+    public List<CompletedOrder> completed(Instant from, Instant to, UUID equipmentId) {
+        Map<UUID, CompletedOrder> orders = new HashMap<>();
+        figures.findCompleted(from, to, equipmentId == null, equipmentId == null ? NONE : equipmentId)
+                .forEach(row -> orders.merge(row.id(), row, (order, more) -> new CompletedOrder(order.id(),
+                        order.equipmentId(), order.laborHours().add(more.laborHours()))));
+        return List.copyOf(orders.values());
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<OrderLabor> labor(UUID workOrderId) {
         return figures.findLabor(workOrderId).map(WorkOrderFiguresService::labor);
-    }
-
-    private static DueOrder due(DueRow row) {
-        return new DueOrder(row.getId(), row.getDueDate(), row.getCompletedAt());
     }
 
     private static OrderLabor labor(LaborRow row) {

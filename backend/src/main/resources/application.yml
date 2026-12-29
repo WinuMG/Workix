@@ -6,6 +6,12 @@ spring:
   application:
     name: workix
 
+  datasource:
+    hikari:
+      data-source-properties:
+        # PostgreSQL compiles queries it expects to be large, which takes longer here than running them (NFR-04).
+        options: -c jit=off
+
   jpa:
     # No lazy loading during view rendering: every query happens inside a service transaction.
     open-in-view: false

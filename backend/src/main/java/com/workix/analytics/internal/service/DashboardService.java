@@ -1,6 +1,7 @@
 package com.workix.analytics.internal.service;
 
 import com.workix.analytics.internal.domain.Compliance;
+import com.workix.analytics.internal.domain.MaintenanceCost;
 import com.workix.analytics.internal.domain.ReportingPeriod;
 import com.workix.equipment.EquipmentCatalog;
 import com.workix.equipment.EquipmentCatalog.EquipmentSummary;
@@ -49,7 +50,7 @@ public class DashboardService {
     }
 
     /** @param reliability all equipment together; its period is the dashboard's */
-    public record Dashboard(ReliabilityService.Report reliability, MaintenanceCostService.Report maintenanceCost,
+    public record Dashboard(ReliabilityService.Report reliability, MaintenanceCost maintenanceCost,
             Map<WorkOrderPriority, Long> openWorkOrders, Overdue overdue, Compliance compliance, LowStock lowStock) {
     }
 
@@ -65,7 +66,7 @@ public class DashboardService {
     public Dashboard dashboard(ReportingPeriod period) {
         Compliance compliance = Compliance.of(
                 workOrders.preventiveDue(period.from(), period.lastDaySoFar()), period.today(), period.zone());
-        return new Dashboard(reliability.report(period, null), costs.report(period, null),
+        return new Dashboard(reliability.report(period, null), costs.total(period),
                 workOrders.openByPriority(), overdue(period), compliance, inventory.lowStock(NAMED));
     }
 
