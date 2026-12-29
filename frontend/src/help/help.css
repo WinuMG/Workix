@@ -1,0 +1,149 @@
+/* The overview: one card per guide, as many next to each other as fit. */
+.workix-guides {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workix-guide-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid #e3e9ed;
+  border-radius: 12px;
+  background: #ffffff;
+  color: #1a5d75;
+  transition:
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+.workix-guide-card:hover {
+  border-color: #1f6f8b;
+  box-shadow: 0 4px 16px rgba(16, 42, 56, 0.08);
+  color: #1a5d75;
+}
+.workix-guide-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  color: rgba(0, 0, 0, 0.65);
+}
+.workix-guide-card-text > strong {
+  color: rgba(0, 0, 0, 0.88);
+  font-size: 15px;
+}
+
+/* One guide: the text at a comfortable line length, the list of sections next to it where there is room. */
+.workix-guide-page {
+  display: grid;
+  gap: 16px;
+}
+.workix-guide-contents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.workix-guide-contents a {
+  display: inline-block;
+  padding: 4px 0;
+  color: #1a5d75;
+}
+.workix-guide-contents a:hover {
+  text-decoration: underline;
+}
+@media (min-width: 1200px) {
+  .workix-guide-page {
+    grid-template-columns: minmax(0, 860px) 240px;
+    align-items: start;
+  }
+  .workix-guide-contents {
+    position: sticky;
+    top: 88px;
+    order: 2;
+    padding: 16px;
+    border-left: 2px solid #d5e0e6;
+  }
+  .workix-guide-contents ul {
+    flex-direction: column;
+  }
+}
+
+.workix-guide {
+  max-width: 760px;
+  font-size: 16px;
+  line-height: 1.65;
+}
+.workix-guide > div > :first-child {
+  margin-top: 0;
+}
+.workix-guide h2 {
+  margin: 36px 0 12px;
+  font-size: 20px;
+  scroll-margin-top: 80px;
+  outline: none;
+}
+.workix-guide li {
+  margin-bottom: 6px;
+}
+/* The steps to follow get a number that is easy to find again after looking at the screen. */
+.workix-guide ol {
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.workix-guide ol > li {
+  position: relative;
+  min-height: 28px;
+  margin-bottom: 10px;
+  padding-left: 42px;
+  counter-increment: step;
+}
+.workix-guide ol > li::before {
+  content: counter(step);
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #e2eef2;
+  color: #1a5d75;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 28px;
+  text-align: center;
+}
+.workix-guide-table {
+  overflow-x: auto;
+  margin: 16px 0;
+  border: 1px solid #e3e9ed;
+  border-radius: 10px;
+}
+.workix-guide table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.workix-guide th,
+.workix-guide td {
+  padding: 10px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.workix-guide th {
+  background: #f7f9fb;
+  font-weight: 600;
+}
+.workix-guide tr + tr > td,
+.workix-guide tbody > tr:first-child > td {
+  border-top: 1px solid #e3e9ed;
+}

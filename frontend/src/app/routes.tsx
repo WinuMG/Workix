@@ -18,6 +18,8 @@ import { EquipmentDetailPage } from '../equipment/EquipmentDetailPage'
 import { EquipmentFormPage } from '../equipment/EquipmentFormPage'
 import { EquipmentListPage } from '../equipment/EquipmentListPage'
 import { RequireAuth, RequirePermission } from '../auth/RequireAuth'
+import { HelpPage } from '../help/HelpPage'
+import { LazyGuidePage } from '../help/LazyGuidePage'
 import { AppLayout } from '../layout/AppLayout'
 import { ManagementDashboardPage } from '../management/ManagementDashboardPage'
 import { DashboardPage } from '../pages/DashboardPage'
@@ -142,8 +144,10 @@ export const routes: RouteObject[] = [
           page('admin/locations', Permission.ORGANIZATION_MANAGE, <LocationsPage />),
           page('admin/organization', Permission.ORGANIZATION_MANAGE, <OrganizationPage />),
           page('admin/audit-log', Permission.AUDIT_READ, <AuditLogPage />),
-          // Everybody has notifications, so this needs no permission.
+          // Everybody has notifications and may need help, so these need no permission.
           { path: 'notifications/preferences', element: <NotificationPreferencesPage /> },
+          { path: 'help', element: <HelpPage /> },
+          { path: 'help/:slug', element: <LazyGuidePage /> },
           { path: '*', element: <NotFoundPage /> },
         ],
       },
