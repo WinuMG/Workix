@@ -3,6 +3,7 @@ package com.workix.recommendation.internal.service;
 import com.workix.failureanalysis.FailureReported;
 import com.workix.failureanalysis.InvestigationCompleted;
 import com.workix.inventory.CriticalStockChanged;
+import com.workix.inventory.PurchaseRequestStatusChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.recommendation.RecommendationRule;
 import com.workix.recommendation.internal.domain.ActionType;
@@ -48,6 +49,14 @@ class RecommendationListeners {
     void on(WorkOrderStatusChanged event) {
         if (RecommendationWork.isFinal(event.newStatus())) {
             work.follow(ActionType.WORK_ORDER, event.workOrderId());
+        }
+    }
+
+    /** Only a request that ended can change anything: what arrives is followed by the part's stock. */
+    @ApplicationModuleListener
+    void on(PurchaseRequestStatusChanged event) {
+        if (!event.newStatus().isOpen()) {
+            work.follow(ActionType.PURCHASE_REQUEST, event.purchaseRequestId());
         }
     }
 

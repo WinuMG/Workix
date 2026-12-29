@@ -96,7 +96,7 @@ class RecommendationController {
             Overdue maintenance leads to its work orders and a repeat failure to its investigation; the recommendation \
             is completed when they are finished. The trend, corrective work and downtime cost recommendations open an \
             investigation of the equipment. A stock recommendation leads to a draft purchase request, or is only \
-            acknowledged, and is completed when enough is in stock again. 422 PROBLEM_ALREADY_SOLVED when nothing is \
+            acknowledged when enough is on order, and is completed when enough is in stock again. 422 PROBLEM_ALREADY_SOLVED when nothing is \
             left to start.""" + WHO)
     RecommendationResponse accept(@PathVariable UUID id, @Valid @RequestBody AcceptRequest request) {
         return RecommendationResponse.of(recommendations.accept(id, request.version(), request.note()));

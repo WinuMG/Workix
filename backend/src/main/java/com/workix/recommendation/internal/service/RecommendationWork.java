@@ -16,7 +16,6 @@ import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
 import com.workix.workorder.WorkOrderStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,15 +43,14 @@ class RecommendationWork {
     private final RecommendationRepository recommendations;
     private final WorkOrderDirectory workOrders;
     private final InvestigationDirectory investigations;
-    private final ObjectProvider<DraftPurchaseRequests> purchaseRequests;
+    private final DraftPurchaseRequests purchaseRequests;
     private final RecommendationEvents events;
     private final TransactionTemplate transactions;
     private final Clock clock;
 
     RecommendationWork(RecommendationRepository recommendations, WorkOrderDirectory workOrders,
-            InvestigationDirectory investigations, ObjectProvider<DraftPurchaseRequests> purchaseRequests,
-            RecommendationEvents events,
-            PlatformTransactionManager transactionManager, Clock clock) {
+            InvestigationDirectory investigations, DraftPurchaseRequests purchaseRequests,
+            RecommendationEvents events, PlatformTransactionManager transactionManager, Clock clock) {
         this.recommendations = recommendations;
         this.workOrders = workOrders;
         this.investigations = investigations;
@@ -65,13 +63,13 @@ class RecommendationWork {
     /**
      * What some work is called and where it is.
      *
-     * @param statusCode the work order's or investigation's own status
+     * @param statusCode the status of the work order, investigation or purchase request itself
      * @param result     what that means for the recommendation
      */
     record WorkState(String label, String statusCode, ActionStatus result) {
     }
 
-    /** A work order or investigation moved on: the recommendations waiting for it follow. */
+    /** A work order, investigation or purchase request moved on: the recommendations waiting for it follow. */
     void follow(ActionType type, UUID targetId) {
         recommendations.findIdsWaitingFor(type, targetId).forEach(this::update);
     }
@@ -123,11 +121,8 @@ class RecommendationWork {
                 .forEach(order -> states.put(order.id(), of(order)));
         investigations.findAll(ids.getOrDefault(ActionType.INVESTIGATION, Set.of())).values()
                 .forEach(investigation -> states.put(investigation.id(), of(investigation)));
-        Set<UUID> requested = ids.getOrDefault(ActionType.PURCHASE_REQUEST, Set.of());
-        if (!requested.isEmpty()) {
-            purchaseRequests.ifAvailable(requests -> requests.findAll(requested).values()
-                    .forEach(request -> states.put(request.id(), of(request))));
-        }
+        purchaseRequests.findAll(ids.getOrDefault(ActionType.PURCHASE_REQUEST, Set.of())).values()
+                .forEach(request -> states.put(request.id(), of(request)));
         return states;
     }
 

@@ -394,8 +394,14 @@ class RecommendationsIT {
                 .andExpect(jsonPath("$.mayReview").value(true));
 
         decide(storekeeper, recommendation, "accept", "\"note\":\"Ordered today\",").andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("ACCEPTED"))
-                .andExpect(jsonPath("$.actions.length()").value(0));
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.actions.length()").value(1))
+                .andExpect(jsonPath("$.actions[0].type").value("PURCHASE_REQUEST"))
+                .andExpect(jsonPath("$.actions[0].numberLabel").value("PR-000001"))
+                .andExpect(jsonPath("$.actions[0].workStatus").value("DRAFT"));
+        call(storekeeper, get("/api/v1/purchase-requests?partId=" + seal), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].origin").value("RECOMMENDATION"));
 
         call(storekeeper, post("/api/v1/parts/" + seal + "/receipts"), "{\"quantity\":10,\"unitCost\":5}")
                 .andExpect(status().isOk());

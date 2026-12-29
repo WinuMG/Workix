@@ -16,7 +16,6 @@ import com.workix.recommendation.internal.domain.Finding;
 import com.workix.recommendation.internal.domain.RecommendationAction.Work;
 import com.workix.recommendation.internal.domain.ReviewPeriods;
 import com.workix.recommendation.internal.domain.ReviewPeriods.Days;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -27,8 +26,8 @@ import java.util.UUID;
 
 /**
  * CRITICAL_STOCK_LOW (FR-10): less of a critical spare is available than its minimum stock. Accepting it creates a
- * draft purchase request (US-13.3); without {@link DraftPurchaseRequests} (US-09.4) it is only acknowledged. Either
- * way it is completed once enough is in stock again.
+ * draft purchase request (US-13.3), or is only an acknowledgement when enough is on order already. Either way it is
+ * completed once enough is in stock again.
  * <p>
  * A part has no equipment whose criticality could count, so a critical spare counts like High equipment, and like
  * Critical equipment when nothing at all is available.
@@ -37,10 +36,10 @@ import java.util.UUID;
 class CriticalStockRule implements RuleCheck {
 
     private final CriticalSpares spares;
-    private final ObjectProvider<DraftPurchaseRequests> purchaseRequests;
+    private final DraftPurchaseRequests purchaseRequests;
     private final OrganizationSettingsLookup settings;
 
-    CriticalStockRule(CriticalSpares spares, ObjectProvider<DraftPurchaseRequests> purchaseRequests,
+    CriticalStockRule(CriticalSpares spares, DraftPurchaseRequests purchaseRequests,
             OrganizationSettingsLookup settings) {
         this.spares = spares;
         this.purchaseRequests = purchaseRequests;
@@ -83,13 +82,9 @@ class CriticalStockRule implements RuleCheck {
 
     @Override
     public List<Work> startWork(UUID partId, Acceptance acceptance) {
-        DraftPurchaseRequests requests = purchaseRequests.getIfAvailable();
-        if (requests == null) {
-            return List.of();
-        }
         return spares.find(partId).filter(part -> part.toOrder().signum() > 0)
-                .map(part -> new Work(ActionType.PURCHASE_REQUEST, requests.create(partId, part.toOrder(),
-                        finding(part).summary(), acceptance.by())))
+                .map(part -> new Work(ActionType.PURCHASE_REQUEST, purchaseRequests.create(partId,
+                        part.toOrder(), finding(part).summary(), acceptance.by())))
                 .map(List::of).orElse(List.of());
     }
 

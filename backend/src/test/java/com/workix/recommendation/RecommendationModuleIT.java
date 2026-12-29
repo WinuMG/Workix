@@ -25,6 +25,10 @@ import com.workix.identity.UserDirectory;
 import com.workix.inventory.CriticalSpares;
 import com.workix.inventory.CriticalSpares.SpareStock;
 import com.workix.inventory.CriticalStockChanged;
+import com.workix.inventory.DraftPurchaseRequests;
+import com.workix.inventory.DraftPurchaseRequests.PurchaseRequestSummary;
+import com.workix.inventory.PurchaseRequestStatus;
+import com.workix.inventory.PurchaseRequestStatusChanged;
 import com.workix.maintenance.MaintenanceScheduleChanged;
 import com.workix.maintenance.OverdueSchedules;
 import com.workix.maintenance.OverdueSchedules.OverdueSchedule;
@@ -94,6 +98,9 @@ class RecommendationModuleIT {
 
     @MockitoBean
     CriticalSpares spares;
+
+    @MockitoBean
+    DraftPurchaseRequests purchaseRequests;
 
     @MockitoBean
     WorkOrderDirectory workOrders;
@@ -269,6 +276,23 @@ class RecommendationModuleIT {
                 .matching(event -> event.recommendationId().equals(id))
                 .toArriveAndVerify(event ->
                         assertThat(event.newStatus()).isEqualTo(RecommendationStatus.COMPLETED));
+    }
+
+    /** Nothing will be ordered, so the recommendation is over; the next shortage raises a new one. */
+    @Test
+    void aRejectedPurchaseRequestExpiresTheRecommendation(Scenario scenario) {
+        UUID request = UUID.randomUUID();
+        UUID id = insert("CRITICAL_STOCK_LOW", "SPARE_PART", seal, "IN_PROGRESS");
+        insertAction(id, "PURCHASE_REQUEST", request);
+        given(purchaseRequests.findAll(anyCollection())).willReturn(Map.of(request,
+                new PurchaseRequestSummary(request, "PR-000001", "REJECTED", true)));
+
+        scenario.publish(new PurchaseRequestStatusChanged(UUID.randomUUID(), organization, request, 1,
+                        PurchaseRequestStatus.SUBMITTED, PurchaseRequestStatus.REJECTED, UUID.randomUUID(), manager,
+                        "Too expensive"))
+                .andWaitForEventOfType(RecommendationStatusChanged.class)
+                .matching(event -> event.recommendationId().equals(id))
+                .toArriveAndVerify(event -> assertThat(event.newStatus()).isEqualTo(RecommendationStatus.EXPIRED));
     }
 
     @Test
