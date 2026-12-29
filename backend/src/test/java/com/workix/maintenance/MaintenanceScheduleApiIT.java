@@ -209,6 +209,11 @@ class MaintenanceScheduleApiIT {
         call(manager, post(PATH + "/" + id + "/work-order"), null)
                 .andExpect(status().isUnprocessableContent())
                 .andExpect(jsonPath("$.code").value("SCHEDULE_INACTIVE"));
+
+        call(manager, post(PATH + "/" + id + "/resume"), "{\"version\":%s}".formatted(version(PATH + "/" + id)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(true))
+                .andExpect(jsonPath("$.currentWorkOrder.id").value(workOrderId));
     }
 
     @Test

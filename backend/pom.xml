@@ -30,6 +30,8 @@
         <shedlock.version>7.11.0</shedlock.version>
         <!-- Not managed by the Spring Boot 4.1 parent. -->
         <jacoco.version>0.8.16</jacoco.version>
+        <!-- JSON Schema for the API contract tests; 3.x uses Jackson 3 like Spring Boot 4. -->
+        <json-schema-validator.version>3.0.9</json-schema-validator.version>
         <!-- Line coverage each of the priority, inventory and analytics modules must reach (NFR-06). -->
         <coverage.minimum>0.80</coverage.minimum>
         <!-- Extra test JVM arguments; JaCoCo (coverage gate) appends its agent here. -->
@@ -197,6 +199,12 @@
         <dependency>
             <groupId>org.springframework.modulith</groupId>
             <artifactId>spring-modulith-starter-test</artifactId>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
+            <groupId>com.networknt</groupId>
+            <artifactId>json-schema-validator</artifactId>
+            <version>${json-schema-validator.version}</version>
             <scope>test</scope>
         </dependency>
         <dependency>

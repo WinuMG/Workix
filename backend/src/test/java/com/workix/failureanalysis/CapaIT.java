@@ -30,6 +30,16 @@ class CapaIT extends InvestigationApiTest {
                 .andExpect(jsonPath("$.dueDate").value("2026-12-31"))
                 .andExpect(jsonPath("$.investigationNumber").value("INV-000001"));
 
+        // While the work is not done yet, the plan can still change.
+        call(manager, put(ACTIONS + "/" + action), """
+                {"type":"PREVENTIVE","description":"Check the seal every month","ownerId":"%s",\
+                "dueDate":"2026-12-24","version":%s}"""
+                .formatted(raviAccount.getId(), JsonPath.read(readAction(action), "$.version").toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.type").value("PREVENTIVE"))
+                .andExpect(jsonPath("$.description").value("Check the seal every month"))
+                .andExpect(jsonPath("$.dueDate").value("2026-12-24"));
+
         actOnAction(ravi, action, "start", "").andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("IN_PROGRESS"));
         actOnAction(ravi, action, "done", "\"note\":\"New seal fitted\",").andExpect(status().isOk())
