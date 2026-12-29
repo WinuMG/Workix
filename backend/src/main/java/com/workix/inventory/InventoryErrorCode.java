@@ -24,5 +24,21 @@ public enum InventoryErrorCode implements ErrorCode {
     /** 422: a line with parts issued cannot be removed; return them instead. */
     PART_ALREADY_ISSUED,
     /** 422: the adjustment reason OTHER needs a note saying what happened. */
-    ADJUSTMENT_NOTE_REQUIRED
+    ADJUSTMENT_NOTE_REQUIRED,
+    /** 409: another supplier of the organization has this name. */
+    SUPPLIER_NAME_TAKEN,
+    /** 422: the supplier does not exist in the organization. */
+    UNKNOWN_SUPPLIER,
+    /** 422: the supplier was deactivated; nothing new is bought there. */
+    SUPPLIER_INACTIVE,
+    /** 422: a purchase request names the same part twice. */
+    DUPLICATE_PART,
+    /** 422: nobody decides about their own purchase request. */
+    OWN_PURCHASE_REQUEST,
+    /** 422: the line does not belong to the purchase request. */
+    UNKNOWN_PURCHASE_REQUEST_LINE,
+    /** 422: more arrived than is still on order. */
+    RECEIPT_EXCEEDS_ORDER,
+    /** 422: a request with goods outstanding is only closed with a reason. */
+    CLOSING_REASON_REQUIRED
 }

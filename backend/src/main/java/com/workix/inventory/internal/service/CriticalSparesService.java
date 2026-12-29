@@ -1,6 +1,9 @@
 package com.workix.inventory.internal.service;
 
 import com.workix.inventory.CriticalSpares;
+import com.workix.inventory.PurchaseRequestStatus;
+import com.workix.inventory.internal.domain.PurchaseRequestRepository;
+import com.workix.inventory.internal.domain.PurchaseRequestRepository.PartQuantity;
 import com.workix.inventory.internal.domain.SparePart;
 import com.workix.inventory.internal.domain.SparePartRepository;
 import com.workix.inventory.internal.domain.StockMovementRepository;
@@ -25,28 +28,31 @@ class CriticalSparesService implements CriticalSpares {
 
     private final SparePartRepository parts;
     private final StockMovementRepository movements;
+    private final PurchaseRequestRepository requests;
 
-    CriticalSparesService(SparePartRepository parts, StockMovementRepository movements) {
+    CriticalSparesService(SparePartRepository parts, StockMovementRepository movements,
+            PurchaseRequestRepository requests) {
         this.parts = parts;
         this.movements = movements;
+        this.requests = requests;
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<SpareStock> belowMinimum() {
-        return parts.findCriticallyShort().stream().map(CriticalSparesService::stock).toList();
+        return stock(parts.findCriticallyShort());
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<SpareStock> find(UUID partId) {
-        return parts.findById(partId).map(CriticalSparesService::stock);
+        return stock(parts.findById(partId).stream().toList()).stream().findFirst();
     }
 
     @Override
     @Transactional(readOnly = true)
     public Map<UUID, SpareStock> findAll(Collection<UUID> partIds) {
-        return partIds.isEmpty() ? Map.of() : parts.findAllById(partIds).stream().map(CriticalSparesService::stock)
+        return partIds.isEmpty() ? Map.of() : stock(parts.findAllById(partIds)).stream()
                 .collect(Collectors.toMap(SpareStock::id, Function.identity()));
     }
 
@@ -75,15 +81,16 @@ class CriticalSparesService implements CriticalSpares {
         return days;
     }
 
-    /** What to order: the reorder quantity, or at least what is missing up to the minimum. */
-    private static BigDecimal toOrder(SparePart part) {
-        BigDecimal missing = part.getMinimumStock().subtract(part.available()).max(BigDecimal.ZERO);
-        return part.getReorderQuantity() == null ? missing : part.getReorderQuantity().max(missing);
-    }
-
-    private static SpareStock stock(SparePart part) {
-        return new SpareStock(part.getId(), part.getPartNumber(), part.getName(), part.getUnit(),
-                part.getQuantityOnHand(), part.getQuantityReserved(), part.available(), part.getMinimumStock(),
-                toOrder(part), part.isCriticallyShort());
+    private List<SpareStock> stock(List<SparePart> found) {
+        if (found.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, BigDecimal> onOrder = requests.sumOutstanding(found.stream().map(SparePart::getId).toList(),
+                        PurchaseRequestStatus.ON_ORDER).stream()
+                .collect(Collectors.toMap(PartQuantity::getPartId, PartQuantity::getQuantity));
+        return found.stream().map(part -> new SpareStock(part.getId(), part.getPartNumber(), part.getName(),
+                part.getUnit(), part.getQuantityOnHand(), part.getQuantityReserved(), part.available(),
+                part.getMinimumStock(), part.suggestedOrder(onOrder.getOrDefault(part.getId(), BigDecimal.ZERO)),
+                part.isCriticallyShort())).toList();
     }
 }

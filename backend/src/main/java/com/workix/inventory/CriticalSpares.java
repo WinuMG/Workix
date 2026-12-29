@@ -36,8 +36,8 @@ public interface CriticalSpares {
 
     /**
      * @param available    on hand and not reserved for work orders
-     * @param toOrder      how much to order: the part's reorder quantity, or what is missing up to the minimum if that
-     *                     is more
+     * @param toOrder      how much to order, counting what is on order already: up to the maximum stock, or without one
+     *                     the reorder quantity; zero when enough is on its way
      * @param belowMinimum an active critical spare with less than the minimum available
      */
     record SpareStock(UUID id, String partNumber, String name, String unit, BigDecimal onHand, BigDecimal reserved,

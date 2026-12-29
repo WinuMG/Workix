@@ -11,9 +11,12 @@ import com.workix.inventory.internal.domain.WorkOrderPart;
 import com.workix.inventory.internal.service.SparePartService.Adjustment;
 import com.workix.inventory.internal.service.SparePartService.MovementView;
 import com.workix.inventory.internal.service.SparePartService.OpeningStock;
+import com.workix.inventory.internal.service.SparePartService.PartView;
 import com.workix.inventory.internal.service.SparePartService.Receipt;
 import com.workix.inventory.internal.service.SparePartService.Summary;
 import com.workix.inventory.internal.service.WorkOrderPartService.LineView;
+import com.workix.inventory.internal.web.PurchasingDtos.PurchaseRequestReference;
+import com.workix.inventory.internal.web.PurchasingDtos.SupplierReference;
 import com.workix.workorder.WorkOrderDirectory.WorkOrderSummary;
 import com.workix.workorder.WorkOrderStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -41,6 +44,8 @@ final class InventoryDtos {
      * @param partNumber      unique in the organization, stored in upper case
      * @param unit            for example EA, SET, L, KG, M
      * @param minimumStock    the reorder level; empty for none
+     * @param maximumStock    how much to fill up to when ordering, at least the minimum; empty for none
+     * @param preferredSupplierId where it is usually bought; must be active
      * @param critical        a critical spare: a recommendation is raised when it falls below its minimum
      * @param openingQuantity stock already in the store, recorded as the first receipt
      * @param openingUnitCost what the opening stock cost per unit
@@ -53,15 +58,24 @@ final class InventoryDtos {
             @NotBlank @Size(max = 20) String unit,
             @Size(max = 100) String storageLocation,
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal minimumStock,
+            @Positive @Digits(integer = 9, fraction = 3) BigDecimal maximumStock,
             @Positive @Digits(integer = 9, fraction = 3) BigDecimal reorderQuantity,
             Boolean active,
             Boolean critical,
+            UUID preferredSupplierId,
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal openingQuantity,
             @DecimalMin("0.0000") @Digits(integer = 10, fraction = 4) BigDecimal openingUnitCost) {
 
+        @Schema(hidden = true)
+        @AssertTrue(message = "the maximum stock must not be below the minimum stock")
+        boolean isMaximumStockValid() {
+            return maximumStockValid(minimumStock, maximumStock);
+        }
+
         PartDetails toDetails() {
             return new PartDetails(partNumber, name, description, category, unit, storageLocation, minimumStock,
-                    reorderQuantity, active == null || active, Boolean.TRUE.equals(critical));
+                    maximumStock, reorderQuantity, active == null || active, Boolean.TRUE.equals(critical),
+                    preferredSupplierId);
         }
 
         OpeningStock toOpening() {
@@ -72,7 +86,9 @@ final class InventoryDtos {
     /**
      * A part's details as they should be; its stock changes through receipts, adjustments and work orders only.
      *
-     * @param critical a critical spare; empty means no
+     * @param critical            a critical spare; empty means no
+     * @param maximumStock        how much to fill up to when ordering, at least the minimum; empty for none
+     * @param preferredSupplierId where it is usually bought; a newly chosen one must be active
      */
     record UpdatePartRequest(
             @NotBlank @Size(max = 50) String partNumber,
@@ -82,15 +98,27 @@ final class InventoryDtos {
             @NotBlank @Size(max = 20) String unit,
             @Size(max = 100) String storageLocation,
             @DecimalMin("0.000") @Digits(integer = 9, fraction = 3) BigDecimal minimumStock,
+            @Positive @Digits(integer = 9, fraction = 3) BigDecimal maximumStock,
             @Positive @Digits(integer = 9, fraction = 3) BigDecimal reorderQuantity,
             @NotNull Boolean active,
             Boolean critical,
+            UUID preferredSupplierId,
             @NotNull Long version) {
+
+        @Schema(hidden = true)
+        @AssertTrue(message = "the maximum stock must not be below the minimum stock")
+        boolean isMaximumStockValid() {
+            return maximumStockValid(minimumStock, maximumStock);
+        }
 
         PartDetails toDetails() {
             return new PartDetails(partNumber, name, description, category, unit, storageLocation, minimumStock,
-                    reorderQuantity, active, Boolean.TRUE.equals(critical));
+                    maximumStock, reorderQuantity, active, Boolean.TRUE.equals(critical), preferredSupplierId);
         }
+    }
+
+    private static boolean maximumStockValid(BigDecimal minimum, BigDecimal maximum) {
+        return minimum == null || maximum == null || maximum.compareTo(minimum) >= 0;
     }
 
     /**
@@ -138,18 +166,25 @@ final class InventoryDtos {
      * @param quantityAvailable on hand and not reserved for work orders
      * @param stockValue        on hand at the average cost
      * @param lowStock          active and available at or below the minimum stock
+     * @param quantityOnOrder   ordered with purchase requests and not here yet
+     * @param suggestedOrder    how much to order to fill the store up again, counting what is on order
      */
     record PartResponse(UUID id, String partNumber, String name, String description, String category, String unit,
-            String storageLocation, BigDecimal minimumStock, BigDecimal reorderQuantity, boolean active,
+            String storageLocation, BigDecimal minimumStock, BigDecimal maximumStock, BigDecimal reorderQuantity,
+            boolean active,
             boolean critical, BigDecimal quantityOnHand, BigDecimal quantityReserved, BigDecimal quantityAvailable,
-            BigDecimal averageUnitCost, BigDecimal stockValue, boolean lowStock, Instant createdAt, Instant updatedAt,
+            BigDecimal averageUnitCost, BigDecimal stockValue, boolean lowStock, BigDecimal quantityOnOrder,
+            BigDecimal suggestedOrder, SupplierReference preferredSupplier, Instant createdAt, Instant updatedAt,
             long version) {
 
-        static PartResponse of(SparePart part) {
+        static PartResponse of(PartView view) {
+            SparePart part = view.part();
             return new PartResponse(part.getId(), part.getPartNumber(), part.getName(), part.getDescription(),
                     part.getCategory(), part.getUnit(), part.getStorageLocation(), part.getMinimumStock(),
-                    part.getReorderQuantity(), part.isActive(), part.isCritical(), part.getQuantityOnHand(),
-                    part.getQuantityReserved(), part.available(), part.getAverageUnitCost(), part.stockValue(), part.isLowStock(),
+                    part.getMaximumStock(), part.getReorderQuantity(), part.isActive(), part.isCritical(), part.getQuantityOnHand(),
+                    part.getQuantityReserved(), part.available(), part.getAverageUnitCost(), part.stockValue(),
+                    part.isLowStock(), view.onOrder(), view.suggestedOrder(),
+                    SupplierReference.of(view.preferredSupplier()),
                     part.getCreatedAt(), part.getUpdatedAt(), part.getVersion());
         }
     }
@@ -192,12 +227,13 @@ final class InventoryDtos {
      * @param quantity    signed: in is positive, out negative
      * @param value       {@code quantity * unitCost}
      * @param workOrder   the order an issue or return was for
+     * @param purchaseRequest the request a receipt was ordered with
      * @param performedBy empty when the system recorded it
      */
     record MovementResponse(UUID id, StockMovementType type, BigDecimal quantity, BigDecimal unitCost,
             BigDecimal value, BigDecimal quantityAfter, BigDecimal averageCostAfter,
             AdjustmentReason adjustmentReason, String reference, String notes, WorkOrderReference workOrder,
-            PersonReference performedBy, Instant createdAt) {
+            PurchaseRequestReference purchaseRequest, PersonReference performedBy, Instant createdAt) {
 
         static MovementResponse of(MovementView view) {
             StockMovement movement = view.movement();
@@ -206,6 +242,7 @@ final class InventoryDtos {
                     movement.getQuantityAfter(), movement.getAverageCostAfter(), movement.getAdjustmentReason(),
                     movement.getReference(), movement.getNotes(),
                     WorkOrderReference.of(movement.getWorkOrderId(), view.workOrder()),
+                    PurchaseRequestReference.of(view.purchaseRequest()),
                     PersonReference.of(movement.getPerformedBy(), view.performedBy()), movement.getCreatedAt());
         }
     }

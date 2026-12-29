@@ -12,6 +12,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.UUID;
 
 /**
  * A spare part and its stock (US-09.1): how much is on hand, how much of that is reserved for work orders, and the
@@ -47,6 +48,9 @@ public class SparePart extends OrganizationOwnedEntity {
     @Column(name = "minimum_stock", nullable = false, precision = 12, scale = 3)
     private BigDecimal minimumStock;
 
+    @Column(name = "maximum_stock", precision = 12, scale = 3)
+    private BigDecimal maximumStock;
+
     @Column(name = "reorder_quantity", precision = 12, scale = 3)
     private BigDecimal reorderQuantity;
 
@@ -56,6 +60,9 @@ public class SparePart extends OrganizationOwnedEntity {
     /** A critical spare (FR-08): production waits when it is missing, so falling short is acted on at once. */
     @Column(name = "critical", nullable = false)
     private boolean critical;
+
+    @Column(name = "preferred_supplier_id")
+    private UUID preferredSupplierId;
 
     @OptimisticLock(excluded = true)
     @Column(name = "quantity_on_hand", nullable = false, precision = 12, scale = 3)
@@ -90,9 +97,11 @@ public class SparePart extends OrganizationOwnedEntity {
         unit = details.unit();
         storageLocation = details.storageLocation();
         minimumStock = details.minimumStock();
+        maximumStock = details.maximumStock();
         reorderQuantity = details.reorderQuantity();
         active = details.active();
         critical = details.critical();
+        preferredSupplierId = details.supplierId();
     }
 
     /** On hand and not reserved for any work order. */
@@ -108,6 +117,23 @@ public class SparePart extends OrganizationOwnedEntity {
     /** An active critical spare of which less than the minimum is available (FR-10: CRITICAL_STOCK_LOW). */
     public boolean isCriticallyShort() {
         return active && critical && available().compareTo(minimumStock) < 0;
+    }
+
+    /**
+     * How much to order (FR-08): what fills the store up to its maximum, counting what is on order. Without a maximum it
+     * is the usual reorder quantity, or what is missing up to the minimum if that is more, less what is on order.
+     *
+     * @param onOrder ordered and not here yet
+     */
+    public BigDecimal suggestedOrder(BigDecimal onOrder) {
+        BigDecimal wanted;
+        if (maximumStock != null) {
+            wanted = maximumStock.subtract(quantityOnHand);
+        } else {
+            BigDecimal missing = minimumStock.subtract(available()).max(BigDecimal.ZERO);
+            wanted = reorderQuantity == null ? missing : reorderQuantity.max(missing);
+        }
+        return Quantities.quantity(wanted.subtract(onOrder).max(BigDecimal.ZERO));
     }
 
     /**
@@ -234,6 +260,14 @@ public class SparePart extends OrganizationOwnedEntity {
 
     public BigDecimal getMinimumStock() {
         return minimumStock;
+    }
+
+    public BigDecimal getMaximumStock() {
+        return maximumStock;
+    }
+
+    public UUID getPreferredSupplierId() {
+        return preferredSupplierId;
     }
 
     public BigDecimal getReorderQuantity() {

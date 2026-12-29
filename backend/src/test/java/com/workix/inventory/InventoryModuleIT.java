@@ -5,8 +5,10 @@ import com.workix.identity.CurrentUserProvider;
 import com.workix.identity.Permission;
 import com.workix.identity.UserDirectory;
 import com.workix.inventory.internal.domain.AdjustmentReason;
+import com.workix.inventory.internal.domain.SupplierDetails;
 import com.workix.inventory.internal.service.SparePartService.Adjustment;
 import com.workix.inventory.internal.service.SparePartService;
+import com.workix.inventory.internal.service.SupplierService;
 import com.workix.inventory.internal.service.WorkOrderPartService;
 import com.workix.shared.tenant.TenantContext;
 import com.workix.testsupport.WorkixModuleTest;
@@ -26,6 +28,8 @@ import org.springframework.modulith.test.Scenario;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.event.ApplicationEvents;
 import org.springframework.test.context.event.RecordApplicationEvents;
+import org.springframework.transaction.support.TransactionOperations;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -41,7 +45,8 @@ import static org.mockito.BDDMockito.given;
 
 /**
  * Module test of inventory (US-09.2): when a work order is closed or cancelled, what is still reserved for it becomes
- * available again, and the work order module learns which issued parts are still out. The other modules are mocks of
+ * available again, and the work order module learns which issued parts are still out; suppliers and purchase requests
+ * are announced (US-09.3, US-09.4). The other modules are mocks of
  * their public interfaces; the API rules are in {@code SparePartsIT} and {@code WorkOrderPartsIT}.
  */
 @WorkixModuleTest
@@ -68,6 +73,15 @@ class InventoryModuleIT {
 
     @Autowired
     CriticalSpares criticalSpares;
+
+    @Autowired
+    SupplierService suppliers;
+
+    @Autowired
+    DraftPurchaseRequests purchaseRequests;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     ApplicationEvents recorded;
@@ -186,17 +200,73 @@ class InventoryModuleIT {
         });
     }
 
-    /** Specification 8.3: announced when available stock falls to the reorder level, and only then. */
-    @Test
-    void crossingTheReorderLevelPublishesStockBelowMinimum(Scenario scenario) {
-        jdbc.update("update spare_part set minimum_stock = 2 where id = ?", part);
+    /** A logged-in inventory manager who exists in the database. */
+    CurrentUser storekeeper() {
         CurrentUser storekeeper = new CurrentUser(UUID.randomUUID(), organization, "store@example.com",
-                Set.of(Permission.INVENTORY_MANAGE));
+                Set.of(Permission.INVENTORY_MANAGE, Permission.PURCHASE_REQUEST_CREATE));
         jdbc.update("""
                 insert into app_user (id, created_at, updated_at, organization_id, email, password_hash, full_name)
                 values (?, now(), now(), ?, ?, 'not-a-hash', 'Sam Store')""", storekeeper.userId(), organization,
                 storekeeper.userId() + "@example.com");
         given(currentUser.require()).willReturn(storekeeper);
+        return storekeeper;
+    }
+
+    @Test
+    void aSupplierIsAnnounced(Scenario scenario) {
+        CurrentUser storekeeper = storekeeper();
+        scenario.stimulate((tx, events) -> {
+                    return TenantContext.callAs(organization, () -> suppliers.create(new SupplierDetails(
+                            "Bearings & Co", null, null, null, null, null)));
+                })
+                .andWaitForEventOfType(SupplierChanged.class)
+                .matching(event -> event.organizationId().equals(organization))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.change()).isEqualTo(SupplierChanged.Change.CREATED);
+                    assertThat(event.name()).isEqualTo("Bearings & Co");
+                    assertThat(event.changedBy()).isEqualTo(storekeeper.userId());
+                });
+    }
+
+    /** For an accepted recommendation (US-13.3): drafted once, and the open one is used while it lasts. */
+    @Test
+    void aPurchaseRequestIsDraftedOncePerPartAndAnnounced(Scenario scenario) {
+        CurrentUser storekeeper = storekeeper();
+        UUID[] drafted = new UUID[1];
+        scenario.stimulate((tx, events) -> {
+                    drafted[0] = draft(tx, storekeeper.userId());
+                    return drafted[0];
+                })
+                .andWaitForEventOfType(PurchaseRequestStatusChanged.class)
+                .matching(event -> event.organizationId().equals(organization))
+                .toArriveAndVerify(event -> {
+                    assertThat(event.purchaseRequestId()).isEqualTo(drafted[0]);
+                    assertThat(event.number()).isEqualTo(1);
+                    assertThat(event.previousStatus()).isNull();
+                    assertThat(event.newStatus()).isEqualTo(PurchaseRequestStatus.DRAFT);
+                    assertThat(event.requestedBy()).isEqualTo(storekeeper.userId());
+                });
+
+        assertThat(draft(transactions, storekeeper.userId())).as("already asked for").isEqualTo(drafted[0]);
+        TenantContext.runAs(organization, () -> assertThat(purchaseRequests.findAll(Set.of(drafted[0], part)))
+                .containsOnlyKeys(drafted[0]).hasEntrySatisfying(drafted[0], summary -> {
+                    assertThat(summary.numberLabel()).isEqualTo("PR-000001");
+                    assertThat(summary.withdrawn()).isFalse();
+                }));
+        assertThat(recorded.stream(PurchaseRequestStatusChanged.class)
+                .filter(event -> event.organizationId().equals(organization))).hasSize(1);
+    }
+
+    UUID draft(TransactionOperations tx, UUID by) {
+        return TenantContext.callAs(organization, () -> tx.execute(status ->
+                purchaseRequests.create(part, BigDecimal.TEN, "Only 3 EA available", by)));
+    }
+
+    /** Specification 8.3: announced when available stock falls to the reorder level, and only then. */
+    @Test
+    void crossingTheReorderLevelPublishesStockBelowMinimum(Scenario scenario) {
+        jdbc.update("update spare_part set minimum_stock = 2 where id = ?", part);
+        storekeeper();
 
         // 5 on hand, 2 reserved: taking one away leaves 2 available.
         scenario.stimulate((tx, events) -> {

@@ -2,6 +2,8 @@ package com.workix.inventory.internal.domain;
 
 import com.workix.shared.error.BusinessRuleException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.math.BigDecimal;
 
@@ -12,7 +14,7 @@ class SparePartTest {
 
     static SparePart bearing(String minimumStock) {
         return new SparePart(new PartDetails(" brg-6204 ", "Ball bearing 6204", null, "Bearings", "ea", null,
-                new BigDecimal(minimumStock), null, true, true));
+                new BigDecimal(minimumStock), null, null, true, true, null));
     }
 
     static BigDecimal qty(String value) {
@@ -30,8 +32,8 @@ class SparePartTest {
         part.reserve(qty("0.5"));
         assertThat(part.isCriticallyShort()).isTrue();
 
-        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, qty("5"), null, true,
-                false));
+        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, qty("5"), null, null,
+                true, false, null));
         assertThat(part.isCriticallyShort()).isFalse();
     }
 
@@ -122,12 +124,49 @@ class SparePartTest {
         assertThat(part.isLowStock()).isTrue();
     }
 
+    static SparePart stocked(String minimum, String maximum, String reorder, String onHand) {
+        SparePart part = new SparePart(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null,
+                qty(minimum), maximum == null ? null : qty(maximum), reorder == null ? null : qty(reorder), true, true,
+                null));
+        if (qty(onHand).signum() > 0) {
+            part.receive(qty(onHand), qty("1"));
+        }
+        return part;
+    }
+
+    /** FR-08: the maximum stock minus what is on hand and on order. */
+    @ParameterizedTest
+    @CsvSource(nullValues = "-", value = {
+            "5, 20, -, 3, 0, 17",
+            "5, 20, -, 3, 10, 7",
+            "5, 20, -, 3, 30, 0",
+            // The maximum wins over the reorder quantity.
+            "5, 20, 50, 3, 0, 17",
+            // Without a maximum: the reorder quantity, or what is missing up to the minimum if that is more.
+            "5, -, 10, 3, 0, 10",
+            "50, -, 10, 3, 0, 47",
+            "5, -, -, 3, 0, 2",
+            "5, -, 10, 3, 4, 6",
+            "5, -, 10, 3, 10, 0"})
+    void theSuggestedOrderFillsTheStoreUp(String minimum, String maximum, String reorder, String onHand,
+            String onOrder, String expected) {
+        assertThat(stocked(minimum, maximum, reorder, onHand).suggestedOrder(qty(onOrder)))
+                .isEqualByComparingTo(expected);
+    }
+
+    @Test
+    void theMaximumStockIsNotBelowTheMinimum() {
+        assertThatThrownBy(() -> stocked("5", "4", null, "0")).isInstanceOf(IllegalArgumentException.class);
+        assertThat(stocked("5", "5", null, "0").getMaximumStock()).isEqualByComparingTo("5");
+    }
+
     @Test
     void deactivatedPartsGetNoNewStockOrReservations() {
         SparePart part = bearing("0");
         part.receive(qty("5"), qty("1"));
         part.reserve(qty("2"));
-        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, null, null, false, false));
+        part.change(new PartDetails("BRG-6204", "Ball bearing 6204", null, null, "EA", null, null, null, null,
+                false, false, null));
 
         assertThatThrownBy(() -> part.receive(qty("1"), qty("1"))).isInstanceOf(BusinessRuleException.class);
         assertThatThrownBy(() -> part.reserve(qty("1"))).isInstanceOf(BusinessRuleException.class);
