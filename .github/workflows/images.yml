@@ -1,5 +1,5 @@
 # Container images: builds both, scans them for known vulnerabilities, starts the whole system from them and runs the
-# browser smoke tests. delivery.yml then publishes exactly the images that passed.
+# browser tests. delivery.yml then publishes exactly the images that passed.
 #
 # Runs on every pull request, and weekly because new vulnerabilities are published for images that did not change.
 name: Images
@@ -69,15 +69,17 @@ jobs:
           only-fixed: true
           output-format: table
 
-      # The staging setup itself, with throw-away secrets.
+      # The staging setup itself, with throw-away secrets. Only preventive work orders are created more often.
       - name: Start the system
         run: |
           {
             echo "WORKIX_DOMAIN=localhost"
             echo "WORKIX_DB_PASSWORD=$(openssl rand -hex 32)"
             echo "WORKIX_JWT_SECRET=$(openssl rand -base64 32)"
+            echo "WORKIX_GRAFANA_PASSWORD=$(openssl rand -hex 16)"
           } > deploy/.env
-          docker compose -f deploy/compose.staging.yaml up --detach --wait --wait-timeout 300
+          docker compose -f deploy/compose.staging.yaml -f frontend/e2e/compose.flows.yaml \
+            up --detach --wait --wait-timeout 300
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -92,15 +94,23 @@ jobs:
           npx playwright install --with-deps chromium
           E2E_BASE_URL=https://localhost E2E_EMAIL=smoke@workix.example E2E_PASSWORD="$(openssl rand -hex 16)" npm run e2e
 
+      - name: The five critical flows in the browser
+        working-directory: frontend
+        run: E2E_BASE_URL=https://localhost PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/flows npm run e2e:flows
+
+      # Prometheus reaches the backend, and Grafana accepted every dashboard and alert.
+      - name: Check the monitoring
+        run: bash deploy/monitoring/check.sh
+
       - name: Show the logs
         if: failure()
         run: docker compose -f deploy/compose.staging.yaml logs --tail 300
 
-      - name: Upload the smoke test report
+      - name: Upload the browser test report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: smoke-report
+          name: browser-test-report
           path: frontend/playwright-report/
           if-no-files-found: ignore
           retention-days: 7
