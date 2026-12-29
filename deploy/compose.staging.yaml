@@ -1,7 +1,7 @@
 # The staging server (US-01.2). deploy.sh starts this; see README.md in this folder.
 #
-# Only the web server is open to the internet. The database, the API, its health and metrics port and the mail catcher
-# are reachable from the server itself at most.
+# Only the web server is open to the internet. The database, the API, its health and metrics port, the monitoring and the
+# mail catcher are reachable from the server itself at most.
 name: workix-staging
 
 x-defaults: &defaults
@@ -80,7 +80,57 @@ services:
       # Read the emails through an SSH tunnel; see README.md.
       - "127.0.0.1:8025:8025"
 
+  # Collects the backend's numbers and keeps them for 30 days. Only Grafana can reach it.
+  prometheus:
+    <<: *defaults
+    image: prom/prometheus:v3.17.0
+    # Makes every deployment start it again, so it reads its files again.
+    labels: { workix.version: "${WORKIX_VERSION}" }
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --storage.tsdb.retention.size=2GB
+    volumes:
+      - ./monitoring/prometheus:/etc/prometheus:ro
+      - prometheus-data:/prometheus
+    read_only: true
+    cap_drop: [ALL]
+    mem_limit: 512m
+
+  # Dashboards and alerts. The alert emails end in the mail catcher, like all others on staging.
+  grafana:
+    <<: *defaults
+    image: grafana/grafana:13.4.1
+    labels: { workix.version: "${WORKIX_VERSION}" }
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${WORKIX_GRAFANA_PASSWORD:?set it in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/workix/dashboards/operations.json
+      GF_SMTP_ENABLED: "true"
+      GF_SMTP_HOST: mailpit:1025
+      GF_SMTP_FROM_ADDRESS: monitoring@workix.example
+      GF_SMTP_FROM_NAME: Workix monitoring
+      WORKIX_ALERT_EMAIL: ${WORKIX_ALERT_EMAIL:-operations@workix.example}
+      # Nothing is sent to or loaded from the internet.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_NEWS_NEWS_FEED_ENABLED: "false"
+      GF_PLUGINS_PREINSTALL_DISABLED: "true"
+    ports:
+      # Open it through an SSH tunnel; see README.md.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/etc/workix/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    cap_drop: [ALL]
+    mem_limit: 512m
+
 volumes:
   postgres-data:
+  prometheus-data:
+  grafana-data:
   caddy-data:
   caddy-config:

@@ -1,0 +1,20 @@
+# Every alert is one email. Alerts of the same kind are put together, and one that stays is repeated twice a day.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: Workix team
+    receivers:
+      - uid: workix-email
+        type: email
+        settings:
+          addresses: $WORKIX_ALERT_EMAIL
+          singleEmail: true
+
+policies:
+  - orgId: 1
+    receiver: Workix team
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 12h

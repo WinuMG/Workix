@@ -75,7 +75,8 @@ jobs:
         env:
           TOKEN: ${{ github.token }}
         run: |
-          scp deploy/compose.staging.yaml deploy/deploy.sh "$SERVER:/opt/workix/"
+          ssh "$SERVER" rm -rf /opt/workix/monitoring < /dev/null
+          scp -r deploy/compose.staging.yaml deploy/deploy.sh deploy/monitoring "$SERVER:/opt/workix/"
           trap 'ssh "$SERVER" docker logout ghcr.io' EXIT
           echo "$TOKEN" | ssh "$SERVER" docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           # shellcheck disable=SC2029 # the commit is meant to be filled in here

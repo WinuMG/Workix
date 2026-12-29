@@ -1,0 +1,14 @@
+# Reads the numbers of the backend every 15 seconds. "backend" is the service in compose.staging.yaml; in local
+# development it points at your own computer (compose.yaml).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - rules.yml
+
+scrape_configs:
+  - job_name: workix
+    metrics_path: /actuator/prometheus
+    static_configs:
+      - targets: ["backend:9001"]

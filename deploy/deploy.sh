@@ -57,7 +57,8 @@ previous=$(cat .version 2> /dev/null || true)
 # that are here already need no login to the registry.
 compose "$version" config --quiet
 compose "$version" pull --quiet --policy missing
-compose "$version" pull --quiet postgres mailpit || echo "No newer database or mail catcher image could be fetched."
+compose "$version" pull --quiet postgres mailpit prometheus grafana \
+    || echo "Not every newer image of the database, the mail catcher and the monitoring could be fetched."
 
 echo "Deploying $version (now running: ${previous:-nothing})"
 if back_up_database && start "$version"; then
