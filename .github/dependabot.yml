@@ -31,6 +31,30 @@ updates:
       - dependency-name: '@types/node'
         update-types: [version-update:semver-major]
 
+  # The images the containers are built from, and the ones the staging server runs. Major versions of PostgreSQL need a
+  # data migration and Java and Node.js must match the pipeline's, so those are raised by hand.
+  - package-ecosystem: docker
+    directories: [/backend, /frontend]
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: '*'
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
+
   - package-ecosystem: github-actions
     directory: /
     schedule:

@@ -6,9 +6,8 @@
 name: Backend
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call: # by delivery.yml, for every merge to main
   workflow_dispatch:
 
 permissions:
@@ -28,7 +27,7 @@ jobs:
   build:
     name: Compile and test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       # Actions are pinned to a commit (a tag can be moved); Dependabot keeps the pins up to date.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

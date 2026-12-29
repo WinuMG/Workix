@@ -5,9 +5,8 @@
 name: Frontend
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call: # by delivery.yml, for every merge to main
   workflow_dispatch:
 
 permissions:

@@ -6,9 +6,8 @@
 name: Security
 
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_call: # by delivery.yml, for every merge to main
   schedule:
     - cron: '17 3 * * 1' # Mondays 03:17 UTC
   workflow_dispatch:
