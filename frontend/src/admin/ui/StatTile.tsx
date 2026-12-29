@@ -50,7 +50,8 @@ export function StatTile({
 
   return (
     <div
-      role={clickable ? 'button' : undefined}
+      role={clickable ? 'button' : 'group'}
+      aria-label={clickable ? undefined : label}
       tabIndex={clickable ? 0 : undefined}
       aria-pressed={clickable ? active : undefined}
       onClick={onClick}
