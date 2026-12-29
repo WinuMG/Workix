@@ -456,7 +456,7 @@ Nobody sets a report's status. It follows the corrective work order, so there is
 - Events: `RecommendationGenerated` and `RecommendationStatusChanged`, both in the audit trail.
 - Frontend: `/recommendations` (tiles, filters, evidence in the row, accept, reject and confirm the result), `/recommendations/{id}`, and the most urgent ones on the dashboard. The spare part form has a "Critical spare" switch.
 
-### In-app notifications (US-11.1)
+### Notifications (US-11.1, US-11.2, US-11.3)
 
 Under `/api/v1`. Every logged-in user may call these; they only ever reach the caller's **own** notifications (someone else's is 404).
 
@@ -466,24 +466,44 @@ Under `/api/v1`. Every logged-in user may call these; they only ever reach the c
 | `GET /notifications/unread-count` | The number on the bell. |
 | `POST /notifications/{id}/read` | Marks one as read; again changes nothing. |
 | `POST /notifications/read-all` | `{upTo}`: marks as read what was created up to then, so one that arrives while the user clicks stays unread. |
-| `GET`, `PUT /notifications/preferences` | Which types I get in the app. Only the types that can concern the caller's permissions are listed. |
+| `GET`, `PUT /notifications/preferences` | Which types I get in the app (`inApp`) and by email (`email`). Only the types that can concern the caller's permissions are listed. A `PUT` without `email` leaves it as it is. |
 
-| Type | Event | Who is notified (FR-11) |
-| --- | --- | --- |
-| `BREAKDOWN_REPORTED` | `FailureReported` | Users with `WORK_ORDER_MANAGE` |
-| `WORK_ORDER_ASSIGNED` | `WorkOrderAssigned` | The newly assigned technicians |
-| `CRITICAL_WORK_ORDER` | `PriorityUpdated`, `WorkOrderCreated` (manual orders), `WorkOrderPriorityChanged`, when the order became Critical | Users with `WORK_ORDER_MANAGE` and the lead technician |
-| `MAINTENANCE_OVERDUE` | `OverdueMaintenanceJob`, hourly (`workix.notification.overdue-maintenance.cron`) | Users with `MAINTENANCE_PLAN_MANAGE` |
-| `LOW_STOCK` | `StockBelowMinimum` | Users with `INVENTORY_MANAGE` |
-| `REPORT_EXPORT` | `ReportExportFinished`, ready or failed | Whoever asked for the file |
+| Type | Event | Who is notified (FR-11) | Email unless changed |
+| --- | --- | --- | --- |
+| `BREAKDOWN_REPORTED` | `FailureReported` | Users with `WORK_ORDER_MANAGE` | yes |
+| `CRITICAL_BREAKDOWN` | As `CRITICAL_WORK_ORDER`, when the order repairs a breakdown; once per breakdown | Users with `REPORT_VIEW` and `FAILURE_READ` but not `WORK_ORDER_MANAGE`: the factory manager | yes |
+| `WORK_ORDER_ASSIGNED` | `WorkOrderAssigned` | The newly assigned technicians | yes |
+| `CRITICAL_WORK_ORDER` | `PriorityUpdated`, `PriorityOverridden`, `WorkOrderCreated` (manual orders), `WorkOrderPriorityChanged`, when the order became Critical | Users with `WORK_ORDER_MANAGE` and the lead technician | yes |
+| `PREVENTIVE_ORDER_CREATED` | `WorkOrderCreated` by a schedule | Users with `MAINTENANCE_PLAN_MANAGE` | yes |
+| `MAINTENANCE_OVERDUE` | `OverdueMaintenanceJob`, hourly (`workix.notification.overdue-maintenance.cron`) | Users with `MAINTENANCE_PLAN_MANAGE` | one digest a day |
+| `INVESTIGATION_ASSIGNED` | `InvestigationAssigned` | The investigator | yes |
+| `RECOMMENDATION_CREATED` | `RecommendationGenerated` | Users with `RECOMMENDATION_REVIEW` and `WORK_ORDER_MANAGE`; about spare parts users with `INVENTORY_MANAGE` | no |
+| `LOW_STOCK` | `StockBelowMinimum` | Users with `INVENTORY_MANAGE` | critical spares only |
+| `PURCHASE_REQUEST_SUBMITTED` | `PurchaseRequestStatusChanged` | Users with `PURCHASE_REQUEST_APPROVE`, except the requester | yes |
+| `PURCHASE_REQUEST_DECIDED` | `PurchaseRequestStatusChanged` | The requester | yes |
+| `REPORT_EXPORT` | `ReportExportFinished`, ready or failed | Whoever asked for the file | no |
 
-- **Only after the commit** (11.1.1): the listeners are `@ApplicationModuleListener`s, so a change that rolls back notifies nobody, and an event that could not be handled is sent again. `uk_notification_source` keeps it to one notification per event, type and person.
-- **Critical items** (11.1.3): a notification about a Critical work order (`critical`) is written even when the recipient turned the type off. `NotificationSender` decides this, not the client.
+- **Only after the commit** (11.1.1): the listeners are `@ApplicationModuleListener`s, so a change that rolls back notifies nobody, and an event that could not be handled is sent again. `uk_notification_source` and `uk_notification_email_source` keep it to one notification and one email per event, type and person.
+- **Critical items** (11.1.3): in the app a notification about a Critical item (`critical`) is written even when the recipient turned the type off. `NotificationSender` decides this, not the client. By email every type can be turned off.
 - **Low stock**: inventory publishes `StockBelowMinimum` when a part's available stock *falls to* its reorder level, not again while it stays low, and not for a part that is registered without stock.
 - **Overdue**: an unfinished preventive order whose due date plus the organization's `pmGracePeriodDays` lies before today in the factory's time zone (`OverdueMaintenance` in the work order module). Each order is announced once per due date. The grace period of a single schedule (US-08.1) is not taken into account yet.
 - Recipients are found by permission, never by role name. The text is stored as it was when the event happened.
-- **Bell**: `NotificationBell` in the top bar asks for the unread count every 30 seconds while the page is visible. Opening a notification marks it as read and opens its work order, its part or the report files. The gear holds the preferences.
-- Not here yet (US-11.2, US-11.3): email, the email preferences, and telling the Factory Manager about Critical breakdowns. A manual priority override (US-07.2) announces `PriorityOverridden`; nothing here listens for it yet.
+- **Frontend**: `NotificationBell` in the top bar asks for the unread count every 30 seconds while the page is visible. Opening a notification marks it as read and opens its record. The gear and the user menu open `/notifications/preferences`.
+
+**Email**
+
+- An email is written to `notification_email` in the same transaction as the notification, and `EmailDeliveryJob` sends what waits every 15 seconds. A slow mail server never holds up a request, and nothing is lost when it is down.
+- A failed email is tried again after 1, 5 and 15 minutes, 1 hour and 4 hours (`workix.email.retry-waits`). After the fifth retry it is `FAILED`, logged as an error, and the reason stays in `last_error`. Emails to somebody who was deactivated meanwhile are `SKIPPED`. Finished rows are deleted after 30 days.
+- The address is looked up when the email is sent. `email/message.html` and `email/message.txt` are the templates; Thymeleaf escapes what people typed.
+- **Digest** (US-11.3): from 07:00 factory time on (`workix.notification.overdue-digest.send-at`), once per maintenance manager and day, with everything that is overdue. Nothing overdue means no email.
+- **Settings**: off until these are set. The `local` profile sends to Mailpit; read the emails at http://localhost:8025.
+
+| Variable | What it is |
+| --- | --- |
+| `WORKIX_EMAIL_ENABLED` | `true` to send emails |
+| `WORKIX_EMAIL_FROM` | The sender's address |
+| `WORKIX_EMAIL_APP_URL` | Where people open Workix, for the links |
+| `SPRING_MAIL_HOST`, `SPRING_MAIL_PORT`, `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | The SMTP server |
 
 ### Events between modules
 
