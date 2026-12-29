@@ -4,12 +4,21 @@ workix:
   # Schedules off: tests call job methods directly, so nothing runs at a random moment in a test.
   scheduling:
     enabled: false
+  # Emails are written, and sent only by the tests that run the job.
+  email:
+    enabled: true
+    from: workix@example.com
+    app-url: https://workix.example.com
   identity:
     jwt:
       # Test-only signing key, never used outside tests.
       secret: dGVzdC1vbmx5LXdvcmtpeC1qd3Qtc2lnbmluZy1rZXktMzItYnl0ZXM=
 
 spring:
+  mail:
+    # Nothing listens there; tests that send replace the mail sender.
+    host: localhost
+    port: 1
   flyway:
     # Test-only tables (fixture entities under com.workix.testsupport) next to the real migrations.
     locations: classpath:db/migration,classpath:db/testfixtures

@@ -2,8 +2,12 @@ package com.workix.notification.internal.service;
 
 import com.workix.analytics.ReportExportFinished;
 import com.workix.failureanalysis.FailureReported;
+import com.workix.failureanalysis.InvestigationAssigned;
+import com.workix.inventory.PurchaseRequestStatusChanged;
 import com.workix.inventory.StockBelowMinimum;
+import com.workix.priority.PriorityOverridden;
 import com.workix.priority.PriorityUpdated;
+import com.workix.recommendation.RecommendationGenerated;
 import com.workix.workorder.WorkOrderAssigned;
 import com.workix.workorder.WorkOrderCreated;
 import com.workix.workorder.WorkOrderPriority;
@@ -44,10 +48,23 @@ class NotificationListeners {
         }
     }
 
-    /** A manager created the order as Critical. The engine scores the other orders and announces them itself. */
+    /** A manager overrode the calculated priority with Critical, or removed an override that hid it (US-07.2). */
+    @ApplicationModuleListener
+    void on(PriorityOverridden event) {
+        if (becameCritical(event.previousPriority(), event.priority())) {
+            rules.workOrderBecameCritical(event.eventId(), event.workOrderId());
+        }
+    }
+
+    /**
+     * A schedule created the order, or a manager did as Critical. The engine scores the other orders and announces
+     * them itself.
+     */
     @ApplicationModuleListener
     void on(WorkOrderCreated event) {
-        if (event.source() == WorkOrderSource.MANUAL && becameCritical(null, event.priority())) {
+        if (event.source() == WorkOrderSource.SCHEDULE) {
+            rules.preventiveOrderCreated(event);
+        } else if (event.source() == WorkOrderSource.MANUAL && becameCritical(null, event.priority())) {
             rules.workOrderBecameCritical(event.eventId(), event.workOrderId());
         }
     }
@@ -58,6 +75,21 @@ class NotificationListeners {
         if (becameCritical(event.previousPriority(), event.priority())) {
             rules.workOrderBecameCritical(event.eventId(), event.workOrderId());
         }
+    }
+
+    @ApplicationModuleListener
+    void on(InvestigationAssigned event) {
+        rules.investigationAssigned(event);
+    }
+
+    @ApplicationModuleListener
+    void on(RecommendationGenerated event) {
+        rules.recommendationCreated(event);
+    }
+
+    @ApplicationModuleListener
+    void on(PurchaseRequestStatusChanged event) {
+        rules.purchaseRequestChanged(event);
     }
 
     @ApplicationModuleListener

@@ -171,7 +171,7 @@ class MaintenanceModuleIT {
 
     WorkOrderSummary summary(WorkOrderStatus status) {
         return new WorkOrderSummary(workOrder, 7, "WO-000007", status, WorkOrderPriority.LOW,
-                new BigDecimal("2.10"), press, null);
+                new BigDecimal("2.10"), press, null, null, null);
     }
 
     ScheduleInput input(LocalDate due, DueBasis basis, boolean lineShutdown) {

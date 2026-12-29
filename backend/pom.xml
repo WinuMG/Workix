@@ -117,6 +117,17 @@
             <version>${shedlock.version}</version>
         </dependency>
 
+        <!-- Email notifications (US-11.2): sending over SMTP, and Thymeleaf alone (without its web integration) for the
+             templates -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-mail</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.thymeleaf</groupId>
+            <artifactId>thymeleaf</artifactId>
+        </dependency>
+
         <!-- API documentation (OpenAPI 3 + Swagger UI) -->
         <dependency>
             <groupId>org.springdoc</groupId>

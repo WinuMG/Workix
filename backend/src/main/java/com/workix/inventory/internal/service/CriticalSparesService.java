@@ -89,7 +89,7 @@ class CriticalSparesService implements CriticalSpares {
                         PurchaseRequestStatus.ON_ORDER).stream()
                 .collect(Collectors.toMap(PartQuantity::getPartId, PartQuantity::getQuantity));
         return found.stream().map(part -> new SpareStock(part.getId(), part.getPartNumber(), part.getName(),
-                part.getUnit(), part.getQuantityOnHand(), part.getQuantityReserved(), part.available(),
+                part.getUnit(), part.isCritical(), part.getQuantityOnHand(), part.getQuantityReserved(), part.available(),
                 part.getMinimumStock(), part.suggestedOrder(onOrder.getOrDefault(part.getId(), BigDecimal.ZERO)),
                 part.isCriticallyShort())).toList();
     }

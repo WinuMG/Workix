@@ -5,8 +5,16 @@ spring:
     url: jdbc:postgresql://localhost:${WORKIX_DB_PORT:5432}/workix
     username: workix
     password: workix
+  # Mailpit from compose.yaml catches every email; read them at http://localhost:8025
+  mail:
+    host: localhost
+    port: ${WORKIX_SMTP_PORT:1025}
 
 workix:
+  email:
+    enabled: true
+    from: workix@workix.local
+    app-url: ${WORKIX_APP_URL:http://localhost:5173}
   # The rules run every minute instead of once a night, so new recommendations show up while trying things out.
   recommendation:
     nightly:

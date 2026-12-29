@@ -216,7 +216,7 @@ class RecommendationModuleIT {
 
     @Test
     void aShortCriticalSpareIsRecommendedAtOnce(Scenario scenario) {
-        given(spares.find(seal)).willReturn(Optional.of(new SpareStock(seal, "SEAL-63", "Seal kit", "SET",
+        given(spares.find(seal)).willReturn(Optional.of(new SpareStock(seal, "SEAL-63", "Seal kit", "SET", true,
                 BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.TWO, BigDecimal.ONE, true)));
 
         scenario.publish(new CriticalStockChanged(UUID.randomUUID(), organization, seal, true))
@@ -251,7 +251,7 @@ class RecommendationModuleIT {
         UUID id = insert("PM_OVERDUE", "EQUIPMENT", press, "IN_PROGRESS");
         insertAction(id, "WORK_ORDER", order);
         given(workOrders.findAll(anyCollection())).willReturn(Map.of(order, new WorkOrderSummary(order, 1,
-                "WO-000001", WorkOrderStatus.CLOSED, WorkOrderPriority.HIGH, null, press, null)));
+                "WO-000001", WorkOrderStatus.CLOSED, WorkOrderPriority.HIGH, null, press, null, null, null)));
 
         scenario.publish(new WorkOrderStatusChanged(UUID.randomUUID(), organization, order,
                         WorkOrderStatus.COMPLETED, WorkOrderStatus.CLOSED, manager, null, Instant.now()))

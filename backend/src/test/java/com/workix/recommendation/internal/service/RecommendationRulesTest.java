@@ -272,7 +272,7 @@ class RecommendationRulesTest {
 
         void stock(String onHand, String reserved, String minimum, boolean belowMinimum, String toOrder) {
             BigDecimal available = new BigDecimal(onHand).subtract(new BigDecimal(reserved));
-            given(spares.find(part)).willReturn(Optional.of(new SpareStock(part, "SEAL-63", "Seal kit", "SET",
+            given(spares.find(part)).willReturn(Optional.of(new SpareStock(part, "SEAL-63", "Seal kit", "SET", true,
                     new BigDecimal(onHand), new BigDecimal(reserved), available, new BigDecimal(minimum),
                     new BigDecimal(toOrder), belowMinimum)));
         }

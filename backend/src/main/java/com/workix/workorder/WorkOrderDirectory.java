@@ -1,6 +1,7 @@
 package com.workix.workorder;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
@@ -29,8 +30,10 @@ public interface WorkOrderDirectory {
      * @param numberLabel      for example {@code WO-000042}
      * @param priorityScore    empty until the priority engine scored the order
      * @param leadTechnicianId empty until the order is assigned
+     * @param failureReportId  the breakdown it repairs; empty for other orders
      */
     record WorkOrderSummary(UUID id, long number, String numberLabel, WorkOrderStatus status,
-            WorkOrderPriority priority, BigDecimal priorityScore, UUID equipmentId, UUID leadTechnicianId) {
+            WorkOrderPriority priority, BigDecimal priorityScore, UUID equipmentId, UUID leadTechnicianId,
+            LocalDate dueDate, UUID failureReportId) {
     }
 }

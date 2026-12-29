@@ -35,12 +35,13 @@ public interface CriticalSpares {
     int daysBelowMinimum(UUID partId, LocalDate from, LocalDate to, ZoneId zone);
 
     /**
+     * @param critical     marked as a critical spare
      * @param available    on hand and not reserved for work orders
      * @param toOrder      how much to order, counting what is on order already: up to the maximum stock, or without one
      *                     the reorder quantity; zero when enough is on its way
      * @param belowMinimum an active critical spare with less than the minimum available
      */
-    record SpareStock(UUID id, String partNumber, String name, String unit, BigDecimal onHand, BigDecimal reserved,
-            BigDecimal available, BigDecimal minimumStock, BigDecimal toOrder, boolean belowMinimum) {
+    record SpareStock(UUID id, String partNumber, String name, String unit, boolean critical, BigDecimal onHand,
+            BigDecimal reserved, BigDecimal available, BigDecimal minimumStock, BigDecimal toOrder, boolean belowMinimum) {
     }
 }

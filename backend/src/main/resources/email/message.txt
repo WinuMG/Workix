@@ -1,0 +1,17 @@
+Hello [(${name})],
+
+[(${title})]
+
+[(${message})]
+[# th:each="item : ${items}"]
+- [(${item.title})]
+  [(${item.detail})]
+  [(${item.link})]
+[/][# th:if="${more > 0}"]
+And [(${more})] more.
+[/]
+[(${linkLabel})]: [(${link})]
+
+--
+You get this email because of your role in Workix.
+Choose which emails you get: [(${preferencesLink})]
