@@ -2,9 +2,9 @@ import { AxiosError, AxiosHeaders, type AxiosResponse } from 'axios'
 import { describe, expect, it } from 'vitest'
 import { ApiError, NETWORK_ERROR, toApiError, UNKNOWN_ERROR } from './errors'
 
-function axiosErrorWith(status: number, data: unknown): AxiosError {
+function axiosErrorWith(status: number, data: unknown, headers = {}): AxiosError {
   const config = { headers: new AxiosHeaders() }
-  const response = { status, data, statusText: '', headers: {}, config } as AxiosResponse
+  const response = { status, data, statusText: '', headers, config } as AxiosResponse
   return new AxiosError('Request failed', 'ERR_BAD_RESPONSE', config, null, response)
 }
 
@@ -35,6 +35,17 @@ describe('toApiError', () => {
     )
 
     expect(error.fieldErrors).toEqual([{ field: 'assetCode', message: 'must not be blank' }])
+  })
+
+  it('gives the number of the request for unexpected errors only', () => {
+    const number = { 'x-request-id': 'req-7' }
+
+    expect(toApiError(axiosErrorWith(500, { detail: 'Try again.' }, number)).message).toBe(
+      'Try again. Number for your administrator: req-7',
+    )
+    expect(toApiError(axiosErrorWith(422, { detail: 'Too many.' }, number)).message).toBe(
+      'Too many.',
+    )
   })
 
   it('explains network failures in plain words', () => {

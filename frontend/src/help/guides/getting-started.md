@@ -7,7 +7,7 @@ Workix keeps track of the machines of your factory: what broke, who repairs it, 
 1. Open the address you got from your administrator.
 2. Enter your email and password and choose **Log in**.
 
-After five wrong passwords your account is locked for 15 minutes. Wait, or ask your administrator. There is no link to reset a password: your administrator can only create a new account.
+After five wrong passwords your account is locked for 15 minutes. There is no way to look up or reset a password. If you forgot it, your administrator creates a new account for you.
 
 To log out, choose your name at the top right, then **Log out**. Always do this on a shared tablet.
 
