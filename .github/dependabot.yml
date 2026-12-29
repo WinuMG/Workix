@@ -45,7 +45,7 @@ updates:
         update-types: [version-update:semver-major]
 
   - package-ecosystem: docker-compose
-    directory: /deploy
+    directories: [/, /deploy]
     schedule:
       interval: weekly
       day: monday

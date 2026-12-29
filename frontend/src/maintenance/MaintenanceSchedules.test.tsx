@@ -120,8 +120,10 @@ describe('maintenance schedule form', () => {
     await userEvent.click(screen.getByRole('button', { name: /add task/i }))
     await userEvent.type(screen.getByLabelText('Task 2'), 'Check the oil')
     await userEvent.click(screen.getByRole('button', { name: 'Move task 2 up' }))
-    // Enter confirms the typed date and, like in any form, submits it.
+    // Enter only confirms the typed date, the form is sent with its button.
     await userEvent.type(screen.getByLabelText('Next due date'), '2099-12-01{Enter}')
+    expect(create).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     await waitFor(() =>
       expect(create).toHaveBeenCalledWith({
@@ -209,6 +211,7 @@ describe('maintenance schedule form', () => {
     await pickOption('PRS-01 · 200 t hydraulic press')
     await userEvent.type(screen.getByLabelText('Title'), 'Monthly lubrication')
     await userEvent.type(screen.getByLabelText('Next due date'), '2099-12-01{Enter}')
+    await userEvent.click(screen.getByRole('button', { name: 'Create schedule' }))
 
     expect(
       await screen.findByText('PRS-01 is retired and cannot be scheduled.'),

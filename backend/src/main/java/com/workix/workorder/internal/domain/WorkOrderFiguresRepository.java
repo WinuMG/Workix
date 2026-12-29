@@ -1,5 +1,7 @@
 package com.workix.workorder.internal.domain;
 
+import com.workix.workorder.WorkOrderFigures.CompletedOrder;
+import com.workix.workorder.WorkOrderFigures.DueOrder;
 import com.workix.workorder.WorkOrderPriority;
 import com.workix.workorder.WorkOrderStatus;
 import com.workix.workorder.WorkOrderType;
@@ -29,7 +31,8 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
     List<EquipmentCount> countByEquipment(@Param("statuses") Collection<WorkOrderStatus> statuses);
 
     @Query("""
-            select w.id as id, w.equipmentId as equipmentId, w.dueDate as dueDate, w.completedAt as completedAt
+            select new com.workix.workorder.internal.domain.WorkOrderFiguresRepository$DueRow(w.equipmentId,
+                   new com.workix.workorder.WorkOrderFigures$DueOrder(w.id, w.dueDate, w.completedAt))
             from WorkOrder w
             where w.type = com.workix.workorder.WorkOrderType.PREVENTIVE
               and w.status <> com.workix.workorder.WorkOrderStatus.CANCELLED
@@ -37,16 +40,19 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
             order by w.dueDate, w.number""")
     List<DueRow> findPreventiveDue(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
-    /** @param equipmentId ignored when {@code anyEquipment}, but never {@code null} */
+    /**
+     * One row for each entry of hours, so an order can come more than once. Adding them up here is faster: the
+     * database would sort tens of thousands of orders for it.
+     *
+     * @param equipmentId ignored when {@code anyEquipment}, but never {@code null}
+     */
     @Query("""
-            select w.id as id, w.number as number, w.title as title, w.type as type, w.status as status,
-                   w.equipmentId as equipmentId, w.completedAt as completedAt,
-                   (select sum(l.hours) from WorkOrderLabor l where l.workOrder = w) as laborHours
-            from WorkOrder w
+            select new com.workix.workorder.WorkOrderFigures$CompletedOrder(w.id, w.equipmentId,
+                   coalesce(l.hours, 0bd))
+            from WorkOrder w left join w.labor l
             where w.completedAt >= :from and w.completedAt < :to
-              and (:anyEquipment = true or w.equipmentId = :equipmentId)
-            order by w.completedAt, w.number""")
-    List<LaborRow> findCompleted(@Param("from") Instant from, @Param("to") Instant to,
+              and (:anyEquipment = true or w.equipmentId = :equipmentId)""")
+    List<CompletedOrder> findCompleted(@Param("from") Instant from, @Param("to") Instant to,
             @Param("anyEquipment") boolean anyEquipment, @Param("equipmentId") UUID equipmentId);
 
     @Query("""
@@ -97,15 +103,7 @@ public interface WorkOrderFiguresRepository extends Repository<WorkOrder, UUID> 
         long getCount();
     }
 
-    interface DueRow {
-
-        UUID getId();
-
-        UUID getEquipmentId();
-
-        LocalDate getDueDate();
-
-        Instant getCompletedAt();
+    record DueRow(UUID equipmentId, DueOrder order) {
     }
 
     interface LaborRow {

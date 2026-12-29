@@ -267,7 +267,7 @@ final class AnalyticsDtos {
             return new DashboardResponse(PeriodResponse.of(report.period()), report.currency(),
                     OpenWorkOrders.of(dashboard), Preventive.of(dashboard.overdue(), dashboard.compliance()),
                     DowntimeSummary.of(report), ReliabilitySummary.of(report),
-                    CostResponse.of(dashboard.maintenanceCost().total()), LowStockResponse.of(dashboard.lowStock()));
+                    CostResponse.of(dashboard.maintenanceCost()), LowStockResponse.of(dashboard.lowStock()));
         }
     }
 

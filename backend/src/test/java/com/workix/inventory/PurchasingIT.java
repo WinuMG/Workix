@@ -341,6 +341,13 @@ class PurchasingIT {
         call(maintenanceManager, post(SUPPLIERS), "{\"name\":\"Mine\"}").andExpect(status().isForbidden());
         call(maintenanceManager, get(SUPPLIERS + "?q=nimal"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[*].id", contains(supplier)));
+        String changes = "{\"name\":\"Bearings & Co\",\"contactName\":\"Kamal Silva\",\"version\":0}";
+        call(storekeeper, put(SUPPLIERS + "/" + supplier), changes).andExpect(status().isOk())
+                .andExpect(jsonPath("$.contactName").value("Kamal Silva"))
+                .andExpect(jsonPath("$.email").doesNotExist());
+        // The same change sent again was made on an old copy.
+        call(storekeeper, put(SUPPLIERS + "/" + supplier), changes).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("STALE_VERSION"));
 
         String belt = part("SUP-1", "1", "5", "0", "1");
         String bought = """
@@ -372,7 +379,8 @@ class PurchasingIT {
         assertThat(jdbc.queryForList("""
                 select action from audit_log where organization_id = ? and entity_type = 'SUPPLIER'
                 order by created_at, id""", String.class, organization))
-                .containsExactlyInAnyOrder("SUPPLIER_CREATED", "SUPPLIER_DEACTIVATED", "SUPPLIER_ACTIVATED");
+                .containsExactlyInAnyOrder("SUPPLIER_CREATED", "SUPPLIER_UPDATED", "SUPPLIER_DEACTIVATED",
+                        "SUPPLIER_ACTIVATED");
     }
 
     String version(String part) throws Exception {

@@ -32,12 +32,15 @@ public class AuthenticationService {
 
     private final AuthenticationTransactions transactions;
     private final PasswordEncoder passwordEncoder;
+    private final SecurityMetrics metrics;
     /** Checked when the email is unknown, so that case takes as long as a wrong password. */
     private final String dummyPasswordHash;
 
-    AuthenticationService(AuthenticationTransactions transactions, PasswordEncoder passwordEncoder) {
+    AuthenticationService(AuthenticationTransactions transactions, PasswordEncoder passwordEncoder,
+            SecurityMetrics metrics) {
         this.transactions = transactions;
         this.passwordEncoder = passwordEncoder;
+        this.metrics = metrics;
         this.dummyPasswordHash = passwordEncoder.encode(UUID.randomUUID().toString());
     }
 
@@ -47,6 +50,7 @@ public class AuthenticationService {
                 TenantContext.callAsSystem(() -> transactions.findAccount(normalizedEmail));
         if (account.isEmpty()) {
             passwordEncoder.matches(password, dummyPasswordHash);
+            metrics.unknownEmail();
             throw AuthenticationFailedException.invalidCredentials();
         }
         AccountReference found = account.get();

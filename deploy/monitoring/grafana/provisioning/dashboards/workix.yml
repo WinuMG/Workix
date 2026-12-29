@@ -1,0 +1,12 @@
+# The dashboards are files in this repository. Changes made in Grafana cannot be saved there: export the dashboard and
+# replace its file, so the change is reviewed and reaches every server.
+apiVersion: 1
+
+providers:
+  - name: Workix
+    folder: Workix
+    folderUid: workix
+    type: file
+    allowUiUpdates: false
+    options:
+      path: /etc/workix/dashboards

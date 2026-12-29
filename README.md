@@ -6,6 +6,8 @@ Industrial maintenance and operations management platform: a modular monolith (S
 backend/       Spring Boot application (Maven)
 frontend/      React + TypeScript app (Vite, Ant Design)
 compose.yaml   Local PostgreSQL 17 + Mailpit
+deploy/        Staging server, dashboards and alerts
+performance/   Speed test and the data for it
 docs/          Team documentation (access matrix)
 ```
 
@@ -72,6 +74,23 @@ What each role may do is in [docs/access-matrix.md](docs/access-matrix.md).
 
 `./mvnw verify` ends with a **coverage gate**: it merges the coverage of unit and integration tests, writes a report to `backend/target/site/jacoco/index.html`, and fails when the `priority`, `inventory` or `analytics` module is below 80% line coverage (NFR-06). Each of the three is checked on its own. Do not exclude classes to pass it.
 
+### API contract tests
+
+Every request a test sends to the API and every answer it gets is compared with the OpenAPI document (`ApiContract` in `testsupport/contract`). This happens by itself in every test that uses `MockMvc` with the whole application: there is nothing to add to a new test. The test fails when
+
+- an address, a parameter, a field or a status is not in the document,
+- a value has the wrong type, or a required one is missing.
+
+`ApiContractIT` checks that every endpoint is in the document, with a summary. So the document at `/v3/api-docs` can be trusted by whoever writes a client.
+
+### Browser tests
+
+Playwright runs quick smoke tests and the five critical flows (breakdown to closure, preventive maintenance, parts, investigation, recommendation): [frontend/e2e/README.md](frontend/e2e/README.md).
+
+### Speed test
+
+[performance/](performance/README.md) fills a database with 5,000 machines and 200,000 work orders and measures every list, detail page and dashboard with 20 people at work (NFR-04). It also has the latest results. Run it after changing a query, an index or a dashboard.
+
 ### Checking the API with Postman
 
 Import `docs/postman/Workix.postman_collection.json` into Postman, start the backend with the `local` profile and run the collection from top to bottom. It calls every endpoint as the demo users and checks the answers, the links between records and what each role may not do.
@@ -89,7 +108,7 @@ Every pull request runs these GitHub Actions workflows. Every merge to `main` ru
 | [Backend](.github/workflows/backend.yml) | Compile and test | `./mvnw verify`: compile, unit and module tests, integration tests against PostgreSQL 17 (Testcontainers), coverage gate; uploads the coverage report |
 | [Frontend](.github/workflows/frontend.yml) | Lint, test and build | `npm ci`, lint, format check, type check, tests, production build |
 | [Security](.github/workflows/security.yml) | Scan dependencies | Checks the backend's libraries (from its SBOM) and `frontend/package-lock.json` against the OSV vulnerability database; also runs every Monday |
-| [Images](.github/workflows/images.yml) | Build, scan and try out | Builds the container images, scans them, starts the whole system from them and runs the browser smoke tests ([frontend/e2e](frontend/e2e/README.md)); also runs every Monday |
+| [Images](.github/workflows/images.yml) | Build, scan and try out | Builds the container images, scans them, starts the whole system from them, runs the browser tests ([frontend/e2e](frontend/e2e/README.md)) and checks the monitoring; also runs every Monday |
 
 - A failing dependency scan means a library has a known vulnerability: upgrade it. Accept one only when no fix exists, in [osv-scanner.toml](osv-scanner.toml) with a reason and an end date.
 - A failing image scan means the image contains a high or critical vulnerability that a newer version fixes. Running the workflow again is often enough, because every build takes the newest base image. If a library of the web server is meant, raise it in [frontend/Dockerfile](frontend/Dockerfile).
@@ -559,6 +578,13 @@ They are on a **port of their own, 9001** (`management.server.port`), need no lo
 | `workix_job_organization_failures_total` | Organizations a job failed for (`OrganizationJobs` goes on with the others, so the job itself counts as successful) |
 | `workix_event_publications` | Module events that have not reached their listener: `state="waiting"` or `"failed"` |
 | `workix_emails_total` | Emails `sent`, `retried` and given up (`failed`) |
+| `workix_security_events_total` | Logins, refused logins with the reason, refused actions, and session tokens that were used twice |
+
+**Dashboards and alerts (US-15.2):** Prometheus collects the metrics, and Grafana shows them on two dashboards (operations and security) and sends 15 alerts by email. What each alert means and what to do: [deploy/README.md](deploy/README.md#dashboards-and-alerts). To see them for the backend on your computer:
+
+```bash
+docker compose --profile monitoring up -d      # http://localhost:3000, no login needed to look
+```
 
 Every request has an id: the caller's `X-Request-Id` header, or a new one. It is in the response header, in the audit log and on every log line of the request, also in the event listeners it causes. Each run of a scheduled job gets an id of its own. In the containers the logs are JSON, with the id in the field `requestId`; on your machine they are plain text with the id in brackets.
 

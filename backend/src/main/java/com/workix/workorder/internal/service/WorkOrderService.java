@@ -26,8 +26,9 @@ import com.workix.workorder.internal.domain.WorkOrder;
 import com.workix.workorder.internal.domain.WorkOrderAssignment;
 import com.workix.workorder.internal.domain.WorkOrderPlan;
 import com.workix.workorder.internal.domain.WorkOrderRepository;
-import jakarta.persistence.criteria.Subquery;
 import org.springframework.context.ApplicationEventPublisher;
+import org.hibernate.query.criteria.HibernateCriteriaBuilder;
+import org.hibernate.query.criteria.JpaSubQuery;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -48,8 +49,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Work orders (US-05.1, FR-04): create them manually or for other modules, plan them (instructions and checklist),
@@ -124,7 +127,7 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
 
     @Transactional(readOnly = true)
     public Page<WorkOrderView> list(WorkOrderFilter filter, Pageable pageable) {
-        Page<WorkOrder> page = workOrders.findAll(matching(filter), pageable);
+        Page<WorkOrder> page = page(matching(filter), pageable);
         List<WorkOrder> content = page.getContent();
         Map<UUID, EquipmentSummary> equipmentById =
                 equipment.findAll(content.stream().map(WorkOrder::getEquipmentId).toList());
@@ -132,6 +135,18 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
                 content.stream().map(WorkOrder::getLeadTechnicianId).filter(Objects::nonNull).toList());
         Instant asOf = clock.instant();
         return page.map(order -> new WorkOrderView(order, equipmentById.get(order.getEquipmentId()), leads, asOf));
+    }
+
+    /** Finds the ids first, which are in the index, so a page far back does not read every order before it. */
+    private Page<WorkOrder> page(Specification<WorkOrder> matching, Pageable pageable) {
+        Page<UUID> ids = workOrders.findBy(matching, orders -> orders.as(WorkOrderId.class).page(pageable))
+                .map(WorkOrderId::id);
+        Map<UUID, WorkOrder> orders = workOrders.findAllById(ids.getContent()).stream()
+                .collect(Collectors.toMap(WorkOrder::getId, Function.identity()));
+        return ids.map(orders::get);
+    }
+
+    private record WorkOrderId(UUID id) {
     }
 
     @Transactional(readOnly = true)
@@ -367,14 +382,17 @@ public class WorkOrderService implements WorkOrderIntake, WorkOrderPriorities {
             parts.add((root, q, cb) -> cb.equal(root.get("equipmentId"), filter.equipmentId()));
         }
         if (filter.technicianId() != null) {
+            // One set of ids instead of "leads or helps": with an "or" the database looks at every work order.
             parts.add((root, q, cb) -> {
-                Subquery<Integer> helping = q.subquery(Integer.class);
+                JpaSubQuery<UUID> leading = (JpaSubQuery<UUID>) q.subquery(UUID.class);
+                var led = leading.from(WorkOrder.class);
+                leading.select(led.get("id")).where(cb.equal(led.get("leadTechnicianId"), filter.technicianId()));
+                JpaSubQuery<UUID> helping = (JpaSubQuery<UUID>) q.subquery(UUID.class);
                 var assignment = helping.from(WorkOrderAssignment.class);
-                helping.select(cb.literal(1)).where(
-                        cb.equal(assignment.get("workOrder"), root),
+                helping.select(assignment.get("workOrder").get("id")).where(
                         cb.equal(assignment.get("technicianId"), filter.technicianId()),
                         cb.isNull(assignment.get("releasedAt")));
-                return cb.or(cb.equal(root.get("leadTechnicianId"), filter.technicianId()), cb.exists(helping));
+                return root.get("id").in(((HibernateCriteriaBuilder) cb).unionAll(leading, helping));
             });
         }
         if (filter.dueFrom() != null) {

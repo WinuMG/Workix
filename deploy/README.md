@@ -4,7 +4,8 @@ Every merge to `main` is tested, built into images, deployed here and tried out 
 
 ```
 internet ── 80/443 ── frontend (Caddy: HTTPS, web app) ── /api ── backend ── postgres
-                                                                       └──── mailpit (catches every email)
+                                                                       ├──── mailpit (catches every email)
+                                                          prometheus ──┘ ◄── grafana (dashboards and alerts)
 ```
 
 Only the web server is public. Staging never sends email to real people, and the demo users of local development do not exist here.
@@ -62,8 +63,45 @@ export WORKIX_VERSION=$(cat .version) COMPOSE_FILE=compose.staging.yaml
 | Health | `docker compose exec backend wget -qO- http://127.0.0.1:9001/actuator/health` |
 | Metrics | `docker compose exec backend wget -qO- http://127.0.0.1:9001/actuator/prometheus` |
 | Read the caught emails | On your computer: `ssh -L 8025:127.0.0.1:8025 deploy@<domain>`, then open http://localhost:8025 |
+| Open the dashboards | On your computer: `ssh -L 3000:127.0.0.1:3000 deploy@<domain>`, then open http://localhost:3000 and log in as `admin` with `WORKIX_GRAFANA_PASSWORD` |
+| Check that the monitoring works | `bash monitoring/check.sh` (needs `jq`) |
 | Go back to an older version | Re-run the Delivery run of that commit in GitHub |
 | Go back to the previous version, without GitHub | `./deploy.sh <commit>`; the images of the version before are kept on the server |
+
+## Dashboards and alerts
+
+Prometheus reads the backend's numbers every 15 seconds and keeps them for 30 days. Grafana shows them and sends an email when something is wrong. Neither is reachable from the internet.
+
+| Dashboard | Answers |
+| --- | --- |
+| **Workix operations** | Is it working? Is it fast? Did a job fail, does an event wait, was an email given up? |
+| **Workix security** | How many logins, refused logins and refused actions are there, and was a session used twice? |
+
+An alert goes to `WORKIX_ALERT_EMAIL` when it starts, every 12 hours while it lasts, and once more when it is over. On staging it ends in the mail catcher. Each email says what is wrong and what to do first.
+
+| Alert | It means |
+| --- | --- |
+| **Workix is not answering** | The backend has not answered for 2 minutes |
+| **Requests are failing** | More than 2% of the requests end with an error |
+| Workix is slow | One in twenty requests has taken longer than half a second for 10 minutes |
+| Errors in the log | The backend wrote an error to its log |
+| Requests wait for the database | All database connections are in use |
+| The disk is nearly full | Less than 10% is free |
+| **A background job failed** | For all organizations or for some of them |
+| **Background jobs have stopped** | Not even the job that runs every minute has run |
+| **Events could not be delivered** | A notification, an audit entry or automatic work is missing |
+| Events are piling up | More than 20 have waited for 10 minutes |
+| **Emails were given up** | Not delivered after 6 attempts |
+| Emails cannot be delivered | The mail server is probably not reachable |
+| **A login session may be stolen** | Somebody used a session that was already replaced. Workix ended it |
+| Many logins are refused | More than 20 in 10 minutes |
+| Many actions are refused | More than 30 in 10 minutes, because the person has no permission |
+
+Bold ones need somebody at once, the others the same day. Who did what is never in the numbers: that is in the audit log of Workix.
+
+Dashboards and alerts are files in [monitoring/](monitoring/), so changes made in Grafana are gone after the next deployment. To change one, start Grafana on your own computer (see the README of the project), save the dashboard there as JSON and commit the file.
+
+## Restore a database
 
 Restore a saved database (this **replaces** what is there now):
 

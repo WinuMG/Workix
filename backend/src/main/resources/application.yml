@@ -6,6 +6,12 @@ spring:
   application:
     name: workix
 
+  datasource:
+    hikari:
+      data-source-properties:
+        # PostgreSQL compiles queries it expects to be large, which takes longer here than running them (NFR-04).
+        options: -c jit=off
+
   jpa:
     # No lazy loading during view rendering: every query happens inside a service transaction.
     open-in-view: false
@@ -82,8 +88,13 @@ management:
       enabled: false
   metrics:
     distribution:
-      percentiles-histogram:
-        http.server.requests: true
+      # How many requests took at most this long. 500 ms and 2 s are the limits of the specification (NFR-04).
+      slo:
+        http.server.requests: 25ms,50ms,100ms,200ms,300ms,400ms,500ms,750ms,1s,1500ms,2s,3s,5s,10s
+    web:
+      server:
+        # The default of 100 is less than the API has: the endpoints used last would not be counted.
+        max-uri-tags: 500
 
 # The request id on every log line. In the container images the logs are JSON, where it is a field of its own.
 logging:
