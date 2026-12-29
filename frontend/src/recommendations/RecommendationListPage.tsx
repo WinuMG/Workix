@@ -4,7 +4,7 @@ import {
   FireOutlined,
   InboxOutlined,
   SafetyCertificateOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button, Empty, Flex, Select, Table, Typography, type TableColumnsType } from 'antd'
 import { Link, useSearchParams } from 'react-router'
@@ -144,7 +144,7 @@ export function RecommendationListPage() {
       render: (status: RecommendationStatus) => <RecommendationStatusBadge status={status} />,
     },
     {
-      title: '',
+      title: 'Actions',
       key: 'review',
       align: 'right',
       // Stays in sight when the table is wider than the screen.
@@ -267,6 +267,7 @@ export function RecommendationListPage() {
           loading={recommendations.isFetching}
           scroll={{ x: 'max-content' }}
           expandable={{
+            columnTitle: <span className="workix-sr-only">Evidence</span>,
             expandRowByClick: true,
             expandedRowRender: evidenceOf,
           }}

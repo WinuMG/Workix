@@ -53,7 +53,7 @@ describe('priority breakdown', () => {
     renderRoutes(routes, '/work-orders/wo-1')
 
     await userEvent.click(
-      await screen.findByRole('button', { name: /priority high, show how it was calculated/i }),
+      await screen.findByRole('button', { name: /priority high.*show how it was calculated/i }),
     )
 
     const popover = await screen.findByRole('tooltip')
@@ -202,7 +202,8 @@ describe('priority override', () => {
     expect(
       await screen.findByText('The calculated priority, High, applies again.'),
     ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Remove override' }))
+    // The question next to the button has a button with the same name.
+    await userEvent.click(screen.getAllByRole('button', { name: 'Remove override' }).at(-1)!)
 
     await waitFor(() => expect(remove).toHaveBeenCalledWith('wo-1', 2))
   })

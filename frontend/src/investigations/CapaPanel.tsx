@@ -1,4 +1,4 @@
-import { CheckOutlined, EditOutlined, PlayCircleOutlined, PlusOutlined } from '@ant-design/icons'
+import { CheckOutlined, EditOutlined, PlayCircleOutlined, PlusOutlined } from '../admin/ui/icons'
 import {
   Alert,
   Button,
@@ -88,7 +88,7 @@ export function CapaPanel({ investigation }: { investigation: Investigation }) {
       render: (_, action) => <ActionStatusBadge status={action.status} />,
     },
     {
-      title: '',
+      title: 'Actions',
       key: 'actions',
       align: 'right',
       render: (_, action) => (

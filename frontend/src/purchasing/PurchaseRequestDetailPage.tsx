@@ -9,7 +9,7 @@ import {
   ShoppingCartOutlined,
   ShoppingOutlined,
   StopOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -61,6 +61,7 @@ import {
   formatEstimate,
 } from './purchasingApi'
 import { ReceiveGoodsDialog } from './ReceiveGoodsDialog'
+import { PageTitle } from '../layout/PageTitle'
 
 /** One purchase request (US-09.4, sub-task 09.4.3): how far it is, its parts, and the steps the user may take. */
 export function PurchaseRequestDetailPage() {
@@ -151,9 +152,7 @@ function RequestDetail({ request }: { request: PurchaseRequest }) {
                 <PurchaseRequestNumber label={request.numberLabel} />
                 <PurchaseStatusBadge status={request.status} />
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {request.supplier?.name ?? 'No supplier yet'}
-              </Typography.Title>
+              <PageTitle>{request.supplier?.name ?? 'No supplier yet'}</PageTitle>
               <Typography.Text type="secondary">
                 {request.lines.length} {request.lines.length === 1 ? 'part' : 'parts'}, estimated
                 cost: {estimatedTotal(request, currency)}

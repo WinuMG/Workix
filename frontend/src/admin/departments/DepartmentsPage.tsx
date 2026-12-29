@@ -1,9 +1,4 @@
-import {
-  ApartmentOutlined,
-  CheckCircleOutlined,
-  PlusOutlined,
-  StopOutlined,
-} from '@ant-design/icons'
+import { ApartmentOutlined, CheckCircleOutlined, PlusOutlined, StopOutlined } from '../ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

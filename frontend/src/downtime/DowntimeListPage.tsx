@@ -4,7 +4,7 @@ import {
   FieldTimeOutlined,
   PlusOutlined,
   ScissorOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,
@@ -214,7 +214,7 @@ export function DowntimeListPage() {
   ]
   if (canManage) {
     columns.push({
-      title: '',
+      title: 'Actions',
       key: 'actions',
       align: 'right',
       render: (_, event) => (

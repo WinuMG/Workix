@@ -4,7 +4,7 @@ import {
   LockOutlined,
   ToolOutlined,
   WarningOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Button, Empty, Flex, Select, Table, Typography, type TableColumnsType } from 'antd'
 import type { ReactNode } from 'react'

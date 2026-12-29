@@ -1,4 +1,4 @@
-import { IdcardOutlined } from '@ant-design/icons'
+import { IdcardOutlined } from '../ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

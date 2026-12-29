@@ -1,4 +1,4 @@
-import { MailOutlined, PhoneOutlined, PlusOutlined, ShopOutlined } from '@ant-design/icons'
+import { MailOutlined, PhoneOutlined, PlusOutlined, ShopOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,

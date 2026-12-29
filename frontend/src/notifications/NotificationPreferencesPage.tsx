@@ -1,4 +1,4 @@
-import { BellOutlined, LockOutlined } from '@ant-design/icons'
+import { BellOutlined, LockOutlined } from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, Empty, Flex, Result, Skeleton, Switch, Typography, theme } from 'antd'
 import { IconChip } from '../admin/ui/IconChip'
@@ -108,7 +108,7 @@ function PreferenceGroup({
             borderRadius: `${token.borderRadiusLG}px ${token.borderRadiusLG}px 0 0`,
           }}
         >
-          <Typography.Title level={3} style={{ margin: 0, fontSize: 15 }}>
+          <Typography.Title level={2} style={{ margin: 0, fontSize: 15 }}>
             {title}
           </Typography.Title>
           {['In app', 'Email'].map((column) => (

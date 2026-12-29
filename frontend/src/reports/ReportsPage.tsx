@@ -3,7 +3,7 @@ import {
   DownloadOutlined,
   FileExcelOutlined,
   FilePdfOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { App, Button, Card, DatePicker, Flex, Form, Radio, Segmented, Select } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'

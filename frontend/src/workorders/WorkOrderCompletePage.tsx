@@ -4,7 +4,7 @@ import {
   CheckSquareOutlined,
   FieldTimeOutlined,
   FileDoneOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Alert, Button, Card, Flex, Form, Input, Radio, Result, Skeleton, Typography } from 'antd'
 import { useEffect, useState } from 'react'

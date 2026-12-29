@@ -1,4 +1,4 @@
-import { ArrowLeftOutlined, BulbOutlined } from '@ant-design/icons'
+import { ArrowLeftOutlined, BulbOutlined } from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Card, Flex, Result, Skeleton, Typography } from 'antd'
 import { Link, useParams } from 'react-router'
@@ -10,6 +10,7 @@ import { RecommendationEvidence } from './RecommendationEvidence'
 import { ReviewButtons } from './ReviewButtons'
 import { RULE, recommendationsApi } from './recommendationsApi'
 import { SubjectName } from './SubjectName'
+import { PageTitle } from '../layout/PageTitle'
 
 /** One recommendation with its evidence (US-13.2), for links that lead straight to it. */
 export function RecommendationDetailPage() {
@@ -51,9 +52,7 @@ export function RecommendationDetailPage() {
                 <WorkOrderNumber label={recommendation.numberLabel} />
                 <SubjectName subject={recommendation.subject} />
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {RULE[recommendation.rule].advice}
-              </Typography.Title>
+              <PageTitle>{RULE[recommendation.rule].advice}</PageTitle>
               <Typography.Text>{recommendation.summary}</Typography.Text>
               <Flex gap={8} align="center" wrap>
                 <RecommendationPriorityBadge priority={recommendation.priority} />

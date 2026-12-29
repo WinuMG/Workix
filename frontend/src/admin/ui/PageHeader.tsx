@@ -1,6 +1,7 @@
 import { Flex, Space, Typography, theme } from 'antd'
 import type { ReactNode } from 'react'
 import { IconChip } from './IconChip'
+import { PageTitle } from '../../layout/PageTitle'
 
 /**
  * The top of an admin page: what the page is, one line on what it is for, and the actions that belong to the
@@ -32,9 +33,7 @@ export function PageHeader({
         <Flex align="center" gap={16}>
           <IconChip icon={icon} variant="solid" size={48} />
           <Flex vertical gap={2}>
-            <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-              {title}
-            </Typography.Title>
+            <PageTitle>{title}</PageTitle>
             {description && (
               <Typography.Text type="secondary" style={{ maxWidth: 640 }}>
                 {description}

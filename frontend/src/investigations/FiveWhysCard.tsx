@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined } from '../admin/ui/icons'
 import { Alert, Button, Empty, Flex, Form, Input, Radio, Tag, Typography } from 'antd'
 import { investigationsApi, MAX_WHYS, type Investigation } from './investigationsApi'
 import { useInvestigationChange } from './useInvestigationChange'

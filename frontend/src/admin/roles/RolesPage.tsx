@@ -1,4 +1,4 @@
-import { KeyOutlined, PlusOutlined, SafetyOutlined, TeamOutlined } from '@ant-design/icons'
+import { KeyOutlined, PlusOutlined, SafetyOutlined, TeamOutlined } from '../ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,

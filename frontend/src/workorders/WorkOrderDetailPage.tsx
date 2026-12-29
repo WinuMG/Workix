@@ -12,7 +12,7 @@ import {
   ThunderboltOutlined,
   ToolOutlined,
   UserAddOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -63,6 +63,7 @@ import {
   type HistoryEntry,
   type WorkOrder,
 } from './workOrdersApi'
+import { PageTitle } from '../layout/PageTitle'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -130,9 +131,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
                   {TYPE[order.type].label} · {SOURCE[order.source]}
                 </Typography.Text>
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {order.title}
-              </Typography.Title>
+              <PageTitle>{order.title}</PageTitle>
               <Flex gap={8} wrap>
                 <WorkOrderStatusBadge status={order.status} />
                 <PriorityBreakdownBadge order={order} />
@@ -169,7 +168,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
       <ExecutionBanner order={order} />
 
       <Row gutter={[16, 16]}>
-        <Col xs={24} lg={15}>
+        <Col xs={24} xl={15}>
           <Tabs
             aria-label="Work order sections"
             items={[
@@ -301,7 +300,7 @@ function WorkOrderDetail({ order }: { order: WorkOrder }) {
           />
         </Col>
 
-        <Col xs={24} lg={9}>
+        <Col xs={24} xl={9}>
           <Flex vertical gap={16}>
             <DetailCard icon={<TeamOutlined />} title="Technicians">
               <Descriptions column={1} size="small">

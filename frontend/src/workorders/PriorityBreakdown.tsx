@@ -1,4 +1,4 @@
-import { EditOutlined, SafetyOutlined, UndoOutlined } from '@ant-design/icons'
+import { EditOutlined, SafetyOutlined, UndoOutlined } from '../admin/ui/icons'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -8,13 +8,13 @@ import {
   Flex,
   Popconfirm,
   Popover,
-  Progress,
   Skeleton,
   Table,
   Typography,
 } from 'antd'
 import { useState } from 'react'
 import { formatDateTime } from '../admin/format'
+import { Meter } from '../admin/ui/Meter'
 import { StatusPill } from '../admin/ui/StatusPill'
 import { toApiError } from '../api/errors'
 import { Permission } from '../auth/permissions'
@@ -78,12 +78,7 @@ export function PriorityFactorsTable({ calculation }: { calculation: PriorityCal
             align: 'right',
             render: (contribution: number) => (
               <Flex gap={8} align="center" justify="flex-end">
-                <Progress
-                  percent={(contribution / 5) * 100}
-                  showInfo={false}
-                  size="small"
-                  style={{ width: 56, margin: 0 }}
-                />
+                <Meter value={contribution} max={5} width={56} />
                 <span style={{ fontVariantNumeric: 'tabular-nums' }}>
                   {contribution.toFixed(2)}
                 </span>
@@ -152,12 +147,9 @@ export function PriorityBreakdownBadge({ order }: { order: WorkOrder }) {
         </div>
       }
     >
-      <button
-        type="button"
-        aria-label={`Priority ${PRIORITY[order.priority].label}, show how it was calculated`}
-        style={{ all: 'unset', cursor: 'pointer' }}
-      >
-        {badge}
+      <button type="button" className="workix-plain-button">
+        <span className="workix-sr-only">Priority</span> {badge}
+        <span className="workix-sr-only">, show how it was calculated</span>
       </button>
     </Popover>
   )

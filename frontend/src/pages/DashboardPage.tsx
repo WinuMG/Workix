@@ -13,7 +13,7 @@ import {
   ThunderboltOutlined,
   ToolOutlined,
   UserAddOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Button, Card, Col, Empty, Flex, Progress, Row, Skeleton, Typography, theme } from 'antd'
 import dayjs from 'dayjs'
@@ -31,6 +31,7 @@ import {
 } from '../equipment/equipmentApi'
 import { OverdueInvestigationsPanel } from '../investigations/OverdueInvestigationsPanel'
 import { NAVIGATION } from '../layout/navigation'
+import { PageTitle } from '../layout/PageTitle'
 import { PendingApprovalsPanel } from '../purchasing/PendingApprovalsPanel'
 import { PendingRecommendationsPanel } from '../recommendations/PendingRecommendationsPanel'
 import { PriorityBadge, WorkOrderNumber } from '../workorders/badges'
@@ -206,15 +207,12 @@ function Hero() {
       <Decoration />
       <Flex justify="space-between" align="center" gap={24} wrap style={{ position: 'relative' }}>
         <Flex vertical gap={10} style={{ minWidth: 0 }}>
-          <Typography.Text style={{ color: 'rgba(255,255,255,0.78)', fontSize: 14 }}>
+          <Typography.Text style={{ color: 'rgba(255,255,255,0.9)', fontSize: 14 }}>
             {longDate.format(now)}
           </Typography.Text>
-          <Typography.Title
-            level={2}
-            style={{ color: '#ffffff', margin: 0, fontSize: 30, lineHeight: 1.2 }}
-          >
-            {greeting(now.getHours())}, {user?.fullName}
-          </Typography.Title>
+          <PageTitle tab="Dashboard" size={30} style={{ color: '#ffffff', lineHeight: 1.2 }}>
+            {`${greeting(now.getHours())}, ${user?.fullName}`}
+          </PageTitle>
           <Flex gap={8} wrap>
             {user?.roles.map((role) => (
               <span
@@ -436,10 +434,8 @@ function WorkRow({ order, onOpen }: { order: WorkOrderSummary; onOpen: () => voi
       type="button"
       onClick={onOpen}
       {...lift}
+      className="workix-plain-button"
       style={{
-        all: 'unset',
-        boxSizing: 'border-box',
-        cursor: 'pointer',
         display: 'flex',
         alignItems: 'center',
         gap: 14,
@@ -530,6 +526,7 @@ function EquipmentHealth() {
           <Flex align="center" gap={20} wrap>
             <Progress
               type="dashboard"
+              aria-label="Machines that are running"
               percent={availability}
               size={132}
               strokeWidth={10}
@@ -581,10 +578,8 @@ function EquipmentHealth() {
                 key={status}
                 type="button"
                 onClick={() => navigate(`/equipment?status=${status}`)}
+                className="workix-plain-button"
                 style={{
-                  all: 'unset',
-                  boxSizing: 'border-box',
-                  cursor: 'pointer',
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
@@ -625,14 +620,14 @@ function Shortcuts() {
 
   return (
     <section aria-label="Go to">
-      <Typography.Title level={4} style={{ marginTop: 4, marginBottom: 12 }}>
+      <Typography.Title level={2} style={{ marginTop: 4, marginBottom: 12, fontSize: 20 }}>
         Go to
       </Typography.Title>
       <div
         style={{
           display: 'grid',
           gap: 12,
-          gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 230px), 1fr))',
         }}
       >
         {items.map((item, index) => (
@@ -641,10 +636,8 @@ function Shortcuts() {
             type="button"
             onClick={() => navigate(item.path)}
             {...lift}
+            className="workix-plain-button"
             style={{
-              all: 'unset',
-              boxSizing: 'border-box',
-              cursor: 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: 12,

@@ -4,7 +4,7 @@ import {
   HistoryOutlined,
   LockOutlined,
   StopOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,

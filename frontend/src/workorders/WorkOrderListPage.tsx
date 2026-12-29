@@ -1,4 +1,4 @@
-import { PlusOutlined, ToolOutlined } from '@ant-design/icons'
+import { PlusOutlined, ToolOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,

@@ -5,7 +5,7 @@ import {
   PlayCircleOutlined,
   RollbackOutlined,
   StopOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { Alert, Button, Form, Input, Modal, Radio, Typography } from 'antd'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'

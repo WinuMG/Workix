@@ -1,4 +1,4 @@
-import { CarryOutOutlined, RightOutlined } from '@ant-design/icons'
+import { CarryOutOutlined, RightOutlined } from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Card, Col, Empty, Flex, Row, Skeleton, Typography } from 'antd'
 import dayjs from 'dayjs'

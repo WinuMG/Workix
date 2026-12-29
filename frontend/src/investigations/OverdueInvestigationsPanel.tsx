@@ -1,4 +1,4 @@
-import { ArrowRightOutlined, CheckCircleOutlined } from '@ant-design/icons'
+import { ArrowRightOutlined, CheckCircleOutlined } from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Card, Empty, Flex, Skeleton, Typography, theme, type CardProps } from 'antd'
 import dayjs from 'dayjs'

@@ -57,7 +57,7 @@ beforeEach(async () => {
 })
 
 /** Its icon is part of its name. */
-const downloadButton = () => screen.findByRole('button', { name: /^download Download$/ })
+const downloadButton = () => screen.findByRole('button', { name: 'Download' })
 
 describe('ReportsPage', () => {
   it('downloads the chosen report with its filters', async () => {

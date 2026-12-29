@@ -1,4 +1,4 @@
-import { CheckOutlined, CloseOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { CheckOutlined, CloseOutlined, SafetyCertificateOutlined } from '../admin/ui/icons'
 import { Button, Flex } from 'antd'
 import { useState } from 'react'
 import { AcceptDialog, ConfirmEffectDialog, RejectDialog } from './RecommendationDialogs'

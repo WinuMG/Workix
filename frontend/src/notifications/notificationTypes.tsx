@@ -11,7 +11,7 @@ import {
   ShoppingCartOutlined,
   ToolOutlined,
   WarningOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import type { ReactNode } from 'react'
 import type { Tone } from '../admin/ui/tones'
 import type { NotificationType } from './notificationsApi'

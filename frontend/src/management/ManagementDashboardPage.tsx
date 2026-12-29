@@ -3,13 +3,12 @@ import {
   ClockCircleOutlined,
   FundProjectionScreenOutlined,
   InboxOutlined,
-  InfoCircleOutlined,
   ReloadOutlined,
   SafetyCertificateOutlined,
   ThunderboltOutlined,
   ToolOutlined,
   WalletOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,
@@ -22,7 +21,6 @@ import {
   Segmented,
   Select,
   Skeleton,
-  Tooltip,
   Typography,
 } from 'antd'
 import dayjs from 'dayjs'
@@ -30,6 +28,7 @@ import { useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { formatMoney } from '../admin/format'
 import { Meter } from '../admin/ui/Meter'
+import { InfoHint } from '../admin/ui/InfoHint'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { StatTile } from '../admin/ui/StatTile'
 import type { Tone } from '../admin/ui/tones'
@@ -125,7 +124,7 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   return (
     <Flex vertical gap={12} component="section" aria-label={title}>
       <Flex align="baseline" gap={10} wrap>
-        <Typography.Title level={3} style={{ margin: 0, fontSize: 18 }}>
+        <Typography.Title level={2} style={{ margin: 0, fontSize: 18 }}>
           {title}
         </Typography.Title>
         {note && <Typography.Text type="secondary">{note}</Typography.Text>}
@@ -152,16 +151,7 @@ function Panel({
       title={
         <>
           {title}
-          {definition && (
-            <Tooltip title={definition} trigger={['hover', 'focus']}>
-              <InfoCircleOutlined
-                role="img"
-                tabIndex={0}
-                aria-label={`What ${title.toLowerCase()} means: ${definition}`}
-                style={{ marginLeft: 8, fontSize: 13, opacity: 0.6 }}
-              />
-            </Tooltip>
-          )}
+          {definition && <InfoHint about={title} text={definition} />}
         </>
       }
       extra={extra}

@@ -1,10 +1,11 @@
-import { LockOutlined, MailOutlined } from '@ant-design/icons'
+import { LockOutlined, MailOutlined } from '../admin/ui/icons'
 import { Alert, Button, Card, Flex, Form, Input, Typography } from 'antd'
 import { useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { toApiError } from '../api/errors'
 import type { LoginLocationState } from '../auth/RequireAuth'
 import { useAuth } from '../auth/useAuth'
+import { PageTitle } from '../layout/PageTitle'
 
 interface LoginForm {
   email: string
@@ -41,13 +42,16 @@ export function LoginPage() {
   }
 
   return (
-    <Flex align="center" justify="center" style={{ minHeight: '100vh', padding: 16 }}>
+    <Flex
+      component="main"
+      align="center"
+      justify="center"
+      style={{ minHeight: '100vh', padding: 16 }}
+    >
       <Card style={{ width: '100%', maxWidth: 400 }}>
         <Flex vertical align="center" gap={4} style={{ marginBottom: 24 }}>
           <img src="/favicon.svg" alt="" width={40} height={40} />
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            Log in to Workix
-          </Typography.Title>
+          <PageTitle tab="Log in">Log in to Workix</PageTitle>
         </Flex>
 
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}

@@ -1,4 +1,4 @@
-import { EditOutlined, PlusOutlined } from '@ant-design/icons'
+import { EditOutlined, PlusOutlined } from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,

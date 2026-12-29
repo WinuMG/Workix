@@ -16,7 +16,7 @@ export const TONES: Record<Tone, { tint: string; glyph: string; mark: string }> 
 }
 
 /** Avatar colors. The hue only says "a different thing", so any stable pick does; nothing reads it as a value. */
-const AVATAR_COLORS = ['#1f6f8b', '#6b4fa1', '#0a7d5a', '#a8562a', '#3b5fbf']
+const AVATAR_COLORS = ['#1a5d75', '#6b4fa1', '#086b4d', '#96491f', '#3b5fbf']
 
 /** The same name always gets the same color. */
 export function avatarColor(seed: string): string {

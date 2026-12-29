@@ -6,7 +6,7 @@ import {
   ShoppingCartOutlined,
   ThunderboltOutlined,
   UnorderedListOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

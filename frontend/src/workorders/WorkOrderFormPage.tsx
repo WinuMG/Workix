@@ -8,7 +8,7 @@ import {
   PlusOutlined,
   TeamOutlined,
   ToolOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

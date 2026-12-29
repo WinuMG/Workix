@@ -1,4 +1,4 @@
-import { BellOutlined, SettingOutlined } from '@ant-design/icons'
+import { BellOutlined, SettingOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Badge, Button, Empty, Flex, Popover, Skeleton, Typography, theme } from 'antd'
 import { useState } from 'react'
@@ -53,7 +53,9 @@ export function NotificationBell() {
     >
       <Button
         type="text"
-        aria-label={count > 0 ? `Notifications, ${count} unread` : 'Notifications'}
+        aria-label={
+          count > 0 ? `Notifications, ${count > 99 ? '99+' : count} unread` : 'Notifications'
+        }
         style={{ height: 48, width: 48 }}
         icon={
           <Badge count={count} size="small" overflowCount={99}>

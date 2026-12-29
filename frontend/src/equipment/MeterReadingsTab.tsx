@@ -1,4 +1,4 @@
-import { DashboardOutlined, PlusOutlined } from '@ant-design/icons'
+import { DashboardOutlined, PlusOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
