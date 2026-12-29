@@ -5,7 +5,7 @@ import {
   LockOutlined,
   PlusOutlined,
   UnlockOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import {
   Alert,
   Button,
@@ -186,7 +186,7 @@ export function WorkOrderPartsPanel({ order }: { order: WorkOrder }) {
   ]
   if (can.execute) {
     columns.push({
-      title: '',
+      title: 'Actions',
       key: 'actions',
       align: 'right',
       render: (_, line) => (

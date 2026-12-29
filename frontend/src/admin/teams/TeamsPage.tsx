@@ -1,9 +1,4 @@
-import {
-  CheckCircleOutlined,
-  PlusOutlined,
-  StopOutlined,
-  UsergroupAddOutlined,
-} from '@ant-design/icons'
+import { CheckCircleOutlined, PlusOutlined, StopOutlined, UsergroupAddOutlined } from '../ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,

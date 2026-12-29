@@ -1,4 +1,4 @@
-import { SearchOutlined } from '@ant-design/icons'
+import { SearchOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,

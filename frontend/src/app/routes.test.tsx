@@ -115,6 +115,7 @@ describe('layout and permissions', () => {
 
     renderRoutes(routes, '/')
 
+    await userEvent.click(await screen.findByRole('button', { name: 'Open menu' }))
     const menu = await screen.findByRole('menu')
     expect(within(menu).getByText('Work orders')).toBeInTheDocument()
     expect(within(menu).getByText('Inventory')).toBeInTheDocument()
@@ -143,7 +144,7 @@ describe('layout and permissions', () => {
     const logout = vi.spyOn(authApi, 'logout').mockResolvedValue()
     const { router } = renderRoutes(routes, '/')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'User menu' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^User menu/ }))
     await userEvent.click(await screen.findByText('Log out'))
 
     expect(logout).toHaveBeenCalledOnce()

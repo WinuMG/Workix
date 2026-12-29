@@ -5,7 +5,7 @@ import {
   FileTextOutlined,
   ProfileOutlined,
   ToolOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -39,6 +39,7 @@ import {
   REPORT_STATUSES,
   type FailureReport,
 } from './failuresApi'
+import { PageTitle } from '../layout/PageTitle'
 
 /** One breakdown and how far it is on the way from reported to closed (US-06.3, sub-task 06.3.2). */
 export function FailureDetailPage() {
@@ -95,9 +96,9 @@ function FailureDetail({ report }: { report: FailureReport }) {
                 {CATEGORY_LABEL[report.category]} failure, {formatDateTime(report.failedAt)}
               </Typography.Text>
             </Flex>
-            <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
+            <PageTitle>
               {report.equipment ? report.equipment.name : 'Equipment no longer available'}
-            </Typography.Title>
+            </PageTitle>
             <Flex gap={8} wrap align="center">
               <FailureStatusBadge status={report.status} />
               {report.equipment && <AssetCode code={report.equipment.assetCode} />}

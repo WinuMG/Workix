@@ -13,7 +13,7 @@ import {
   StopOutlined,
   ToolOutlined,
   UserAddOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import {
   Alert,
@@ -57,6 +57,7 @@ import {
   type Investigation,
 } from './investigationsApi'
 import { useInvestigationAbilities, useInvestigationChange } from './useInvestigationChange'
+import { PageTitle } from '../layout/PageTitle'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -125,9 +126,7 @@ function InvestigationDetail({ investigation }: { investigation: Investigation }
                 <WorkOrderNumber label={investigation.numberLabel} />
                 <Typography.Text type="secondary">{TRIGGER[investigation.trigger]}</Typography.Text>
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {investigationTitle(investigation)}
-              </Typography.Title>
+              <PageTitle>{investigationTitle(investigation)}</PageTitle>
               <Flex gap={8} wrap>
                 <InvestigationStatusBadge status={investigation.status} />
                 {investigation.overdue && <OverduePill />}

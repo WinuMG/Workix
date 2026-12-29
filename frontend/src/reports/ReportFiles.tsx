@@ -1,4 +1,4 @@
-import { DownloadOutlined } from '@ant-design/icons'
+import { DownloadOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useMutation, useQuery } from '@tanstack/react-query'
 import { Button, Card, Empty, Flex, Result, Table, Typography } from 'antd'
 import { useState } from 'react'
@@ -123,7 +123,7 @@ export function ReportFiles() {
             render: (_, file) => (file.status === 'READY' ? formatDateTime(file.expiresAt) : '–'),
           },
           {
-            title: '',
+            title: 'Actions',
             key: 'action',
             align: 'right',
             render: (_, file) =>

@@ -1,4 +1,4 @@
-import { EditOutlined, UserAddOutlined, UsergroupAddOutlined } from '@ant-design/icons'
+import { EditOutlined, UserAddOutlined, UsergroupAddOutlined } from '../ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

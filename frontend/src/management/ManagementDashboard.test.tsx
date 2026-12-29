@@ -162,10 +162,10 @@ describe('the management dashboard', () => {
 
     for (const definition of Object.values(DEFINITION)) {
       expect(
-        screen.getByRole('img', { name: (name) => name.endsWith(definition) }),
+        screen.getByRole('button', { name: (name) => name.endsWith(definition) }),
       ).toBeInTheDocument()
     }
-    await userEvent.hover(screen.getByRole('img', { name: /^What mtbf means/ }))
+    await userEvent.hover(screen.getByRole('button', { name: /^What mtbf means/ }))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(DEFINITION.mtbf)
   })
 
@@ -178,7 +178,7 @@ describe('the management dashboard', () => {
     renderRoutes(routes, '/management')
 
     expect(
-      await screen.findByRole('img', {
+      await screen.findByRole('button', {
         name: `What mtbf means: ${DEFINITION.mtbf} ${METER_BASED}`,
       }),
     ).toBeInTheDocument()

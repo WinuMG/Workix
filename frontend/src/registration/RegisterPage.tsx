@@ -11,6 +11,7 @@ import {
   timeZoneOptions,
 } from '../admin/organization/regionOptions'
 import { useAuth } from '../auth/useAuth'
+import { PageTitle } from '../layout/PageTitle'
 import { registrationApi } from './registrationApi'
 
 interface RegistrationForm {
@@ -61,13 +62,11 @@ export function RegisterPage() {
   }
 
   return (
-    <Flex justify="center" style={{ minHeight: '100vh', padding: 16 }}>
+    <Flex component="main" justify="center" style={{ minHeight: '100vh', padding: 16 }}>
       <Card style={{ width: '100%', maxWidth: 720, alignSelf: 'flex-start', marginTop: 32 }}>
         <Flex vertical align="center" gap={4} style={{ marginBottom: 24 }}>
           <img src="/favicon.svg" alt="" width={40} height={40} />
-          <Typography.Title level={3} style={{ margin: 0 }}>
-            Register your organization
-          </Typography.Title>
+          <PageTitle>Register your organization</PageTitle>
           <Typography.Text type="secondary">
             Set up Workix for your factory. You become its first administrator.
           </Typography.Text>

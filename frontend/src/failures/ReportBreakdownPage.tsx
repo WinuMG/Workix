@@ -3,7 +3,7 @@ import {
   ArrowLeftOutlined,
   ArrowRightOutlined,
   SendOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -20,9 +20,9 @@ import {
 } from 'antd'
 import dayjs, { type Dayjs } from 'dayjs'
 import { useState } from 'react'
-import { Link } from 'react-router'
 import { toApiError } from '../api/errors'
 import { applyFieldErrors } from '../api/formErrors'
+import { ButtonLink } from '../admin/ui/ButtonLink'
 import { PageHeader } from '../admin/ui/PageHeader'
 import { Permission } from '../auth/permissions'
 import { usePermission } from '../auth/useAuth'
@@ -145,11 +145,14 @@ export function ReportBreakdownPage() {
           }
           extra={[
             canSeeWorkOrders && reported.workOrder ? (
-              <Link key="order" to={`/work-orders/${reported.workOrder.id}`}>
-                <Button type="primary" size="large">
-                  Open the work order
-                </Button>
-              </Link>
+              <ButtonLink
+                key="order"
+                to={`/work-orders/${reported.workOrder.id}`}
+                type="primary"
+                size="large"
+              >
+                Open the work order
+              </ButtonLink>
             ) : null,
             <Button
               key="again"

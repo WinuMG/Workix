@@ -5,7 +5,7 @@ import {
   KeyOutlined,
   SafetyOutlined,
   TeamOutlined,
-} from '@ant-design/icons'
+} from '../ui/icons'
 import { useQuery } from '@tanstack/react-query'
 import { Card, Col, Empty, Flex, Result, Row, Skeleton, Tag, Typography, theme } from 'antd'
 import { useState } from 'react'

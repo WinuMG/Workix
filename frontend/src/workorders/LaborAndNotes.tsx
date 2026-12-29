@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons'
+import { DeleteOutlined, PlusOutlined } from '../admin/ui/icons'
 import {
   Alert,
   Button,
@@ -84,7 +84,7 @@ export function LaborPanel({ order }: { order: WorkOrder }) {
       render: (notes: string | null) => notes ?? '–',
     },
     {
-      title: '',
+      title: 'Actions',
       key: 'remove',
       render: (_: unknown, entry: LaborEntry) =>
         open && (entry.recordedBy.id === can.userId || can.logForOthers) ? (

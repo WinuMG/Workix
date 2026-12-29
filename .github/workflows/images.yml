@@ -98,6 +98,10 @@ jobs:
         working-directory: frontend
         run: E2E_BASE_URL=https://localhost PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/flows npm run e2e:flows
 
+      - name: Accessibility of the main screens
+        working-directory: frontend
+        run: E2E_BASE_URL=https://localhost PLAYWRIGHT_HTML_OUTPUT_DIR=playwright-report/accessibility npm run e2e:a11y
+
       # Prometheus reaches the backend, and Grafana accepted every dashboard and alert.
       - name: Check the monitoring
         run: bash deploy/monitoring/check.sh

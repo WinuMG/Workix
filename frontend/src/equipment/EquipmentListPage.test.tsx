@@ -32,9 +32,9 @@ describe('equipment list', () => {
   it('counts the equipment by status and lists equipment in service first', async () => {
     renderRoutes(routes, '/equipment')
 
-    const inService = await screen.findByRole('button', { name: /in service/i })
-    await waitFor(() => expect(inService).toHaveTextContent('8'))
-    expect(inService).toHaveTextContent('2 critical')
+    expect(
+      await screen.findByRole('button', { name: /^in service 8 2 critical/i }),
+    ).toBeInTheDocument()
     expect(equipmentApi.list).toHaveBeenCalledWith(
       expect.objectContaining({ status: ['RUNNING', 'STOPPED', 'UNDER_MAINTENANCE'] }),
     )

@@ -1,4 +1,4 @@
-import { isAxiosError } from 'axios'
+import { isAxiosError, type AxiosResponse } from 'axios'
 
 /** One entry of the `errors` list in a 400 VALIDATION_FAILED response. */
 export interface FieldError {
@@ -42,6 +42,12 @@ function isProblemDetail(data: unknown): data is ProblemDetail {
   return typeof data === 'object' && data !== null && ('code' in data || 'detail' in data)
 }
 
+/** The number of the request, for unexpected errors: with it, whoever runs Workix finds the cause in the log. */
+function reference(response: AxiosResponse): string {
+  const id: unknown = response.headers['x-request-id']
+  return response.status >= 500 && id ? ` Number for your administrator: ${id}` : ''
+}
+
 export function toApiError(error: unknown): ApiError {
   if (error instanceof ApiError) {
     return error
@@ -60,14 +66,14 @@ export function toApiError(error: unknown): ApiError {
       return new ApiError(
         response.status,
         problem.code ?? UNKNOWN_ERROR,
-        problem.detail ?? problem.title ?? 'Something went wrong.',
+        (problem.detail ?? problem.title ?? 'Something went wrong.') + reference(response),
         problem.errors ?? [],
       )
     }
     return new ApiError(
       response.status,
       UNKNOWN_ERROR,
-      `The server answered with an unexpected error (${response.status}).`,
+      `The server answered with an unexpected error (${response.status}).${reference(response)}`,
     )
   }
   return new ApiError(0, UNKNOWN_ERROR, 'Something went wrong. Please try again.')

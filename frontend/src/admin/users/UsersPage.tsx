@@ -4,7 +4,7 @@ import {
   StopOutlined,
   TeamOutlined,
   UserOutlined,
-} from '@ant-design/icons'
+} from '../ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   App,

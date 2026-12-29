@@ -4,7 +4,7 @@ import {
   StopOutlined,
   ToolOutlined,
   WarningOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { Alert, Card, Empty, Flex, Pagination, Select, Skeleton, Timeline, Typography } from 'antd'
 import { useState, type ReactNode } from 'react'

@@ -9,7 +9,7 @@ import {
   ShoppingCartOutlined,
   SlidersOutlined,
   WalletOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Card,
@@ -49,6 +49,7 @@ import {
   type WorkOrderPart,
 } from './inventoryApi'
 import { AdjustStockModal, PartFormModal, ReceiveStockModal } from './PartDialogs'
+import { PageTitle } from '../layout/PageTitle'
 
 /**
  * One spare part (US-09.1, sub-task 09.1.2): its stock, every movement that changed it, and the work orders it is
@@ -103,9 +104,7 @@ function PartDetail({ part }: { part: SparePart }) {
                 <StockBadge part={part} />
                 {part.critical && <CriticalSpareTag />}
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {part.name}
-              </Typography.Title>
+              <PageTitle>{part.name}</PageTitle>
             </Flex>
           </Flex>
           <Flex gap={8} wrap>

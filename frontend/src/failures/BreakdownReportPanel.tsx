@@ -1,4 +1,4 @@
-import { CheckOutlined } from '@ant-design/icons'
+import { CheckOutlined } from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Alert, App, Descriptions, Flex, Form, Modal, Select, Skeleton, Typography } from 'antd'
 import { useState } from 'react'

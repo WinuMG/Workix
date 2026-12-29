@@ -91,7 +91,7 @@ describe('DowntimeAnalyticsPage', () => {
     vi.spyOn(downtimeReportApi, 'get').mockResolvedValue(report())
     renderRoutes(routes, '/analytics/downtime')
 
-    const info = await screen.findByRole('img', { name: /What estimated cost means/ })
+    const info = await screen.findByRole('button', { name: /What estimated cost means/ })
     info.focus()
 
     expect(await screen.findByRole('tooltip')).toHaveTextContent(

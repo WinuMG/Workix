@@ -1,4 +1,4 @@
-import { CalendarOutlined, PlusOutlined } from '@ant-design/icons'
+import { CalendarOutlined, PlusOutlined } from '../admin/ui/icons'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import {
   Button,

@@ -10,7 +10,7 @@ import {
   SafetyCertificateOutlined,
   SwapOutlined,
   WalletOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,
@@ -56,6 +56,7 @@ import {
   type Equipment,
   type EquipmentStatus,
 } from './equipmentApi'
+import { PageTitle } from '../layout/PageTitle'
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
 
@@ -160,9 +161,7 @@ function EquipmentDetail({ item }: { item: Equipment }) {
                   <Typography.Text type="secondary">{item.category.name}</Typography.Text>
                 )}
               </Flex>
-              <Typography.Title level={2} style={{ margin: 0, fontSize: 24, lineHeight: 1.25 }}>
-                {item.name}
-              </Typography.Title>
+              <PageTitle>{item.name}</PageTitle>
               <Flex gap={8} wrap>
                 <EquipmentStatusBadge status={item.status} />
                 <CriticalityBadge criticality={item.criticality} />
@@ -520,7 +519,6 @@ function DowntimeCostCard({
                 borderRadius: token.borderRadius,
                 border: `1px solid ${isApplied ? token.colorPrimary : token.colorBorderSecondary}`,
                 background: isApplied ? TONES.accent.tint : 'transparent',
-                opacity: isApplied ? 1 : 0.75,
               }}
             >
               <span

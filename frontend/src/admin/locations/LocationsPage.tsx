@@ -4,7 +4,7 @@ import {
   EnvironmentOutlined,
   NodeIndexOutlined,
   PlusOutlined,
-} from '@ant-design/icons'
+} from '../ui/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

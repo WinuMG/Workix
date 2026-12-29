@@ -1,4 +1,4 @@
-import { ScissorOutlined, CheckCircleOutlined } from '@ant-design/icons'
+import { ScissorOutlined, CheckCircleOutlined } from '../admin/ui/icons'
 import {
   Alert,
   DatePicker,

@@ -1,16 +1,17 @@
-import { Button, Result } from 'antd'
-import { Link } from 'react-router'
+import { Result } from 'antd'
+import { ButtonLink } from '../admin/ui/ButtonLink'
+import { PageTitle } from '../layout/PageTitle'
 
 export function NotFoundPage() {
   return (
     <Result
       status="404"
-      title="Page not found"
+      title={<PageTitle>Page not found</PageTitle>}
       subTitle="The page you are looking for does not exist."
       extra={
-        <Link to="/">
-          <Button type="primary">Back to dashboard</Button>
-        </Link>
+        <ButtonLink to="/" type="primary">
+          Back to dashboard
+        </ButtonLink>
       }
     />
   )

@@ -6,7 +6,7 @@ import {
   RightOutlined,
   StopOutlined,
   TagsOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Alert,

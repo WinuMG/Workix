@@ -23,7 +23,7 @@ import {
   UsergroupAddOutlined,
   ToolOutlined,
   WarningOutlined,
-} from '@ant-design/icons'
+} from '../admin/ui/icons'
 import type { ReactNode } from 'react'
 import { Permission } from '../auth/permissions'
 
