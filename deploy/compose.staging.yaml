@@ -1,0 +1,86 @@
+# The staging server (US-01.2). deploy.sh starts this; see README.md in this folder.
+#
+# Only the web server is open to the internet. The database, the API, its health and metrics port and the mail catcher
+# are reachable from the server itself at most.
+name: workix-staging
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "5" }
+
+services:
+  frontend:
+    <<: *defaults
+    image: ${WORKIX_IMAGES:-ghcr.io/winumg}/workix-frontend:${WORKIX_VERSION:?set by deploy.sh}
+    environment:
+      WORKIX_DOMAIN: ${WORKIX_DOMAIN:?set it in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      # Keeps the HTTPS certificates: Let's Encrypt limits how often they can be requested.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend: { condition: service_healthy }
+
+  backend:
+    <<: *defaults
+    image: ${WORKIX_IMAGES:-ghcr.io/winumg}/workix-backend:${WORKIX_VERSION:?set by deploy.sh}
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/workix
+      SPRING_DATASOURCE_USERNAME: workix
+      SPRING_DATASOURCE_PASSWORD: ${WORKIX_DB_PASSWORD:?set it in .env}
+      WORKIX_IDENTITY_JWT_SECRET: ${WORKIX_JWT_SECRET:?set it in .env}
+      # Takes the visitor's address from the web server in front, for the audit log.
+      SERVER_FORWARD_HEADERS_STRATEGY: native
+      # Staging never writes to real people: every email ends in the mail catcher.
+      WORKIX_EMAIL_ENABLED: "true"
+      WORKIX_EMAIL_FROM: workix@${WORKIX_DOMAIN}
+      WORKIX_EMAIL_APP_URL: https://${WORKIX_DOMAIN}
+      SPRING_MAIL_HOST: mailpit
+      SPRING_MAIL_PORT: "1025"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    mem_limit: ${WORKIX_BACKEND_MEMORY:-1g}
+    # Long enough to finish the requests that are running.
+    stop_grace_period: 40s
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  postgres:
+    <<: *defaults
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: workix
+      POSTGRES_USER: workix
+      POSTGRES_PASSWORD: ${WORKIX_DB_PASSWORD:?set it in .env}
+      TZ: UTC
+      PGTZ: UTC
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U workix -d workix"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    stop_grace_period: 60s
+
+  mailpit:
+    <<: *defaults
+    image: axllent/mailpit:v1.35.1
+    environment:
+      MP_MAX_MESSAGES: "1000"
+    ports:
+      # Read the emails through an SSH tunnel; see README.md.
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  postgres-data:
+  caddy-data:
+  caddy-config:
